@@ -1,0 +1,28 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Styles.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://AvioX.App/DesignSystem/Tokens/Colors.axaml" />
+        <ResourceInclude Source="avares://AvioX.App/DesignSystem/Tokens/Typography.axaml" />
+        <ResourceInclude Source="avares://AvioX.App/DesignSystem/Tokens/Spacing.axaml" />
+        <ResourceInclude Source="avares://AvioX.App/DesignSystem/Tokens/Icons.axaml" />
+        <ResourceInclude Source="avares://AvioX.App/DesignSystem/Controls/Window.axaml" />
+        <ResourceInclude Source="avares://AvioX.App/DesignSystem/Controls/Button.axaml" />
+        <ResourceInclude Source="avares://AvioX.App/DesignSystem/Controls/GlassSurface.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Styles.Resources>
+
+  <!-- Global Monochrome Cinema defaults -->
+  <Style Selector="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource FontUi}" />
+    <Setter Property="FontSize" Value="{StaticResource FontSizeMd}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock.mono">
+    <Setter Property="FontFamily" Value="{StaticResource FontMono}" />
+    <Setter Property="FontFeatures" Value="tnum" />
+  </Style>
+</Styles>

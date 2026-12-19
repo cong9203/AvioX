@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>AvioX.Core</RootNamespace>
+    <AssemblyName>AvioX.Core</AssemblyName>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,128 @@
+namespace AvioX.Core.Models;
+
+public sealed record AppSettings
+{
+    public const int MinSubtitleFontScalePercent = 80;
+    public const int MaxSubtitleFontScalePercent = 150;
+    public const int MinSubtitleVerticalMarginPercent = 0;
+    public const int MaxSubtitleVerticalMarginPercent = 25;
+
+    // Playback (5)
+    public bool AutoResumeEnabled { get; init; } = true;
+    public bool AutoLoadFolderToPlaylist { get; init; } = true;
+    public int SeekStepSeconds { get; init; } = 5;
+    public EndOfPlaybackAction EndOfPlaybackAction { get; init; } = EndOfPlaybackAction.PlayNext;
+    public bool PauseOnMinimize { get; init; } = true;
+
+    // Video & Audio (5)
+    public RenderingBackend RenderingBackend { get; init; } = RenderingBackend.Wgl;
+    public HardwareDecodingMode HardwareDecodingMode { get; init; } = HardwareDecodingMode.AutoSafe;
+    public HdrToneMapping HdrToneMapping { get; init; } = HdrToneMapping.Bt2390;
+    public string PreferredAudioLanguages { get; init; } = string.Empty;
+    public int MaxVolumePercent { get; init; } = 100;
+
+    // Subtitles (5)
+    public string PreferredSubtitleLanguages { get; init; } = string.Empty;
+    public ExternalSubtitleAutoLoad ExternalSubtitleAutoLoad { get; init; } = ExternalSubtitleAutoLoad.Fuzzy;
+    public string SubtitleFontFamily { get; init; } = "Inter";
+    public int SubtitleFontScalePercent { get; init; } = 100;
+    public int SubtitleVerticalMarginPercent { get; init; } = 5;
+
+    // Appearance (5)
+    public AppTheme AppTheme { get; init; } = AppTheme.Dark;
+    public bool EnableLiveBlur { get; init; } = true;
+    public double ControlsAutoHideSeconds { get; init; } = 2.5;
+    public bool ShowChapterMarkers { get; init; } = true;
+    public WindowResizeBehavior WindowResizeBehavior { get; init; } = WindowResizeBehavior.KeepCurrentSize;
+
+    public static AppSettings Default => new();
+
+    public AppSettings Normalize()
+    {
+        int normalizedSeekStep = SeekStepSeconds switch
+        {
+            5 or 10 or 15 => SeekStepSeconds,
+            <= 7 => 5,
+            <= 12 => 10,
+            _ => 15
+        };
+
+        int normalizedMaxVolume = MaxVolumePercent >= 125 ? 150 : 100;
+
+        int normalizedSubtitleScale = Math.Clamp(
+            SubtitleFontScalePercent,
+            MinSubtitleFontScalePercent,
+            MaxSubtitleFontScalePercent);
+
+        int normalizedSubtitleMargin = Math.Clamp(
+            SubtitleVerticalMarginPercent,
+            MinSubtitleVerticalMarginPercent,
+            MaxSubtitleVerticalMarginPercent);
+
+        double normalizedAutoHide = NormalizeControlsAutoHideSeconds(ControlsAutoHideSeconds);
+
+        return this with
+        {
+            SeekStepSeconds = normalizedSeekStep,
+            EndOfPlaybackAction = Enum.IsDefined(EndOfPlaybackAction)
+                ? EndOfPlaybackAction
+                : EndOfPlaybackAction.PlayNext,
+            RenderingBackend = Enum.IsDefined(RenderingBackend)
+                ? RenderingBackend
+                : RenderingBackend.Wgl,
+            HardwareDecodingMode = Enum.IsDefined(HardwareDecodingMode)
+                ? HardwareDecodingMode
+                : HardwareDecodingMode.AutoSafe,
+            HdrToneMapping = Enum.IsDefined(HdrToneMapping)
+                ? HdrToneMapping
+                : HdrToneMapping.Bt2390,
+            PreferredAudioLanguages = (PreferredAudioLanguages ?? string.Empty).Trim(),
+            MaxVolumePercent = normalizedMaxVolume,
+            PreferredSubtitleLanguages = (PreferredSubtitleLanguages ?? string.Empty).Trim(),
+            ExternalSubtitleAutoLoad = Enum.IsDefined(ExternalSubtitleAutoLoad)
+                ? ExternalSubtitleAutoLoad
+                : ExternalSubtitleAutoLoad.Fuzzy,
+            SubtitleFontFamily = string.IsNullOrWhiteSpace(SubtitleFontFamily)
+                ? "Inter"
+                : SubtitleFontFamily.Trim(),
+            SubtitleFontScalePercent = normalizedSubtitleScale,
+            SubtitleVerticalMarginPercent = normalizedSubtitleMargin,
+            AppTheme = Enum.IsDefined(AppTheme)
+                ? AppTheme
+                : AppTheme.Dark,
+            ControlsAutoHideSeconds = normalizedAutoHide,
+            WindowResizeBehavior = Enum.IsDefined(WindowResizeBehavior)
+                ? WindowResizeBehavior
+                : WindowResizeBehavior.KeepCurrentSize
+        };
+    }
+
+    private static double NormalizeControlsAutoHideSeconds(double value)
+    {
+        if (double.IsNaN(value) || double.IsInfinity(value))
+        {
+            return 2.5;
+        }
+
+        if (value <= 0)
+        {
+            return 0;
+        }
+
+        double[] allowed = [1.5, 2.5, 4.0];
+        double closest = allowed[0];
+        double smallestDiff = Math.Abs(value - closest);
+
+        for (int i = 1; i < allowed.Length; i++)
+        {
+            double diff = Math.Abs(value - allowed[i]);
+            if (diff < smallestDiff)
+            {
+                smallestDiff = diff;
+                closest = allowed[i];
+            }
+        }
+
+        return closest;
+    }
+}

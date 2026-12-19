@@ -1,0 +1,106 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:AvioX.App.DesignSystem.Controls"
+        xmlns:vm="using:AvioX.App.ViewModels"
+        x:Class="AvioX.App.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="{Binding WindowTitle}"
+        Width="1280"
+        Height="720"
+        MinWidth="640"
+        MinHeight="360"
+        WindowStartupLocation="CenterScreen"
+        WindowDecorations="BorderOnly"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="-1"
+        Background="{DynamicResource CanvasBackgroundBrush}">
+  <Grid>
+    <!-- Full-Bleed Idle Cinema Canvas -->
+    <StackPanel HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Spacing="10"
+                IsHitTestVisible="False">
+      <TextBlock Text="{Binding IdleHeadline}"
+                 FontSize="{StaticResource FontSizeXl}"
+                 FontWeight="SemiBold"
+                 LetterSpacing="1.5"
+                 HorizontalAlignment="Center"
+                 Foreground="{DynamicResource TextPrimaryBrush}" />
+      <TextBlock Text="{Binding IdleSubtitle}"
+                 FontSize="{StaticResource FontSizeMd}"
+                 HorizontalAlignment="Center"
+                 Foreground="{DynamicResource TextMutedBrush}" />
+    </StackPanel>
+
+    <!-- Floating Monochrome Glass Title Bar Island -->
+    <controls:GlassSurface x:Name="TitleBarIsland"
+                           VerticalAlignment="Top"
+                           Margin="12"
+                           Padding="14,6,8,6"
+                           IsBlurEnabled="{Binding IsLiveBlurEnabled}"
+                           PointerPressed="OnTitleBarPointerPressed"
+                           DoubleTapped="OnTitleBarDoubleTapped">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <StackPanel Grid.Column="0"
+                    Orientation="Horizontal"
+                    VerticalAlignment="Center"
+                    Spacing="10">
+          <TextBlock Text="{Binding WindowTitle}"
+                     FontSize="{StaticResource FontSizeMd}"
+                     FontWeight="SemiBold"
+                     VerticalAlignment="Center"
+                     Foreground="{DynamicResource TextPrimaryBrush}" />
+          <Border Background="{DynamicResource BadgeSurfaceBrush}"
+                  BorderBrush="{DynamicResource BorderSubtleBrush}"
+                  BorderThickness="1"
+                  CornerRadius="{StaticResource RadiusPill}"
+                  Padding="8,2"
+                  VerticalAlignment="Center">
+            <TextBlock Classes="mono"
+                       Text="{Binding ActiveBackendLabel}"
+                       FontSize="{StaticResource FontSizeXs}"
+                       Foreground="{DynamicResource TextSecondaryBrush}" />
+          </Border>
+        </StackPanel>
+
+        <!-- Drag spacer -->
+        <Border Grid.Column="1" Background="Transparent" />
+
+        <!-- Window chrome controls -->
+        <StackPanel Grid.Column="2"
+                    Orientation="Horizontal"
+                    VerticalAlignment="Center"
+                    Spacing="4">
+          <Button Classes="chrome-icon"
+                  Click="OnMinimizeClick"
+                  ToolTip.Tip="Minimize">
+            <Path Width="14"
+                  Height="14"
+                  Stretch="Uniform"
+                  Data="{StaticResource IconMinimize}"
+                  Fill="{Binding $parent[Button].Foreground}" />
+          </Button>
+          <Button Classes="chrome-icon"
+                  Click="OnMaximizeRestoreClick"
+                  ToolTip.Tip="Maximize / Restore">
+            <Path x:Name="MaximizeRestoreIcon"
+                  Width="14"
+                  Height="14"
+                  Stretch="Uniform"
+                  Data="{StaticResource IconMaximize}"
+                  Fill="{Binding $parent[Button].Foreground}" />
+          </Button>
+          <Button Classes="chrome-icon chrome-close"
+                  Click="OnCloseClick"
+                  ToolTip.Tip="Close">
+            <Path Width="14"
+                  Height="14"
+                  Stretch="Uniform"
+                  Data="{StaticResource IconClose}"
+                  Fill="{Binding $parent[Button].Foreground}" />
+          </Button>
+        </StackPanel>
+      </Grid>
+    </controls:GlassSurface>
+  </Grid>
+</Window>

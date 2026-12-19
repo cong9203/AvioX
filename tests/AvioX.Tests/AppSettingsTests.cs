@@ -1,0 +1,93 @@
+using AvioX.Core.Models;
+using Xunit;
+
+namespace AvioX.Tests;
+
+public sealed class AppSettingsTests
+{
+    [Fact]
+    public void DefaultSettingsMatchSpecificationForAllTwentyProperties()
+    {
+        AppSettings settings = AppSettings.Default;
+
+        // Playback (5)
+        Assert.True(settings.AutoResumeEnabled);
+        Assert.True(settings.AutoLoadFolderToPlaylist);
+        Assert.Equal(5, settings.SeekStepSeconds);
+        Assert.Equal(EndOfPlaybackAction.PlayNext, settings.EndOfPlaybackAction);
+        Assert.True(settings.PauseOnMinimize);
+
+        // Video & Audio (5)
+        Assert.Equal(RenderingBackend.Wgl, settings.RenderingBackend);
+        Assert.Equal(HardwareDecodingMode.AutoSafe, settings.HardwareDecodingMode);
+        Assert.Equal(HdrToneMapping.Bt2390, settings.HdrToneMapping);
+        Assert.Equal(string.Empty, settings.PreferredAudioLanguages);
+        Assert.Equal(100, settings.MaxVolumePercent);
+
+        // Subtitles (5)
+        Assert.Equal(string.Empty, settings.PreferredSubtitleLanguages);
+        Assert.Equal(ExternalSubtitleAutoLoad.Fuzzy, settings.ExternalSubtitleAutoLoad);
+        Assert.Equal("Inter", settings.SubtitleFontFamily);
+        Assert.Equal(100, settings.SubtitleFontScalePercent);
+        Assert.Equal(5, settings.SubtitleVerticalMarginPercent);
+
+        // Appearance (5)
+        Assert.Equal(AppTheme.Dark, settings.AppTheme);
+        Assert.True(settings.EnableLiveBlur);
+        Assert.Equal(2.5, settings.ControlsAutoHideSeconds);
+        Assert.True(settings.ShowChapterMarkers);
+        Assert.Equal(WindowResizeBehavior.KeepCurrentSize, settings.WindowResizeBehavior);
+    }
+
+    [Fact]
+    public void NormalizeClampsAndSnapsOutOfRangeValues()
+    {
+        AppSettings invalid = new()
+        {
+            SeekStepSeconds = 99,
+            MaxVolumePercent = 200,
+            SubtitleFontFamily = "   ",
+            SubtitleFontScalePercent = 300,
+            SubtitleVerticalMarginPercent = -10,
+            ControlsAutoHideSeconds = -5,
+            PreferredAudioLanguages = "  eng,jpn  ",
+            PreferredSubtitleLanguages = "  vie,eng  "
+        };
+
+        AppSettings normalized = invalid.Normalize();
+
+        Assert.Equal(15, normalized.SeekStepSeconds);
+        Assert.Equal(150, normalized.MaxVolumePercent);
+        Assert.Equal("Inter", normalized.SubtitleFontFamily);
+        Assert.Equal(AppSettings.MaxSubtitleFontScalePercent, normalized.SubtitleFontScalePercent);
+        Assert.Equal(AppSettings.MinSubtitleVerticalMarginPercent, normalized.SubtitleVerticalMarginPercent);
+        Assert.Equal(0, normalized.ControlsAutoHideSeconds);
+        Assert.Equal("eng,jpn", normalized.PreferredAudioLanguages);
+        Assert.Equal("vie,eng", normalized.PreferredSubtitleLanguages);
+    }
+
+    [Theory]
+    [InlineData(1, 5)]
+    [InlineData(5, 5)]
+    [InlineData(9, 10)]
+    [InlineData(10, 10)]
+    [InlineData(14, 15)]
+    [InlineData(15, 15)]
+    public void NormalizeSnapsSeekStepToAllowedValues(int input, int expected)
+    {
+        AppSettings normalized = (AppSettings.Default with { SeekStepSeconds = input }).Normalize();
+        Assert.Equal(expected, normalized.SeekStepSeconds);
+    }
+
+    [Theory]
+    [InlineData(0.0, 0.0)]
+    [InlineData(1.2, 1.5)]
+    [InlineData(2.5, 2.5)]
+    [InlineData(3.8, 4.0)]
+    [InlineData(double.NaN, 2.5)]
+    public void NormalizeSnapsControlsAutoHideSeconds(double input, double expected)
+    {
+        AppSettings normalized = (AppSettings.Default with { ControlsAutoHideSeconds = input }).Normalize();
+        Assert.Equal(expected, normalized.ControlsAutoHideSeconds);
+    }
+}

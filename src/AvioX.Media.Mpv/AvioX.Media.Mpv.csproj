@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>AvioX.Media.Mpv</RootNamespace>
+    <AssemblyName>AvioX.Media.Mpv</AssemblyName>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AvioX.Core\AvioX.Core.csproj" />
+  </ItemGroup>
+</Project>
