@@ -1,0 +1,116 @@
+using AvioX.Core.Abstractions;
+using AvioX.Core.Models;
+using AvioX.Media.Mpv;
+using Xunit;
+
+namespace AvioX.Tests;
+
+public sealed class MpvOptionBuilderTests
+{
+    [Fact]
+    public void BuildInitialOptionsDefaultSettingsProducesCoreLocalAndHdrDefaults()
+    {
+        IReadOnlyDictionary<string, string> options = MpvOptionBuilder.BuildInitialOptions(AppSettings.Default);
+
+        Assert.Equal("libmpv", options["vo"]);
+        Assert.Equal("wasapi", options["ao"]);
+        Assert.Equal("yes", options["keep-open"]);
+        Assert.Equal("yes", options["idle"]);
+        Assert.Equal("no", options["osc"]);
+        Assert.Equal("0", options["osd-level"]);
+        Assert.Equal("no", options["input-default-bindings"]);
+        Assert.Equal("no", options["input-vo-keyboard"]);
+
+        Assert.Equal("auto-safe", options["hwdec"]);
+        Assert.Equal("bt.2390", options["tone-mapping"]);
+        Assert.Equal("bt.709", options["target-prim"]);
+        Assert.Equal("srgb", options["target-trc"]);
+
+        Assert.Equal("yes", options["sub-ass"]);
+        Assert.Equal("yes", options["embeddedfonts"]);
+        Assert.Equal("fuzzy", options["sub-auto"]);
+        Assert.Equal("Inter", options["sub-font"]);
+        Assert.Equal("1", options["sub-scale"]);
+        Assert.Equal("36", options["sub-margin-y"]);
+
+        Assert.Equal("100", options["volume-max"]);
+        Assert.Equal("48MiB", options["demuxer-max-bytes"]);
+        Assert.Equal("16MiB", options["demuxer-max-back-bytes"]);
+
+        Assert.False(options.ContainsKey("alang"));
+        Assert.False(options.ContainsKey("slang"));
+    }
+
+    [Fact]
+    public void BuildInitialOptionsCustomSettingsMapsHardwareHdrSubtitlesLanguagesAndVolume()
+    {
+        AppSettings settings = new()
+        {
+            HardwareDecodingMode = HardwareDecodingMode.Software,
+            HdrToneMapping = HdrToneMapping.Spline,
+            ExternalSubtitleAutoLoad = ExternalSubtitleAutoLoad.Exact,
+            SubtitleFontFamily = "Segoe UI",
+            SubtitleFontScalePercent = 125,
+            SubtitleVerticalMarginPercent = 10,
+            PreferredAudioLanguages = "jpn,eng",
+            PreferredSubtitleLanguages = "vie,eng",
+            MaxVolumePercent = 150
+        };
+
+        IReadOnlyDictionary<string, string> options = MpvOptionBuilder.BuildInitialOptions(settings);
+
+        Assert.Equal("no", options["hwdec"]);
+        Assert.Equal("spline", options["tone-mapping"]);
+        Assert.Equal("exact", options["sub-auto"]);
+        Assert.Equal("Segoe UI", options["sub-font"]);
+        Assert.Equal("1.25", options["sub-scale"]);
+        Assert.Equal("72", options["sub-margin-y"]);
+        Assert.Equal("jpn,eng", options["alang"]);
+        Assert.Equal("vie,eng", options["slang"]);
+        Assert.Equal("150", options["volume-max"]);
+    }
+
+    [Theory]
+    [InlineData(HdrToneMapping.Bt2390, "bt.2390")]
+    [InlineData(HdrToneMapping.Spline, "spline")]
+    [InlineData(HdrToneMapping.Clip, "clip")]
+    public void BuildInitialOptionsHdrToneMappingMapsAllEnumValues(HdrToneMapping mode, string expected)
+    {
+        AppSettings settings = new() { HdrToneMapping = mode };
+        IReadOnlyDictionary<string, string> options = MpvOptionBuilder.BuildInitialOptions(settings);
+        Assert.Equal(expected, options["tone-mapping"]);
+    }
+
+    [Theory]
+    [InlineData(ExternalSubtitleAutoLoad.Fuzzy, "fuzzy")]
+    [InlineData(ExternalSubtitleAutoLoad.Exact, "exact")]
+    [InlineData(ExternalSubtitleAutoLoad.Off, "no")]
+    public void BuildInitialOptionsSubAutoMapsAllEnumValues(ExternalSubtitleAutoLoad mode, string expected)
+    {
+        AppSettings settings = new() { ExternalSubtitleAutoLoad = mode };
+        IReadOnlyDictionary<string, string> options = MpvOptionBuilder.BuildInitialOptions(settings);
+        Assert.Equal(expected, options["sub-auto"]);
+    }
+
+    [Fact]
+    public void BuildSourceOptionsLocalFileUsesCompactLocalDemuxerBudget()
+    {
+        LocalFileSource local = new(@"C:\Videos\sample.mkv");
+        IReadOnlyDictionary<string, string> options = MpvOptionBuilder.BuildSourceOptions(local);
+
+        Assert.Equal("48MiB", options["demuxer-max-bytes"]);
+        Assert.Equal("16MiB", options["demuxer-max-back-bytes"]);
+        Assert.Equal("auto", options["cache"]);
+    }
+
+    [Fact]
+    public void BuildSourceOptionsStreamUrlUsesExpandedStreamDemuxerBudget()
+    {
+        StreamUrlSource stream = new("https://example.com/live/stream.m3u8");
+        IReadOnlyDictionary<string, string> options = MpvOptionBuilder.BuildSourceOptions(stream);
+
+        Assert.Equal("128MiB", options["demuxer-max-bytes"]);
+        Assert.Equal("32MiB", options["demuxer-max-back-bytes"]);
+        Assert.Equal("yes", options["cache"]);
+    }
+}

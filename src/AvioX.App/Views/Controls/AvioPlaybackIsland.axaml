@@ -1,0 +1,192 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:AvioX.App.DesignSystem.Controls"
+             xmlns:vm="using:AvioX.App.ViewModels"
+             x:Class="AvioX.App.Views.Controls.AvioPlaybackIsland"
+             x:DataType="vm:MainWindowViewModel">
+  <controls:GlassSurface x:Name="IslandSurface"
+                         Padding="16,10,16,12"
+                         IsBlurEnabled="{Binding IsPlaybackBlurEnabled}">
+    <Grid RowDefinitions="Auto,Auto" RowSpacing="8">
+      <!-- Seekbar with chapter ticks and hover tooltip -->
+      <controls:AvioSeekSlider x:Name="SeekSlider"
+                               Grid.Row="0"
+                               PositionSeconds="{Binding PositionSeconds}"
+                               DurationSeconds="{Binding DurationSeconds}"
+                               Chapters="{Binding Chapters}"
+                               ShowChapterMarkers="{Binding ShowChapterMarkers}" />
+
+      <!-- Transport, volume, timestamps, and quick track/speed popups -->
+      <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto">
+        <!-- Left transport & volume cluster -->
+        <StackPanel Grid.Column="0"
+                    Orientation="Horizontal"
+                    VerticalAlignment="Center"
+                    Spacing="6">
+          <Button x:Name="PlayPauseButton"
+                  Classes="chrome-icon"
+                  Click="OnPlayPauseClick"
+                  ToolTip.Tip="Play / Pause (Space)">
+            <Path x:Name="PlayPauseIcon"
+                  Width="18"
+                  Height="18"
+                  Stretch="Uniform"
+                  Data="{StaticResource IconPlay}"
+                  Fill="{Binding $parent[Button].Foreground}" />
+          </Button>
+
+          <Button x:Name="MuteButton"
+                  Classes="chrome-icon"
+                  Click="OnMuteClick"
+                  ToolTip.Tip="Mute (M)">
+            <Path x:Name="VolumeIcon"
+                  Width="16"
+                  Height="16"
+                  Stretch="Uniform"
+                  Data="{StaticResource IconVolumeHigh}"
+                  Fill="{Binding $parent[Button].Foreground}" />
+          </Button>
+
+          <controls:AvioVolumeSlider x:Name="VolumeSlider"
+                                     Value="{Binding Volume}"
+                                     Maximum="{Binding MaxVolume}"
+                                     VerticalAlignment="Center" />
+
+          <StackPanel Orientation="Horizontal"
+                      VerticalAlignment="Center"
+                      Margin="8,0,0,0"
+                      Spacing="4">
+            <TextBlock Classes="mono"
+                       Text="{Binding FormattedPosition}"
+                       FontSize="{StaticResource FontSizeSm}"
+                       Foreground="{DynamicResource TextPrimaryBrush}" />
+            <TextBlock Classes="mono"
+                       Text="/"
+                       FontSize="{StaticResource FontSizeSm}"
+                       Foreground="{DynamicResource TextMutedBrush}" />
+            <TextBlock Classes="mono"
+                       Text="{Binding FormattedDuration}"
+                       FontSize="{StaticResource FontSizeSm}"
+                       Foreground="{DynamicResource TextSecondaryBrush}" />
+          </StackPanel>
+        </StackPanel>
+
+        <!-- Center spacer -->
+        <Border Grid.Column="1" Background="Transparent" />
+
+        <!-- Right speed, track switchers & fullscreen -->
+        <StackPanel Grid.Column="2"
+                    Orientation="Horizontal"
+                    VerticalAlignment="Center"
+                    Spacing="4">
+          <!-- Playback Speed -->
+          <Panel>
+            <Button x:Name="SpeedButton"
+                    Classes="pill"
+                    Click="OnSpeedButtonClick"
+                    ToolTip.Tip="Playback Speed">
+              <TextBlock Classes="mono"
+                         Text="{Binding SpeedLabel}"
+                         FontSize="{StaticResource FontSizeSm}"
+                         Foreground="{Binding $parent[Button].Foreground}" />
+            </Button>
+            <Popup x:Name="SpeedPopup"
+                   PlacementTarget="{Binding #SpeedButton}"
+                   Placement="Top"
+                   VerticalOffset="-10"
+                   IsLightDismissEnabled="True"
+                   Opened="OnPopupOpened"
+                   Closed="OnPopupClosed">
+              <Border Background="{DynamicResource PopupSurfaceBrush}"
+                      BorderBrush="{DynamicResource BorderHairlineBrush}"
+                      BorderThickness="1"
+                      CornerRadius="12"
+                      BoxShadow="{StaticResource ElevationPopover}"
+                      Padding="6"
+                      MinWidth="112">
+                <StackPanel x:Name="SpeedMenuPanel" Spacing="2" />
+              </Border>
+            </Popup>
+          </Panel>
+
+          <!-- Audio Tracks -->
+          <Panel>
+            <Button x:Name="AudioButton"
+                    Classes="chrome-icon"
+                    Click="OnAudioButtonClick"
+                    ToolTip.Tip="Audio Track">
+              <Path Width="16"
+                    Height="16"
+                    Stretch="Uniform"
+                    Data="{StaticResource IconAudioTrack}"
+                    Fill="{Binding $parent[Button].Foreground}" />
+            </Button>
+            <Popup x:Name="AudioPopup"
+                   PlacementTarget="{Binding #AudioButton}"
+                   Placement="Top"
+                   VerticalOffset="-10"
+                   IsLightDismissEnabled="True"
+                   Opened="OnPopupOpened"
+                   Closed="OnPopupClosed">
+              <Border Background="{DynamicResource PopupSurfaceBrush}"
+                      BorderBrush="{DynamicResource BorderHairlineBrush}"
+                      BorderThickness="1"
+                      CornerRadius="12"
+                      BoxShadow="{StaticResource ElevationPopover}"
+                      Padding="6"
+                      MinWidth="200"
+                      MaxWidth="320">
+                <StackPanel x:Name="AudioMenuPanel" Spacing="2" />
+              </Border>
+            </Popup>
+          </Panel>
+
+          <!-- Subtitle Tracks -->
+          <Panel>
+            <Button x:Name="SubtitleButton"
+                    Classes="chrome-icon"
+                    Click="OnSubtitleButtonClick"
+                    ToolTip.Tip="Subtitles">
+              <Path Width="16"
+                    Height="16"
+                    Stretch="Uniform"
+                    Data="{StaticResource IconSubtitles}"
+                    Fill="{Binding $parent[Button].Foreground}" />
+            </Button>
+            <Popup x:Name="SubtitlePopup"
+                   PlacementTarget="{Binding #SubtitleButton}"
+                   Placement="Top"
+                   VerticalOffset="-10"
+                   IsLightDismissEnabled="True"
+                   Opened="OnPopupOpened"
+                   Closed="OnPopupClosed">
+              <Border Background="{DynamicResource PopupSurfaceBrush}"
+                      BorderBrush="{DynamicResource BorderHairlineBrush}"
+                      BorderThickness="1"
+                      CornerRadius="12"
+                      BoxShadow="{StaticResource ElevationPopover}"
+                      Padding="6"
+                      MinWidth="220"
+                      MaxWidth="340">
+                <StackPanel x:Name="SubtitleMenuPanel" Spacing="2" />
+              </Border>
+            </Popup>
+          </Panel>
+
+          <!-- Fullscreen -->
+          <Button x:Name="FullscreenButton"
+                  Classes="chrome-icon"
+                  Click="OnFullscreenClick"
+                  ToolTip.Tip="Fullscreen (F)">
+            <Path x:Name="FullscreenIcon"
+                  Width="16"
+                  Height="16"
+                  Stretch="Uniform"
+                  Data="{StaticResource IconFullscreen}"
+                  Fill="{Binding $parent[Button].Foreground}" />
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Grid>
+  </controls:GlassSurface>
+</UserControl>

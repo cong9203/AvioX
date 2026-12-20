@@ -52,12 +52,12 @@ dotnet run --project src/AvioX.App/AvioX.App.csproj -- --backend=angle
 
 ## Documentation
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) — 3-layer architecture, rendering strategy, and security model
-- [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) — Monochrome Cinema tokens, typography, and `GlassSurface` rules
-- [TECHNICAL_DECISIONS.md](TECHNICAL_DECISIONS.md) — Architecture Decision Records (ADRs)
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — 3-layer architecture, rendering strategy, and security model
+- [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) — Monochrome Cinema tokens, typography, and `GlassSurface` rules
+- [docs/TECHNICAL_DECISIONS.md](docs/TECHNICAL_DECISIONS.md) — Architecture Decision Records (ADRs)
 - [AGENTS.md](AGENTS.md) — Coding standards and strict engineering guardrails
-- [PROGRESS.md](PROGRESS.md) — Milestone tracking
-- [CHANGELOG.md](CHANGELOG.md) — Release history
+- [docs/PROGRESS.md](docs/PROGRESS.md) — Milestone tracking
+- [docs/CHANGELOG.md](docs/CHANGELOG.md) — Release history
 
 ## License
 

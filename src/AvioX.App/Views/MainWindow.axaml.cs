@@ -2,97 +2,626 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Media;
-using Avalonia.VisualTree;
+using Avalonia.Platform;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using AvioX.App.ViewModels;
+using AvioX.Core.Formatting;
+using AvioX.Core.Models;
+using AvioX.Media.Mpv;
 
 namespace AvioX.App.Views;
 
 public sealed partial class MainWindow : Window
 {
+    private static readonly Uri AppIconUri = new("avares://AvioX.App/Assets/app.ico");
+    private static readonly Cursor HiddenCursor = new(StandardCursorType.None);
+
+    private readonly MainWindowViewModel? _viewModel;
+    private readonly DispatcherTimer _autoHideTimer;
+    private WindowState _preFullscreenState = WindowState.Normal;
+    private int _hoveredIslandCount;
+
     public MainWindow()
     {
         InitializeComponent();
+        TryLoadWindowIcon();
+
+        _autoHideTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(200)
+        };
+        _autoHideTimer.Tick += OnAutoHideTimerTick;
+
         PropertyChanged += OnWindowPropertyChanged;
-        UpdateMaximizeRestoreIcon();
+        DragDrop.AddDragEnterHandler(this, OnDragEnter);
+        DragDrop.AddDragLeaveHandler(this, OnDragLeave);
+        DragDrop.AddDragOverHandler(this, OnDragOver);
+        DragDrop.AddDropHandler(this, OnDrop);
+
+        WireIslandEvents();
     }
 
-    public MainWindow(MainWindowViewModel viewModel)
+    public MainWindow(MainWindowViewModel viewModel, IMpvRenderHost renderHost)
         : this()
     {
+        _viewModel = viewModel;
         DataContext = viewModel;
-        UpdateMaximizeRestoreIcon();
+
+        VideoView.RenderHost = renderHost;
+        VideoView.NativeLibraryMissing += OnNativeLibraryMissing;
+        VideoView.RenderInitializationFailed += OnRenderInitializationFailed;
+
+        viewModel.VideoSizeAvailable += OnVideoSizeAvailable;
+        viewModel.TransportIconsInvalidated += OnTransportIconsInvalidated;
+        viewModel.AutoHide.VisibilityChanged += OnAutoHideVisibilityChanged;
+
+        TitleBarIsland.UpdateMaximizeRestoreIcon(WindowState == WindowState.Maximized);
+        SyncTransportIcons();
+        ApplyControlsVisibility();
+        _autoHideTimer.Start();
     }
 
-    private void OnTitleBarPointerPressed(object? sender, PointerPressedEventArgs e)
+    protected override void OnOpened(EventArgs e)
     {
-        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        base.OnOpened(e);
+
+        if (_viewModel is not null && !string.IsNullOrWhiteSpace(App.StartupFilePath))
+        {
+            string startupFile = App.StartupFilePath;
+            App.StartupFilePath = null;
+            _ = _viewModel.LoadLocalFileAsync(startupFile);
+        }
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _autoHideTimer.Stop();
+        _autoHideTimer.Tick -= OnAutoHideTimerTick;
+
+        VideoView.NativeLibraryMissing -= OnNativeLibraryMissing;
+        VideoView.RenderInitializationFailed -= OnRenderInitializationFailed;
+
+        if (_viewModel is not null)
+        {
+            _viewModel.VideoSizeAvailable -= OnVideoSizeAvailable;
+            _viewModel.TransportIconsInvalidated -= OnTransportIconsInvalidated;
+            _viewModel.AutoHide.VisibilityChanged -= OnAutoHideVisibilityChanged;
+            _viewModel.Dispose();
+        }
+
+        TitleBarIsland.Dispose();
+        base.OnClosed(e);
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+
+        if (_viewModel is null)
         {
             return;
         }
 
-        if (e.Source is Visual sourceVisual && sourceVisual.FindAncestorOfType<Button>(includeSelf: true) is not null)
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Control) && e.Key == Key.O)
+        {
+            e.Handled = true;
+            _ = OpenVideoPickerAsync();
+            return;
+        }
+
+        if (e.KeyModifiers != KeyModifiers.None)
         {
             return;
         }
 
-        BeginMoveDrag(e);
+        switch (e.Key)
+        {
+            case Key.Space:
+                e.Handled = true;
+                _viewModel.AutoHide.NotifyUserActivity();
+                _ = _viewModel.TogglePlayPauseAsync();
+                break;
+
+            case Key.Left:
+                e.Handled = true;
+                _viewModel.AutoHide.NotifyUserActivity();
+                _ = _viewModel.SeekRelativeAsync(-_viewModel.CurrentSettings.SeekStepSeconds);
+                break;
+
+            case Key.Right:
+                e.Handled = true;
+                _viewModel.AutoHide.NotifyUserActivity();
+                _ = _viewModel.SeekRelativeAsync(_viewModel.CurrentSettings.SeekStepSeconds);
+                break;
+
+            case Key.Up:
+                e.Handled = true;
+                _viewModel.AutoHide.NotifyUserActivity();
+                _ = _viewModel.AdjustVolumeAsync(5.0);
+                break;
+
+            case Key.Down:
+                e.Handled = true;
+                _viewModel.AutoHide.NotifyUserActivity();
+                _ = _viewModel.AdjustVolumeAsync(-5.0);
+                break;
+
+            case Key.M:
+                e.Handled = true;
+                _viewModel.AutoHide.NotifyUserActivity();
+                _ = _viewModel.ToggleMuteAsync();
+                break;
+
+            case Key.F:
+                e.Handled = true;
+                _viewModel.AutoHide.NotifyUserActivity();
+                ToggleFullscreen();
+                break;
+
+            case Key.Escape:
+                if (PlaybackIsland.CloseAllPopups())
+                {
+                    e.Handled = true;
+                }
+                else if (WindowState == WindowState.FullScreen)
+                {
+                    e.Handled = true;
+                    ExitFullscreen();
+                }
+                break;
+        }
     }
 
-    private void OnTitleBarDoubleTapped(object? sender, TappedEventArgs e)
+    private void WireIslandEvents()
     {
-        if (e.Source is Visual sourceVisual && sourceVisual.FindAncestorOfType<Button>(includeSelf: true) is not null)
+        TitleBarIsland.DragMoveRequested += (_, e) => BeginMoveDrag(e);
+        TitleBarIsland.OpenFileRequested += (_, _) => _ = OpenVideoPickerAsync();
+        TitleBarIsland.PinToggleRequested += (_, _) => TogglePin();
+        TitleBarIsland.MinimizeRequested += (_, _) => WindowState = WindowState.Minimized;
+        TitleBarIsland.MaximizeRestoreRequested += (_, _) => ToggleMaximizeRestore();
+        TitleBarIsland.CloseRequested += (_, _) => Close();
+
+        PlaybackIsland.PlayPauseRequested += (_, _) =>
+        {
+            if (_viewModel is not null)
+            {
+                _ = _viewModel.TogglePlayPauseAsync();
+            }
+        };
+        PlaybackIsland.MuteToggleRequested += (_, _) =>
+        {
+            if (_viewModel is not null)
+            {
+                _ = _viewModel.ToggleMuteAsync();
+            }
+        };
+        PlaybackIsland.SeekRequested += (_, seconds) =>
+        {
+            if (_viewModel is not null)
+            {
+                _ = _viewModel.SeekToSecondsAsync(seconds);
+            }
+        };
+        PlaybackIsland.VolumeChangeRequested += (_, volume) =>
+        {
+            if (_viewModel is not null)
+            {
+                _ = _viewModel.SetVolumeAsync(volume);
+            }
+        };
+        PlaybackIsland.SpeedSelected += (_, speed) =>
+        {
+            if (_viewModel is not null)
+            {
+                _ = _viewModel.SetSpeedAsync(speed);
+            }
+        };
+        PlaybackIsland.AudioTrackSelected += (_, trackId) =>
+        {
+            if (_viewModel is not null)
+            {
+                _ = _viewModel.SelectAudioTrackAsync(trackId);
+            }
+        };
+        PlaybackIsland.SubtitleTrackSelected += (_, trackId) =>
+        {
+            if (_viewModel is not null)
+            {
+                _ = _viewModel.SelectSubtitleTrackAsync(trackId);
+            }
+        };
+        PlaybackIsland.LoadExternalSubtitleRequested += (_, _) => _ = OpenSubtitlePickerAsync();
+        PlaybackIsland.FullscreenToggleRequested += (_, _) => ToggleFullscreen();
+        PlaybackIsland.SliderDragStateChanged += (_, dragging) =>
+        {
+            if (_viewModel is not null)
+            {
+                _viewModel.AutoHide.IsDraggingSlider = dragging;
+            }
+        };
+        PlaybackIsland.PopupOpenStateChanged += (_, isOpen) =>
+        {
+            if (_viewModel is not null)
+            {
+                _viewModel.AutoHide.IsPopupOpen = isOpen;
+            }
+        };
+    }
+
+    private void TryLoadWindowIcon()
+    {
+        if (AssetLoader.Exists(AppIconUri))
+        {
+            using Stream iconStream = AssetLoader.Open(AppIconUri);
+            Icon = new WindowIcon(iconStream);
+        }
+    }
+
+    private void OnNativeLibraryMissing(object? sender, MpvLibraryNotFoundException ex)
+    {
+        _viewModel?.ReportNativeLibraryMissing(ex);
+    }
+
+    private void OnRenderInitializationFailed(object? sender, string message)
+    {
+        _viewModel?.ReportRenderError(message);
+    }
+
+    private void OnIdleOpenVideoClick(object? sender, RoutedEventArgs e)
+    {
+        _ = OpenVideoPickerAsync();
+    }
+
+    private void OnVideoPointerMoved(object? sender, PointerEventArgs e)
+    {
+        _viewModel?.AutoHide.NotifyUserActivity();
+    }
+
+    private void OnVideoPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        _viewModel?.AutoHide.NotifyUserActivity();
+    }
+
+    private void OnVideoDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        ToggleFullscreen();
+    }
+
+    private void OnIslandPointerEntered(object? sender, PointerEventArgs e)
+    {
+        _hoveredIslandCount++;
+        if (_viewModel is not null)
+        {
+            _viewModel.AutoHide.IsPointerOverControls = true;
+            _viewModel.AutoHide.NotifyUserActivity();
+        }
+    }
+
+    private void OnIslandPointerExited(object? sender, PointerEventArgs e)
+    {
+        _hoveredIslandCount = Math.Max(0, _hoveredIslandCount - 1);
+        if (_viewModel is not null)
+        {
+            _viewModel.AutoHide.IsPointerOverControls = _hoveredIslandCount > 0;
+        }
+    }
+
+    private void OnAutoHideTimerTick(object? sender, EventArgs e)
+    {
+        _viewModel?.AutoHide.Evaluate();
+    }
+
+    private void OnAutoHideVisibilityChanged(object? sender, EventArgs e)
+    {
+        ApplyControlsVisibility();
+    }
+
+    private void ApplyControlsVisibility()
+    {
+        if (_viewModel is null)
         {
             return;
         }
 
-        ToggleMaximizeRestore();
+        bool visible = _viewModel.AreControlsVisible;
+        TitleBarIsland.Opacity = visible ? 1.0 : 0.0;
+        TitleBarIsland.IsHitTestVisible = visible;
+
+        PlaybackIsland.Opacity = visible ? 1.0 : 0.0;
+        PlaybackIsland.IsHitTestVisible = visible;
+
+        VideoHitSurface.Cursor = _viewModel.IsCursorHidden
+            ? HiddenCursor
+            : Cursor.Default;
     }
 
-    private void OnMinimizeClick(object? sender, RoutedEventArgs e)
+    private void OnTransportIconsInvalidated(object? sender, EventArgs e)
     {
-        WindowState = WindowState.Minimized;
+        SyncTransportIcons();
     }
 
-    private void OnMaximizeRestoreClick(object? sender, RoutedEventArgs e)
+    private void SyncTransportIcons()
     {
-        ToggleMaximizeRestore();
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        PlaybackIsland.UpdateTransportIcons(
+            _viewModel.IsPlaying,
+            _viewModel.IsMuted,
+            _viewModel.Volume,
+            _viewModel.IsFullscreen);
     }
 
-    private void OnCloseClick(object? sender, RoutedEventArgs e)
+    private void TogglePin()
     {
-        Close();
+        Topmost = !Topmost;
+        if (_viewModel is not null)
+        {
+            _viewModel.IsPinned = Topmost;
+        }
     }
 
     private void ToggleMaximizeRestore()
     {
+        if (WindowState == WindowState.FullScreen)
+        {
+            ExitFullscreen();
+            return;
+        }
+
         WindowState = WindowState == WindowState.Maximized
             ? WindowState.Normal
             : WindowState.Maximized;
     }
 
-    private void OnWindowPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    private void ToggleFullscreen()
     {
-        if (e.Property == WindowStateProperty)
+        if (WindowState == WindowState.FullScreen)
         {
-            UpdateMaximizeRestoreIcon();
+            ExitFullscreen();
+        }
+        else
+        {
+            _preFullscreenState = WindowState == WindowState.Maximized
+                ? WindowState.Maximized
+                : WindowState.Normal;
+            WindowState = WindowState.FullScreen;
         }
     }
 
-    private void UpdateMaximizeRestoreIcon()
+    private void ExitFullscreen()
     {
-        bool isMaximized = WindowState == WindowState.Maximized;
-
-        if (DataContext is MainWindowViewModel viewModel)
+        if (WindowState == WindowState.FullScreen)
         {
-            viewModel.IsMaximized = isMaximized;
+            WindowState = _preFullscreenState;
+        }
+    }
+
+    private void OnWindowPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property != WindowStateProperty)
+        {
+            return;
         }
 
-        string iconKey = isMaximized ? "IconRestore" : "IconMaximize";
-        if (this.TryFindResource(iconKey, ActualThemeVariant, out object? resource) &&
-            resource is StreamGeometry geometry)
+        bool isMaximized = WindowState == WindowState.Maximized;
+        bool isFullscreen = WindowState == WindowState.FullScreen;
+
+        if (_viewModel is not null)
         {
-            MaximizeRestoreIcon.Data = geometry;
+            _viewModel.IsMaximized = isMaximized;
+            _viewModel.IsFullscreen = isFullscreen;
+
+            if (WindowState == WindowState.Minimized && _viewModel.CurrentSettings.PauseOnMinimize)
+            {
+                _ = _viewModel.PauseIfPlayingAsync();
+            }
+        }
+
+        TitleBarIsland.UpdateMaximizeRestoreIcon(isMaximized);
+    }
+
+    private void OnVideoSizeAvailable(object? sender, (int Width, int Height) videoSize)
+    {
+        if (_viewModel is null ||
+            _viewModel.CurrentSettings.WindowResizeBehavior != WindowResizeBehavior.FitVideoAspectRatio ||
+            WindowState != WindowState.Normal ||
+            videoSize.Width <= 0 ||
+            videoSize.Height <= 0)
+        {
+            return;
+        }
+
+        Screen? screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+        if (screen is null)
+        {
+            return;
+        }
+
+        double scaling = screen.Scaling > 0 ? screen.Scaling : 1.0;
+        double maxWidth = Math.Max(MinWidth, (screen.WorkingArea.Width / scaling) * 0.9);
+        double maxHeight = Math.Max(MinHeight, (screen.WorkingArea.Height / scaling) * 0.9);
+
+        double aspect = (double)videoSize.Width / videoSize.Height;
+        double targetWidth = Math.Clamp(Width, MinWidth, maxWidth);
+        double targetHeight = targetWidth / aspect;
+
+        if (targetHeight > maxHeight)
+        {
+            targetHeight = maxHeight;
+            targetWidth = targetHeight * aspect;
+        }
+        else if (targetHeight < MinHeight)
+        {
+            targetHeight = MinHeight;
+            targetWidth = Math.Min(maxWidth, targetHeight * aspect);
+        }
+
+        Width = Math.Round(targetWidth);
+        Height = Math.Round(targetHeight);
+    }
+
+    private async Task OpenVideoPickerAsync()
+    {
+        if (_viewModel is null || _viewModel.IsMpvMissing)
+        {
+            return;
+        }
+
+        IReadOnlyList<IStorageFile> files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Open Video",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("Video Files")
+                {
+                    Patterns = MediaFileFormats.VideoFilePatterns
+                },
+                FilePickerFileTypes.All
+            ]
+        });
+
+        if (files.Count > 0)
+        {
+            string? localPath = files[0].TryGetLocalPath();
+            if (!string.IsNullOrWhiteSpace(localPath))
+            {
+                await _viewModel.LoadLocalFileAsync(localPath);
+            }
+        }
+    }
+
+    private async Task OpenSubtitlePickerAsync()
+    {
+        if (_viewModel is null || !_viewModel.HasActiveMedia)
+        {
+            return;
+        }
+
+        IReadOnlyList<IStorageFile> files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Load External Subtitle",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("Subtitle Files")
+                {
+                    Patterns = MediaFileFormats.SubtitleFilePatterns
+                },
+                FilePickerFileTypes.All
+            ]
+        });
+
+        if (files.Count > 0)
+        {
+            string? localPath = files[0].TryGetLocalPath();
+            if (!string.IsNullOrWhiteSpace(localPath))
+            {
+                await _viewModel.AddExternalSubtitleAsync(localPath);
+            }
+        }
+    }
+
+    private void OnDragEnter(object? sender, DragEventArgs e)
+    {
+        if (_viewModel is not null && e.DataTransfer.Formats.Contains(DataFormat.File))
+        {
+            _viewModel.IsDragOver = true;
+        }
+    }
+
+    private void OnDragLeave(object? sender, DragEventArgs e)
+    {
+        if (_viewModel is not null)
+        {
+            _viewModel.IsDragOver = false;
+        }
+    }
+
+    private void OnDragOver(object? sender, DragEventArgs e)
+    {
+        e.DragEffects = e.DataTransfer.Formats.Contains(DataFormat.File)
+            ? DragDropEffects.Copy
+            : DragDropEffects.None;
+    }
+
+    private void OnDrop(object? sender, DragEventArgs e)
+    {
+        if (_viewModel is not null)
+        {
+            _viewModel.IsDragOver = false;
+        }
+
+        if (_viewModel is null || !e.DataTransfer.Formats.Contains(DataFormat.File))
+        {
+            return;
+        }
+
+        IStorageItem[]? items = e.DataTransfer.TryGetFiles();
+        if (items is null || items.Length == 0)
+        {
+            return;
+        }
+
+        string? firstVideoPath = null;
+        List<string> subtitlePaths = [];
+
+        foreach (IStorageItem item in items)
+        {
+            string? localPath = item.TryGetLocalPath();
+            if (string.IsNullOrWhiteSpace(localPath))
+            {
+                continue;
+            }
+
+            if (MediaFileFormats.IsSubtitleFile(localPath))
+            {
+                subtitlePaths.Add(localPath);
+            }
+            else if (firstVideoPath is null)
+            {
+                firstVideoPath = localPath;
+            }
+        }
+
+        if (firstVideoPath is not null)
+        {
+            _ = HandleDroppedMediaAsync(firstVideoPath, subtitlePaths);
+        }
+        else if (subtitlePaths.Count > 0)
+        {
+            _ = HandleDroppedSubtitlesAsync(subtitlePaths);
+        }
+    }
+
+    private async Task HandleDroppedMediaAsync(string videoPath, List<string> subtitlePaths)
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        await _viewModel.LoadLocalFileAsync(videoPath);
+        foreach (string subPath in subtitlePaths)
+        {
+            await _viewModel.AddExternalSubtitleAsync(subPath);
+        }
+    }
+
+    private async Task HandleDroppedSubtitlesAsync(List<string> subtitlePaths)
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        foreach (string subPath in subtitlePaths)
+        {
+            await _viewModel.AddExternalSubtitleAsync(subPath);
         }
     }
 }

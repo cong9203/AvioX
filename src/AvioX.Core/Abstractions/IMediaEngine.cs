@@ -10,12 +10,23 @@ public interface IMediaEngine : IAsyncDisposable
     TimeSpan Duration { get; }
     double Volume { get; }
     bool IsMuted { get; }
+    double Speed { get; }
+    (int Width, int Height) VideoSize { get; }
+    string? MediaTitle { get; }
     IReadOnlyList<MediaTrack> Tracks { get; }
     IReadOnlyList<ChapterInfo> Chapters { get; }
 
     event EventHandler<PlaybackState>? StateChanged;
     event EventHandler<TimeSpan>? PositionChanged;
     event EventHandler<TimeSpan>? DurationChanged;
+    event EventHandler<double>? VolumeChanged;
+    event EventHandler<bool>? MuteChanged;
+    event EventHandler<double>? SpeedChanged;
+    event EventHandler<IReadOnlyList<MediaTrack>>? TracksChanged;
+    event EventHandler<IReadOnlyList<ChapterInfo>>? ChaptersChanged;
+    event EventHandler<(int Width, int Height)>? VideoSizeChanged;
+    event EventHandler<string?>? MediaTitleChanged;
+    event EventHandler<string>? PlaybackError;
 
     Task LoadAsync(IMediaSource source, TimeSpan? startPosition = null, CancellationToken cancellationToken = default);
     Task PlayAsync(CancellationToken cancellationToken = default);
@@ -24,5 +35,7 @@ public interface IMediaEngine : IAsyncDisposable
     Task SeekAsync(TimeSpan position, CancellationToken cancellationToken = default);
     Task SetVolumeAsync(double volumePercent, CancellationToken cancellationToken = default);
     Task SetMutedAsync(bool isMuted, CancellationToken cancellationToken = default);
+    Task SetSpeedAsync(double speed, CancellationToken cancellationToken = default);
     Task SelectTrackAsync(TrackType trackType, int? trackId, CancellationToken cancellationToken = default);
+    Task AddExternalSubtitleAsync(string filePath, CancellationToken cancellationToken = default);
 }

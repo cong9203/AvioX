@@ -3,6 +3,7 @@
     <RootNamespace>AvioX.Media.Mpv</RootNamespace>
     <AssemblyName>AvioX.Media.Mpv</AssemblyName>
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>

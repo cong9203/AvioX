@@ -1,0 +1,925 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using AvioX.Core.Abstractions;
+using AvioX.Core.Models;
+using AvioX.Media.Mpv.Interop;
+
+namespace AvioX.Media.Mpv;
+
+public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
+{
+    private const double PositionEmitIntervalMs = 50.0;
+
+    private readonly ISettingsStore _settingsStore;
+    private readonly Lock _lifecycleLock = new();
+    private readonly Lock _renderLock = new();
+
+    private MpvHandle? _mpvHandle;
+    private MpvRenderContextHandle? _renderContext;
+    private Thread? _eventThread;
+
+    // Pinned delegate fields kept alive for the entire lifetime of MpvRenderContextHandle.
+    private Func<string, nint>? _managedGetProcAddress;
+    private MpvGetProcAddressDelegate? _nativeGetProcAddressDelegate;
+    private MpvRenderUpdateCallbackDelegate? _nativeRenderUpdateDelegate;
+
+    private volatile bool _isInitialized;
+    private volatile bool _disposing;
+    private volatile bool _disposed;
+    private volatile bool _nativeLibraryMissing;
+
+    private PlaybackState _state = PlaybackState.Idle;
+    private IMediaSource? _currentSource;
+    private TimeSpan _position = TimeSpan.Zero;
+    private TimeSpan _duration = TimeSpan.Zero;
+    private double _volume = 100.0;
+    private bool _isMuted;
+    private double _speed = 1.0;
+    private (int Width, int Height) _videoSize = (0, 0);
+    private string? _mediaTitle;
+    private IReadOnlyList<MediaTrack> _tracks = Array.Empty<MediaTrack>();
+    private IReadOnlyList<ChapterInfo> _chapters = Array.Empty<ChapterInfo>();
+
+    private bool _mpvPaused;
+    private bool _mpvCoreIdle = true;
+    private bool _mpvEofReached;
+    private bool _hasActiveFile;
+    private bool _isLoadingFile;
+    private long _lastPositionEmitTimestamp;
+    private double _lastEmittedPositionSeconds = double.NaN;
+
+    public MpvMediaEngine(ISettingsStore settingsStore)
+    {
+        ArgumentNullException.ThrowIfNull(settingsStore);
+        _settingsStore = settingsStore;
+    }
+
+    public bool IsInitialized => _isInitialized;
+
+    public PlaybackState State => _state;
+
+    public IMediaSource? CurrentSource => _currentSource;
+
+    public TimeSpan Position => _position;
+
+    public TimeSpan Duration => _duration;
+
+    public double Volume => _volume;
+
+    public bool IsMuted => _isMuted;
+
+    public double Speed => _speed;
+
+    public (int Width, int Height) VideoSize => _videoSize;
+
+    public string? MediaTitle => _mediaTitle;
+
+    public IReadOnlyList<MediaTrack> Tracks => _tracks;
+
+    public IReadOnlyList<ChapterInfo> Chapters => _chapters;
+
+    public event EventHandler? FrameReady;
+    public event EventHandler<PlaybackState>? StateChanged;
+    public event EventHandler<TimeSpan>? PositionChanged;
+    public event EventHandler<TimeSpan>? DurationChanged;
+    public event EventHandler<double>? VolumeChanged;
+    public event EventHandler<bool>? MuteChanged;
+    public event EventHandler<double>? SpeedChanged;
+    public event EventHandler<IReadOnlyList<MediaTrack>>? TracksChanged;
+    public event EventHandler<IReadOnlyList<ChapterInfo>>? ChaptersChanged;
+    public event EventHandler<(int Width, int Height)>? VideoSizeChanged;
+    public event EventHandler<string?>? MediaTitleChanged;
+    public event EventHandler<string>? PlaybackError;
+
+    public void Initialize(Func<string, nint> getProcAddress)
+    {
+        ArgumentNullException.ThrowIfNull(getProcAddress);
+
+        if (_disposed || _disposing)
+        {
+            return;
+        }
+
+        EnsureEngineCreated();
+
+        lock (_renderLock)
+        {
+            if (_isInitialized || _mpvHandle is null || _mpvHandle.IsInvalid)
+            {
+                return;
+            }
+
+            _managedGetProcAddress = getProcAddress;
+            _nativeGetProcAddressDelegate = OnGetProcAddress;
+            _nativeRenderUpdateDelegate = OnRenderUpdateCallback;
+
+            nint apiTypePtr = Marshal.StringToCoTaskMemUTF8(LibMpvNative.OpenGlApiType);
+            try
+            {
+                MpvOpenGlInitParams glInitParams = new()
+                {
+                    GetProcAddress = Marshal.GetFunctionPointerForDelegate(_nativeGetProcAddressDelegate),
+                    GetProcAddressCtx = nint.Zero
+                };
+
+                MpvRenderParam* renderParams = stackalloc MpvRenderParam[3];
+                renderParams[0] = new MpvRenderParam
+                {
+                    Type = MpvRenderParamType.ApiType,
+                    Data = apiTypePtr
+                };
+                renderParams[1] = new MpvRenderParam
+                {
+                    Type = MpvRenderParamType.OpenGlInitParams,
+                    Data = (nint)(&glInitParams)
+                };
+                renderParams[2] = new MpvRenderParam
+                {
+                    Type = MpvRenderParamType.Invalid,
+                    Data = nint.Zero
+                };
+
+                int status = LibMpvNative.RenderContextCreate(
+                    out nint renderCtxPtr,
+                    _mpvHandle.DangerousGetHandle(),
+                    renderParams);
+
+                if (status < 0 || renderCtxPtr == nint.Zero)
+                {
+                    throw new InvalidOperationException(
+                        $"Failed to create libmpv OpenGL render context: {LibMpvNative.GetErrorString(status)}");
+                }
+
+                _renderContext = new MpvRenderContextHandle(renderCtxPtr);
+
+                nint updateCallbackPtr = Marshal.GetFunctionPointerForDelegate(_nativeRenderUpdateDelegate);
+                LibMpvNative.RenderContextSetUpdateCallback(renderCtxPtr, updateCallbackPtr, nint.Zero);
+
+                _isInitialized = true;
+            }
+            finally
+            {
+                Marshal.ZeroFreeCoTaskMemUTF8(apiTypePtr);
+            }
+        }
+    }
+
+    public void Render(int framebufferId, int width, int height)
+    {
+        if (!_isInitialized || _disposing || width <= 0 || height <= 0)
+        {
+            return;
+        }
+
+        lock (_renderLock)
+        {
+            if (_renderContext is null || _renderContext.IsInvalid || _renderContext.IsClosed)
+            {
+                return;
+            }
+
+            nint ctx = _renderContext.DangerousGetHandle();
+            _ = LibMpvNative.RenderContextUpdate(ctx);
+
+            MpvOpenGlFbo fbo = new()
+            {
+                Fbo = framebufferId,
+                W = width,
+                H = height,
+                InternalFormat = 0
+            };
+
+            int flipY = 1;
+            int blockForTargetTime = 0;
+
+            MpvRenderParam* renderParams = stackalloc MpvRenderParam[4];
+            renderParams[0] = new MpvRenderParam
+            {
+                Type = MpvRenderParamType.OpenGlFbo,
+                Data = (nint)(&fbo)
+            };
+            renderParams[1] = new MpvRenderParam
+            {
+                Type = MpvRenderParamType.FlipY,
+                Data = (nint)(&flipY)
+            };
+            renderParams[2] = new MpvRenderParam
+            {
+                Type = MpvRenderParamType.BlockForTargetTime,
+                Data = (nint)(&blockForTargetTime)
+            };
+            renderParams[3] = new MpvRenderParam
+            {
+                Type = MpvRenderParamType.Invalid,
+                Data = nint.Zero
+            };
+
+            _ = LibMpvNative.RenderContextRender(ctx, renderParams);
+        }
+    }
+
+    public void RequestRedraw()
+    {
+        if (_isInitialized && !_disposing)
+        {
+            FrameReady?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    public void Deinitialize()
+    {
+        lock (_renderLock)
+        {
+            _isInitialized = false;
+
+            if (_renderContext is not null)
+            {
+                _renderContext.Dispose();
+                _renderContext = null;
+            }
+
+            _managedGetProcAddress = null;
+            _nativeGetProcAddressDelegate = null;
+            _nativeRenderUpdateDelegate = null;
+        }
+    }
+
+    public Task LoadAsync(IMediaSource source, TimeSpan? startPosition = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        EnsureEngineCreated();
+
+        nint ctx = GetNativeHandleOrThrow();
+        _currentSource = source;
+        _isLoadingFile = true;
+        _hasActiveFile = true;
+        _mpvEofReached = false;
+        _lastEmittedPositionSeconds = double.NaN;
+        UpdateState(PlaybackState.Loading);
+
+        IReadOnlyDictionary<string, string> sourceOptions = MpvOptionBuilder.BuildSourceOptions(source);
+        foreach (KeyValuePair<string, string> option in sourceOptions)
+        {
+            _ = LibMpvNative.SetPropertyString(ctx, option.Key, option.Value);
+        }
+
+        string startArg = startPosition is { TotalSeconds: > 0 } pos
+            ? pos.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture)
+            : "none";
+        _ = LibMpvNative.SetPropertyString(ctx, "start", startArg);
+
+        string target = source is LocalFileSource localFile
+            ? localFile.FilePath
+            : source.Uri.AbsoluteUri;
+
+        // Strictly argv-only loadfile command (zero command-string formatting).
+        int result = LibMpvNative.CommandAsync(ctx, 0, ["loadfile", target, "replace"]);
+        if (result < 0)
+        {
+            string error = LibMpvNative.GetErrorString(result);
+            _isLoadingFile = false;
+            UpdateState(PlaybackState.Error);
+            PlaybackError?.Invoke(this, $"Failed to load media: {error}");
+            return Task.CompletedTask;
+        }
+
+        SetFlagPropertyAsync(ctx, "pause", false);
+        return Task.CompletedTask;
+    }
+
+    public Task PlayAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!TryGetNativeHandle(out nint ctx))
+        {
+            return Task.CompletedTask;
+        }
+
+        if (_mpvEofReached || _state == PlaybackState.Ended)
+        {
+            _ = LibMpvNative.CommandAsync(ctx, 0, ["seek", "0", "absolute"]);
+        }
+
+        SetFlagPropertyAsync(ctx, "pause", false);
+        return Task.CompletedTask;
+    }
+
+    public Task PauseAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!TryGetNativeHandle(out nint ctx))
+        {
+            return Task.CompletedTask;
+        }
+
+        SetFlagPropertyAsync(ctx, "pause", true);
+        return Task.CompletedTask;
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!TryGetNativeHandle(out nint ctx))
+        {
+            return Task.CompletedTask;
+        }
+
+        _hasActiveFile = false;
+        _isLoadingFile = false;
+        _currentSource = null;
+        _ = LibMpvNative.CommandAsync(ctx, 0, ["stop"]);
+        UpdateState(PlaybackState.Idle);
+        return Task.CompletedTask;
+    }
+
+    public Task SeekAsync(TimeSpan position, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!TryGetNativeHandle(out nint ctx))
+        {
+            return Task.CompletedTask;
+        }
+
+        double seconds = Math.Max(0.0, position.TotalSeconds);
+        if (_duration > TimeSpan.Zero && seconds > _duration.TotalSeconds)
+        {
+            seconds = _duration.TotalSeconds;
+        }
+
+        _lastEmittedPositionSeconds = double.NaN;
+        _ = LibMpvNative.CommandAsync(
+            ctx,
+            0,
+            ["seek", seconds.ToString("0.###", CultureInfo.InvariantCulture), "absolute"]);
+
+        return Task.CompletedTask;
+    }
+
+    public Task SetVolumeAsync(double volumePercent, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        double maxVolume = _settingsStore.Current.Normalize().MaxVolumePercent;
+        double clamped = Math.Clamp(volumePercent, 0.0, maxVolume);
+
+        if (!TryGetNativeHandle(out nint ctx))
+        {
+            _volume = clamped;
+            VolumeChanged?.Invoke(this, clamped);
+            return Task.CompletedTask;
+        }
+
+        SetDoublePropertyAsync(ctx, "volume", clamped);
+        return Task.CompletedTask;
+    }
+
+    public Task SetMutedAsync(bool isMuted, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!TryGetNativeHandle(out nint ctx))
+        {
+            _isMuted = isMuted;
+            MuteChanged?.Invoke(this, isMuted);
+            return Task.CompletedTask;
+        }
+
+        SetFlagPropertyAsync(ctx, "mute", isMuted);
+        return Task.CompletedTask;
+    }
+
+    public Task SetSpeedAsync(double speed, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        double clamped = Math.Clamp(speed, 0.25, 4.0);
+
+        if (!TryGetNativeHandle(out nint ctx))
+        {
+            _speed = clamped;
+            SpeedChanged?.Invoke(this, clamped);
+            return Task.CompletedTask;
+        }
+
+        SetDoublePropertyAsync(ctx, "speed", clamped);
+        return Task.CompletedTask;
+    }
+
+    public Task SelectTrackAsync(TrackType trackType, int? trackId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!TryGetNativeHandle(out nint ctx))
+        {
+            return Task.CompletedTask;
+        }
+
+        string propertyName = trackType switch
+        {
+            TrackType.Video => "vid",
+            TrackType.Audio => "aid",
+            TrackType.Subtitle => "sid",
+            _ => throw new ArgumentOutOfRangeException(nameof(trackType), trackType, "Unsupported track type.")
+        };
+
+        string value = trackId is > 0
+            ? trackId.Value.ToString(CultureInfo.InvariantCulture)
+            : "no";
+
+        _ = LibMpvNative.SetPropertyString(ctx, propertyName, value);
+        return Task.CompletedTask;
+    }
+
+    public Task AddExternalSubtitleAsync(string filePath, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (!TryGetNativeHandle(out nint ctx))
+        {
+            return Task.CompletedTask;
+        }
+
+        string fullPath = Path.GetFullPath(filePath.Trim());
+
+        // Strictly argv-only sub-add command (zero command-string formatting).
+        int result = LibMpvNative.CommandAsync(ctx, 0, ["sub-add", fullPath, "select"]);
+        if (result < 0)
+        {
+            PlaybackError?.Invoke(this, $"Failed to load subtitle: {LibMpvNative.GetErrorString(result)}");
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        _disposing = true;
+        _disposed = true;
+
+        MpvHandle? handleToDispose;
+        Thread? eventThreadToJoin;
+
+        lock (_lifecycleLock)
+        {
+            handleToDispose = _mpvHandle;
+            _mpvHandle = null;
+            eventThreadToJoin = _eventThread;
+            _eventThread = null;
+        }
+
+        if (handleToDispose is not null && !handleToDispose.IsInvalid && !handleToDispose.IsClosed)
+        {
+            try
+            {
+                LibMpvNative.Wakeup(handleToDispose.DangerousGetHandle());
+            }
+            catch (DllNotFoundException)
+            {
+                // Ignore during shutdown if native library was never available.
+            }
+        }
+
+        if (eventThreadToJoin is not null && eventThreadToJoin.IsAlive && eventThreadToJoin != Thread.CurrentThread)
+        {
+            _ = eventThreadToJoin.Join(millisecondsTimeout: 500);
+        }
+
+        // Ensure render context is released if Deinitialize was not already called on the GL thread.
+        Deinitialize();
+
+        handleToDispose?.Dispose();
+        return ValueTask.CompletedTask;
+    }
+
+    private void EnsureEngineCreated()
+    {
+        if (_nativeLibraryMissing)
+        {
+            throw MpvLibraryNotFoundException.CreateDefault();
+        }
+
+        if (_mpvHandle is not null && !_mpvHandle.IsInvalid)
+        {
+            return;
+        }
+
+        lock (_lifecycleLock)
+        {
+            ObjectDisposedException.ThrowIf(_disposed || _disposing, this);
+
+            if (_nativeLibraryMissing)
+            {
+                throw MpvLibraryNotFoundException.CreateDefault();
+            }
+
+            if (_mpvHandle is not null && !_mpvHandle.IsInvalid)
+            {
+                return;
+            }
+
+            nint rawHandle;
+            try
+            {
+                rawHandle = LibMpvNative.Create();
+            }
+            catch (DllNotFoundException ex)
+            {
+                _nativeLibraryMissing = true;
+                throw MpvLibraryNotFoundException.CreateDefault(ex);
+            }
+            catch (BadImageFormatException ex)
+            {
+                _nativeLibraryMissing = true;
+                throw MpvLibraryNotFoundException.CreateDefault(ex);
+            }
+
+            if (rawHandle == nint.Zero)
+            {
+                throw new InvalidOperationException("mpv_create() returned a null handle.");
+            }
+
+            MpvHandle handle = new(rawHandle);
+            try
+            {
+                IReadOnlyDictionary<string, string> options = MpvOptionBuilder.BuildInitialOptions(_settingsStore.Current);
+                foreach (KeyValuePair<string, string> option in options)
+                {
+                    _ = LibMpvNative.SetOptionString(rawHandle, option.Key, option.Value);
+                }
+
+                int initResult = LibMpvNative.Initialize(rawHandle);
+                if (initResult < 0)
+                {
+                    throw new InvalidOperationException(
+                        $"mpv_initialize() failed: {LibMpvNative.GetErrorString(initResult)}");
+                }
+
+                ObserveProperties(rawHandle);
+                _mpvHandle = handle;
+
+                _eventThread = new Thread(EventLoop)
+                {
+                    IsBackground = true,
+                    Name = "AvioX.MpvEvents"
+                };
+                _eventThread.Start(handle);
+            }
+            catch
+            {
+                handle.Dispose();
+                throw;
+            }
+        }
+    }
+
+    private static void ObserveProperties(nint ctx)
+    {
+        _ = LibMpvNative.ObserveProperty(ctx, 1, "pause", MpvFormat.Flag);
+        _ = LibMpvNative.ObserveProperty(ctx, 2, "time-pos", MpvFormat.Double);
+        _ = LibMpvNative.ObserveProperty(ctx, 3, "duration", MpvFormat.Double);
+        _ = LibMpvNative.ObserveProperty(ctx, 4, "volume", MpvFormat.Double);
+        _ = LibMpvNative.ObserveProperty(ctx, 5, "mute", MpvFormat.Flag);
+        _ = LibMpvNative.ObserveProperty(ctx, 6, "speed", MpvFormat.Double);
+        _ = LibMpvNative.ObserveProperty(ctx, 7, "core-idle", MpvFormat.Flag);
+        _ = LibMpvNative.ObserveProperty(ctx, 8, "eof-reached", MpvFormat.Flag);
+        _ = LibMpvNative.ObserveProperty(ctx, 9, "track-list", MpvFormat.Node);
+        _ = LibMpvNative.ObserveProperty(ctx, 10, "chapter-list", MpvFormat.Node);
+        _ = LibMpvNative.ObserveProperty(ctx, 11, "video-params/w", MpvFormat.Int64);
+        _ = LibMpvNative.ObserveProperty(ctx, 12, "video-params/h", MpvFormat.Int64);
+        _ = LibMpvNative.ObserveProperty(ctx, 13, "media-title", MpvFormat.String);
+    }
+
+    private void EventLoop(object? state)
+    {
+        if (state is not MpvHandle handle)
+        {
+            return;
+        }
+
+        nint ctx = handle.DangerousGetHandle();
+
+        while (!_disposing)
+        {
+            nint eventPtr = LibMpvNative.WaitEvent(ctx, timeoutSeconds: 0.25);
+            if (eventPtr == nint.Zero || _disposing)
+            {
+                continue;
+            }
+
+            MpvEvent mpvEvent = *(MpvEvent*)eventPtr;
+            switch (mpvEvent.EventId)
+            {
+                case MpvEventId.None:
+                    break;
+
+                case MpvEventId.Shutdown:
+                    return;
+
+                case MpvEventId.StartFile:
+                    _isLoadingFile = true;
+                    _hasActiveFile = true;
+                    _mpvEofReached = false;
+                    UpdateState(PlaybackState.Loading);
+                    break;
+
+                case MpvEventId.FileLoaded:
+                    _isLoadingFile = false;
+                    _hasActiveFile = true;
+                    RecomputePlaybackState();
+                    break;
+
+                case MpvEventId.PlaybackRestart:
+                    _isLoadingFile = false;
+                    _lastEmittedPositionSeconds = double.NaN;
+                    RecomputePlaybackState();
+                    break;
+
+                case MpvEventId.EndFile:
+                    HandleEndFile(mpvEvent.Data);
+                    break;
+
+                case MpvEventId.PropertyChange:
+                    HandlePropertyChange(mpvEvent.Data);
+                    break;
+            }
+        }
+    }
+
+    private void HandleEndFile(nint dataPtr)
+    {
+        _isLoadingFile = false;
+
+        if (dataPtr == nint.Zero)
+        {
+            return;
+        }
+
+        MpvEventEndFile endFile = *(MpvEventEndFile*)dataPtr;
+        switch (endFile.Reason)
+        {
+            case MpvEndFileReason.Eof:
+                _mpvEofReached = true;
+                UpdateState(PlaybackState.Ended);
+                break;
+
+            case MpvEndFileReason.Stop:
+                _hasActiveFile = false;
+                _position = TimeSpan.Zero;
+                _duration = TimeSpan.Zero;
+                PositionChanged?.Invoke(this, TimeSpan.Zero);
+                DurationChanged?.Invoke(this, TimeSpan.Zero);
+                UpdateState(PlaybackState.Idle);
+                break;
+
+            case MpvEndFileReason.Error:
+                _hasActiveFile = false;
+                UpdateState(PlaybackState.Error);
+                string message = LibMpvNative.GetErrorString(endFile.Error);
+                PlaybackError?.Invoke(this, $"Playback failed: {message}");
+                break;
+        }
+    }
+
+    private void HandlePropertyChange(nint dataPtr)
+    {
+        if (dataPtr == nint.Zero)
+        {
+            return;
+        }
+
+        MpvEventProperty prop = *(MpvEventProperty*)dataPtr;
+        if (prop.Name == nint.Zero)
+        {
+            return;
+        }
+
+        string? name = Marshal.PtrToStringUTF8(prop.Name);
+        if (string.IsNullOrEmpty(name))
+        {
+            return;
+        }
+
+        switch (name)
+        {
+            case "pause" when prop.Format == MpvFormat.Flag && prop.Data != nint.Zero:
+                _mpvPaused = *(int*)prop.Data != 0;
+                RecomputePlaybackState();
+                break;
+
+            case "core-idle" when prop.Format == MpvFormat.Flag && prop.Data != nint.Zero:
+                _mpvCoreIdle = *(int*)prop.Data != 0;
+                RecomputePlaybackState();
+                break;
+
+            case "eof-reached" when prop.Format == MpvFormat.Flag && prop.Data != nint.Zero:
+                _mpvEofReached = *(int*)prop.Data != 0;
+                RecomputePlaybackState();
+                break;
+
+            case "time-pos" when prop.Format == MpvFormat.Double && prop.Data != nint.Zero:
+                HandlePositionChange(*(double*)prop.Data);
+                break;
+
+            case "duration" when prop.Format == MpvFormat.Double && prop.Data != nint.Zero:
+                double durationSeconds = *(double*)prop.Data;
+                if (!double.IsNaN(durationSeconds) && !double.IsInfinity(durationSeconds) && durationSeconds >= 0)
+                {
+                    TimeSpan newDuration = TimeSpan.FromSeconds(durationSeconds);
+                    _duration = newDuration;
+                    DurationChanged?.Invoke(this, newDuration);
+                }
+                break;
+
+            case "volume" when prop.Format == MpvFormat.Double && prop.Data != nint.Zero:
+                double volume = *(double*)prop.Data;
+                if (!double.IsNaN(volume) && !double.IsInfinity(volume))
+                {
+                    _volume = volume;
+                    VolumeChanged?.Invoke(this, volume);
+                }
+                break;
+
+            case "mute" when prop.Format == MpvFormat.Flag && prop.Data != nint.Zero:
+                bool muted = *(int*)prop.Data != 0;
+                _isMuted = muted;
+                MuteChanged?.Invoke(this, muted);
+                break;
+
+            case "speed" when prop.Format == MpvFormat.Double && prop.Data != nint.Zero:
+                double speed = *(double*)prop.Data;
+                if (!double.IsNaN(speed) && !double.IsInfinity(speed) && speed > 0)
+                {
+                    _speed = speed;
+                    SpeedChanged?.Invoke(this, speed);
+                }
+                break;
+
+            case "track-list" when prop.Format == MpvFormat.Node && prop.Data != nint.Zero:
+                IReadOnlyList<MediaTrack> tracks = MpvNodeParser.ParseTracks(prop.Data);
+                _tracks = tracks;
+                TracksChanged?.Invoke(this, tracks);
+                break;
+
+            case "chapter-list" when prop.Format == MpvFormat.Node && prop.Data != nint.Zero:
+                IReadOnlyList<ChapterInfo> chapters = MpvNodeParser.ParseChapters(prop.Data);
+                _chapters = chapters;
+                ChaptersChanged?.Invoke(this, chapters);
+                break;
+
+            case "video-params/w" when prop.Format == MpvFormat.Int64 && prop.Data != nint.Zero:
+                int newWidth = (int)*(long*)prop.Data;
+                UpdateVideoSize(newWidth, _videoSize.Height);
+                break;
+
+            case "video-params/h" when prop.Format == MpvFormat.Int64 && prop.Data != nint.Zero:
+                int newHeight = (int)*(long*)prop.Data;
+                UpdateVideoSize(_videoSize.Width, newHeight);
+                break;
+
+            case "media-title" when prop.Format == MpvFormat.String && prop.Data != nint.Zero:
+                nint strPtr = *(nint*)prop.Data;
+                string? title = strPtr != nint.Zero ? Marshal.PtrToStringUTF8(strPtr) : null;
+                _mediaTitle = string.IsNullOrWhiteSpace(title) ? null : title.Trim();
+                MediaTitleChanged?.Invoke(this, _mediaTitle);
+                break;
+        }
+    }
+
+    private void HandlePositionChange(double positionSeconds)
+    {
+        if (double.IsNaN(positionSeconds) || double.IsInfinity(positionSeconds) || positionSeconds < 0)
+        {
+            return;
+        }
+
+        TimeSpan position = TimeSpan.FromSeconds(positionSeconds);
+        _position = position;
+
+        long now = Stopwatch.GetTimestamp();
+        double elapsedMs = Stopwatch.GetElapsedTime(_lastPositionEmitTimestamp, now).TotalMilliseconds;
+        bool meaningfulDelta = double.IsNaN(_lastEmittedPositionSeconds) ||
+            Math.Abs(positionSeconds - _lastEmittedPositionSeconds) >= 0.04;
+
+        if (_lastPositionEmitTimestamp == 0 || (elapsedMs >= PositionEmitIntervalMs && meaningfulDelta))
+        {
+            _lastPositionEmitTimestamp = now;
+            _lastEmittedPositionSeconds = positionSeconds;
+            PositionChanged?.Invoke(this, position);
+        }
+    }
+
+    private void UpdateVideoSize(int width, int height)
+    {
+        if (width == _videoSize.Width && height == _videoSize.Height)
+        {
+            return;
+        }
+
+        _videoSize = (width, height);
+        if (width > 0 && height > 0)
+        {
+            VideoSizeChanged?.Invoke(this, _videoSize);
+        }
+    }
+
+    private void RecomputePlaybackState()
+    {
+        PlaybackState next;
+        if (!_hasActiveFile)
+        {
+            next = PlaybackState.Idle;
+        }
+        else if (_isLoadingFile)
+        {
+            next = PlaybackState.Loading;
+        }
+        else if (_mpvEofReached)
+        {
+            next = PlaybackState.Ended;
+        }
+        else if (_mpvPaused)
+        {
+            next = PlaybackState.Paused;
+        }
+        else if (_mpvCoreIdle)
+        {
+            next = PlaybackState.Buffering;
+        }
+        else
+        {
+            next = PlaybackState.Playing;
+        }
+
+        UpdateState(next);
+    }
+
+    private void UpdateState(PlaybackState next)
+    {
+        if (_state == next)
+        {
+            return;
+        }
+
+        _state = next;
+        StateChanged?.Invoke(this, next);
+    }
+
+    private nint OnGetProcAddress(nint ctx, nint namePtr)
+    {
+        Func<string, nint>? resolver = _managedGetProcAddress;
+        if (resolver is null || namePtr == nint.Zero)
+        {
+            return nint.Zero;
+        }
+
+        string? name = Marshal.PtrToStringUTF8(namePtr);
+        return string.IsNullOrEmpty(name) ? nint.Zero : resolver(name);
+    }
+
+    private void OnRenderUpdateCallback(nint ctx)
+    {
+        if (!_disposing && _isInitialized)
+        {
+            FrameReady?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private bool TryGetNativeHandle(out nint handle)
+    {
+        MpvHandle? mpv = _mpvHandle;
+        if (mpv is not null && !mpv.IsInvalid && !mpv.IsClosed && !_disposing)
+        {
+            handle = mpv.DangerousGetHandle();
+            return true;
+        }
+
+        handle = nint.Zero;
+        return false;
+    }
+
+    private nint GetNativeHandleOrThrow()
+    {
+        if (TryGetNativeHandle(out nint handle))
+        {
+            return handle;
+        }
+
+        throw new InvalidOperationException("libmpv engine handle is not initialized.");
+    }
+
+    private static void SetFlagPropertyAsync(nint ctx, string propertyName, bool value)
+    {
+        int flag = value ? 1 : 0;
+        _ = LibMpvNative.SetPropertyAsync(ctx, 0, propertyName, MpvFormat.Flag, (nint)(&flag));
+    }
+
+    private static void SetDoublePropertyAsync(nint ctx, string propertyName, double value)
+    {
+        _ = LibMpvNative.SetPropertyAsync(ctx, 0, propertyName, MpvFormat.Double, (nint)(&value));
+    }
+}

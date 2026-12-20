@@ -6,7 +6,16 @@
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <ApplicationIcon Condition="Exists('Assets\app.ico')">Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" Condition="Exists('Assets\app.ico') Or Exists('Assets\app.png')" Exclude="Assets\.gitkeep" />
+  </ItemGroup>
+
+  <ItemGroup Condition="Exists('..\..\native\win-x64\libmpv-2.dll')">
+    <None Include="..\..\native\win-x64\libmpv-2.dll" Link="libmpv-2.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Avalonia" />

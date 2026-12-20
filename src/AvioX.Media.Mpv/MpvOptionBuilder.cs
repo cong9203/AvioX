@@ -1,0 +1,117 @@
+using System.Globalization;
+using AvioX.Core.Abstractions;
+using AvioX.Core.Models;
+
+namespace AvioX.Media.Mpv;
+
+public static class MpvOptionBuilder
+{
+    public const string LocalDemuxerMaxBytes = "48MiB";
+    public const string LocalDemuxerMaxBackBytes = "16MiB";
+    public const string StreamDemuxerMaxBytes = "128MiB";
+    public const string StreamDemuxerMaxBackBytes = "32MiB";
+
+    public static IReadOnlyDictionary<string, string> BuildInitialOptions(AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        AppSettings normalized = settings.Normalize();
+
+        Dictionary<string, string> options = new(StringComparer.Ordinal)
+        {
+            // Core headless libmpv host configuration
+            ["vo"] = "libmpv",
+            ["ao"] = "wasapi",
+            ["keep-open"] = "yes",
+            ["idle"] = "yes",
+            ["osc"] = "no",
+            ["osd-level"] = "0",
+            ["input-default-bindings"] = "no",
+            ["input-vo-keyboard"] = "no",
+
+            // Hardware decoding
+            ["hwdec"] = normalized.HardwareDecodingMode switch
+            {
+                HardwareDecodingMode.Software => "no",
+                _ => "auto-safe"
+            },
+
+            // HDR-to-SDR tone mapping
+            ["tone-mapping"] = normalized.HdrToneMapping switch
+            {
+                HdrToneMapping.Spline => "spline",
+                HdrToneMapping.Clip => "clip",
+                _ => "bt.2390"
+            },
+            ["target-prim"] = "bt.709",
+            ["target-trc"] = "srgb",
+
+            // Subtitles & ASS/SSA rendering
+            ["sub-ass"] = "yes",
+            ["embeddedfonts"] = "yes",
+            ["sub-auto"] = normalized.ExternalSubtitleAutoLoad switch
+            {
+                ExternalSubtitleAutoLoad.Exact => "exact",
+                ExternalSubtitleAutoLoad.Off => "no",
+                _ => "fuzzy"
+            },
+            ["sub-font"] = normalized.SubtitleFontFamily,
+            ["sub-scale"] = (normalized.SubtitleFontScalePercent / 100.0).ToString("0.##", CultureInfo.InvariantCulture),
+            ["sub-margin-y"] = MapSubtitleMarginY(normalized.SubtitleVerticalMarginPercent).ToString(CultureInfo.InvariantCulture),
+
+            // Audio volume ceiling
+            ["volume-max"] = normalized.MaxVolumePercent.ToString(CultureInfo.InvariantCulture),
+
+            // Local-first RAM optimization defaults
+            ["demuxer-max-bytes"] = LocalDemuxerMaxBytes,
+            ["demuxer-max-back-bytes"] = LocalDemuxerMaxBackBytes
+        };
+
+        if (!string.IsNullOrWhiteSpace(normalized.PreferredAudioLanguages))
+        {
+            options["alang"] = normalized.PreferredAudioLanguages;
+        }
+
+        if (!string.IsNullOrWhiteSpace(normalized.PreferredSubtitleLanguages))
+        {
+            options["slang"] = normalized.PreferredSubtitleLanguages;
+        }
+
+        return options;
+    }
+
+    public static IReadOnlyDictionary<string, string> BuildSourceOptions(IMediaSource source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+
+        if (source.IsLocalFile)
+        {
+            return new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["demuxer-max-bytes"] = LocalDemuxerMaxBytes,
+                ["demuxer-max-back-bytes"] = LocalDemuxerMaxBackBytes,
+                ["cache"] = "auto"
+            };
+        }
+
+        return new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["demuxer-max-bytes"] = StreamDemuxerMaxBytes,
+            ["demuxer-max-back-bytes"] = StreamDemuxerMaxBackBytes,
+            ["cache"] = "yes"
+        };
+    }
+
+    /// <summary>
+    /// Maps UI subtitle vertical margin percentage (0..25%) into libmpv's sub-margin-y coordinate space (0..180).
+    /// </summary>
+    public static int MapSubtitleMarginY(int verticalMarginPercent)
+    {
+        int clamped = Math.Clamp(
+            verticalMarginPercent,
+            AppSettings.MinSubtitleVerticalMarginPercent,
+            AppSettings.MaxSubtitleVerticalMarginPercent);
+
+        return (int)Math.Round(clamped * 7.2, MidpointRounding.AwayFromZero);
+    }
+}

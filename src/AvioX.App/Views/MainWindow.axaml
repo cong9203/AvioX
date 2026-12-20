@@ -1,6 +1,8 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:controls="using:AvioX.App.DesignSystem.Controls"
+        xmlns:appControls="using:AvioX.App.Controls"
+        xmlns:dsControls="using:AvioX.App.DesignSystem.Controls"
+        xmlns:islandControls="using:AvioX.App.Views.Controls"
         xmlns:vm="using:AvioX.App.ViewModels"
         x:Class="AvioX.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
@@ -13,13 +15,26 @@
         WindowDecorations="BorderOnly"
         ExtendClientAreaToDecorationsHint="True"
         ExtendClientAreaTitleBarHeightHint="-1"
+        DragDrop.AllowDrop="True"
         Background="{DynamicResource CanvasBackgroundBrush}">
-  <Grid>
-    <!-- Full-Bleed Idle Cinema Canvas -->
+  <Grid x:Name="RootGrid">
+    <!-- Full-Bleed OpenGL libmpv Video Surface -->
+    <appControls:MpvVideoView x:Name="VideoView"
+                              HorizontalAlignment="Stretch"
+                              VerticalAlignment="Stretch" />
+
+    <!-- Full-Bleed Video Interaction Hit Layer (double-click fullscreen, pointer tracking, cursor hide) -->
+    <Border x:Name="VideoHitSurface"
+            Background="Transparent"
+            DoubleTapped="OnVideoDoubleTapped"
+            PointerMoved="OnVideoPointerMoved"
+            PointerPressed="OnVideoPointerPressed" />
+
+    <!-- Idle Cinema Canvas -->
     <StackPanel HorizontalAlignment="Center"
                 VerticalAlignment="Center"
-                Spacing="10"
-                IsHitTestVisible="False">
+                Spacing="12"
+                IsVisible="{Binding IsIdleOverlayVisible}">
       <TextBlock Text="{Binding IdleHeadline}"
                  FontSize="{StaticResource FontSizeXl}"
                  FontWeight="SemiBold"
@@ -30,77 +45,113 @@
                  FontSize="{StaticResource FontSizeMd}"
                  HorizontalAlignment="Center"
                  Foreground="{DynamicResource TextMutedBrush}" />
+      <Button Classes="primary-action"
+              HorizontalAlignment="Center"
+              Margin="0,8,0,0"
+              Click="OnIdleOpenVideoClick"
+              Content="Open Video" />
     </StackPanel>
 
-    <!-- Floating Monochrome Glass Title Bar Island -->
-    <controls:GlassSurface x:Name="TitleBarIsland"
-                           VerticalAlignment="Top"
-                           Margin="12"
-                           Padding="14,6,8,6"
-                           IsBlurEnabled="{Binding IsLiveBlurEnabled}"
-                           PointerPressed="OnTitleBarPointerPressed"
-                           DoubleTapped="OnTitleBarDoubleTapped">
-      <Grid ColumnDefinitions="Auto,*,Auto">
-        <StackPanel Grid.Column="0"
-                    Orientation="Horizontal"
-                    VerticalAlignment="Center"
-                    Spacing="10">
-          <TextBlock Text="{Binding WindowTitle}"
-                     FontSize="{StaticResource FontSizeMd}"
+    <!-- Inline Missing libmpv-2.dll Guidance Card -->
+    <dsControls:GlassSurface HorizontalAlignment="Center"
+                             VerticalAlignment="Center"
+                             MaxWidth="560"
+                             Padding="24,20"
+                             IsVisible="{Binding IsMpvMissing}"
+                             IsBlurEnabled="False">
+      <StackPanel Spacing="12">
+        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <Path Width="18"
+                Height="18"
+                Stretch="Uniform"
+                Data="{StaticResource IconWarning}"
+                Fill="{DynamicResource TextPrimaryBrush}" />
+          <TextBlock Text="Native Media Engine Missing"
+                     FontSize="{StaticResource FontSizeLg}"
                      FontWeight="SemiBold"
-                     VerticalAlignment="Center"
                      Foreground="{DynamicResource TextPrimaryBrush}" />
-          <Border Background="{DynamicResource BadgeSurfaceBrush}"
-                  BorderBrush="{DynamicResource BorderSubtleBrush}"
-                  BorderThickness="1"
-                  CornerRadius="{StaticResource RadiusPill}"
-                  Padding="8,2"
-                  VerticalAlignment="Center">
+        </StackPanel>
+
+        <TextBlock Text="{Binding MpvMissingMessage}"
+                   TextWrapping="Wrap"
+                   Foreground="{DynamicResource TextSecondaryBrush}" />
+
+        <Border Background="{DynamicResource BadgeSurfaceBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="1"
+                CornerRadius="{StaticResource RadiusControl}"
+                Padding="12,10">
+          <StackPanel Spacing="4">
             <TextBlock Classes="mono"
-                       Text="{Binding ActiveBackendLabel}"
-                       FontSize="{StaticResource FontSizeXs}"
-                       Foreground="{DynamicResource TextSecondaryBrush}" />
-          </Border>
-        </StackPanel>
+                       FontSize="{StaticResource FontSizeSm}"
+                       Foreground="{DynamicResource TextPrimaryBrush}"
+                       Text="native/win-x64/libmpv-2.dll" />
+            <TextBlock Classes="mono"
+                       FontSize="{StaticResource FontSizeSm}"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       Text="or place libmpv-2.dll next to AvioX.App.exe" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </dsControls:GlassSurface>
 
-        <!-- Drag spacer -->
-        <Border Grid.Column="1" Background="Transparent" />
+    <!-- Inline Playback Error Banner -->
+    <dsControls:GlassSurface HorizontalAlignment="Center"
+                             VerticalAlignment="Top"
+                             Margin="16,76,16,0"
+                             Padding="14,10"
+                             MaxWidth="560"
+                             IsVisible="{Binding HasStatusError}"
+                             IsBlurEnabled="False">
+      <TextBlock Text="{Binding StatusErrorMessage}"
+                 TextWrapping="Wrap"
+                 FontSize="{StaticResource FontSizeSm}"
+                 Foreground="{DynamicResource TextPrimaryBrush}" />
+    </dsControls:GlassSurface>
 
-        <!-- Window chrome controls -->
-        <StackPanel Grid.Column="2"
-                    Orientation="Horizontal"
-                    VerticalAlignment="Center"
-                    Spacing="4">
-          <Button Classes="chrome-icon"
-                  Click="OnMinimizeClick"
-                  ToolTip.Tip="Minimize">
-            <Path Width="14"
-                  Height="14"
-                  Stretch="Uniform"
-                  Data="{StaticResource IconMinimize}"
-                  Fill="{Binding $parent[Button].Foreground}" />
-          </Button>
-          <Button Classes="chrome-icon"
-                  Click="OnMaximizeRestoreClick"
-                  ToolTip.Tip="Maximize / Restore">
-            <Path x:Name="MaximizeRestoreIcon"
-                  Width="14"
-                  Height="14"
-                  Stretch="Uniform"
-                  Data="{StaticResource IconMaximize}"
-                  Fill="{Binding $parent[Button].Foreground}" />
-          </Button>
-          <Button Classes="chrome-icon chrome-close"
-                  Click="OnCloseClick"
-                  ToolTip.Tip="Close">
-            <Path Width="14"
-                  Height="14"
-                  Stretch="Uniform"
-                  Data="{StaticResource IconClose}"
-                  Fill="{Binding $parent[Button].Foreground}" />
-          </Button>
-        </StackPanel>
-      </Grid>
-    </controls:GlassSurface>
+    <!-- Drag-and-Drop Overlay Cue -->
+    <Border IsVisible="{Binding IsDragOver}"
+            IsHitTestVisible="False"
+            Background="{DynamicResource DropOverlayBrush}"
+            BorderBrush="{DynamicResource BorderHairlineBrush}"
+            BorderThickness="2"
+            CornerRadius="{StaticResource RadiusIsland}"
+            Margin="16">
+      <TextBlock Text="Drop video or subtitle file"
+                 HorizontalAlignment="Center"
+                 VerticalAlignment="Center"
+                 FontSize="{StaticResource FontSizeLg}"
+                 FontWeight="SemiBold"
+                 Foreground="{DynamicResource TextPrimaryBrush}" />
+    </Border>
+
+    <!-- Floating Monochrome Glass Title Bar Island -->
+    <islandControls:AvioTitleBarIsland x:Name="TitleBarIsland"
+                                       VerticalAlignment="Top"
+                                       Margin="12"
+                                       PointerEntered="OnIslandPointerEntered"
+                                       PointerExited="OnIslandPointerExited">
+      <islandControls:AvioTitleBarIsland.Transitions>
+        <Transitions>
+          <DoubleTransition Property="Opacity" Duration="0:0:0.2" />
+        </Transitions>
+      </islandControls:AvioTitleBarIsland.Transitions>
+    </islandControls:AvioTitleBarIsland>
+
+    <!-- Floating Monochrome Glass Playback Control Island -->
+    <islandControls:AvioPlaybackIsland x:Name="PlaybackIsland"
+                                       VerticalAlignment="Bottom"
+                                       HorizontalAlignment="Stretch"
+                                       MaxWidth="960"
+                                       Margin="16,0,16,16"
+                                       IsVisible="{Binding IsPlaybackIslandVisible}"
+                                       PointerEntered="OnIslandPointerEntered"
+                                       PointerExited="OnIslandPointerExited">
+      <islandControls:AvioPlaybackIsland.Transitions>
+        <Transitions>
+          <DoubleTransition Property="Opacity" Duration="0:0:0.2" />
+        </Transitions>
+      </islandControls:AvioPlaybackIsland.Transitions>
+    </islandControls:AvioPlaybackIsland>
   </Grid>
 </Window>

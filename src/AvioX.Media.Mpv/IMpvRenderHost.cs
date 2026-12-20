@@ -1,12 +1,13 @@
 namespace AvioX.Media.Mpv;
 
 /// <summary>
-/// Placeholder contract for the OpenGL libmpv render host.
-/// Full [LibraryImport] P/Invoke and Avalonia OpenGlControlBase integration is implemented in Brief #03.
+/// Contract for the OpenGL libmpv render host consumed by Avalonia's OpenGlControlBase.
 /// </summary>
 public interface IMpvRenderHost : IAsyncDisposable
 {
     bool IsInitialized { get; }
+
+    event EventHandler? FrameReady;
 
     void Initialize(Func<string, nint> getProcAddress);
 

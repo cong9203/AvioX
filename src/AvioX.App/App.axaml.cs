@@ -7,6 +7,7 @@ using AvioX.App.Views;
 using AvioX.Core.Abstractions;
 using AvioX.Core.Models;
 using AvioX.Core.Storage;
+using AvioX.Media.Mpv;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AvioX.App;
@@ -18,6 +19,8 @@ public sealed partial class App : Application
     public static RenderingBackend ActiveRenderingBackend { get; set; } = RenderingBackend.Wgl;
 
     public static JsonSettingsStore? BootstrapSettingsStore { get; set; }
+
+    public static string? StartupFilePath { get; set; }
 
     public override void Initialize()
     {
@@ -43,7 +46,9 @@ public sealed partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.MainWindow = _serviceProvider.GetRequiredService<MainWindow>();
-            desktop.ShutdownRequested += OnShutdownRequested;
+            // Dispose MpvMediaEngine on desktop.Exit (AFTER MainWindow closes and OnOpenGlDeinit
+            // synchronously frees mpv_render_context on the GL thread).
+            desktop.Exit += OnDesktopExit;
         }
 
         base.OnFrameworkInitializationCompleted();
@@ -52,13 +57,20 @@ public sealed partial class App : Application
     private static void ConfigureServices(IServiceCollection services, JsonSettingsStore settingsStore)
     {
         services.AddSingleton<ISettingsStore>(settingsStore);
+        services.AddSingleton<MpvMediaEngine>();
+        services.AddSingleton<IMediaEngine>(sp => sp.GetRequiredService<MpvMediaEngine>());
+        services.AddSingleton<IMpvRenderHost>(sp => sp.GetRequiredService<MpvMediaEngine>());
         services.AddSingleton<MainWindowViewModel>();
         services.AddTransient<MainWindow>();
     }
 
-    private void OnShutdownRequested(object? sender, ShutdownRequestedEventArgs e)
+    private void OnDesktopExit(object? sender, ControlledApplicationLifetimeExitEventArgs e)
     {
-        _serviceProvider?.Dispose();
-        _serviceProvider = null;
+        if (_serviceProvider is not null)
+        {
+            ServiceProvider provider = _serviceProvider;
+            _serviceProvider = null;
+            provider.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
     }
 }

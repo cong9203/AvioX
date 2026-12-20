@@ -45,4 +45,4 @@ This document defines mandatory architectural, visual, security, and testing rul
 
 ## 6. Progress Tracking
 
-- Always update `PROGRESS.md` (and `CHANGELOG.md` for notable changes) when completing a milestone or implementation brief.
+- Always update `docs/PROGRESS.md` (and `docs/CHANGELOG.md` for notable changes) when completing a milestone or implementation brief.

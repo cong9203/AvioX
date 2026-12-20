@@ -16,6 +16,12 @@
       <Color x:Key="ControlPressedColor">#2EFFFFFF</Color>
       <Color x:Key="CloseHoverColor">#33FFFFFF</Color>
       <Color x:Key="BadgeSurfaceColor">#14FFFFFF</Color>
+      <Color x:Key="SliderTrackColor">#38FFFFFF</Color>
+      <Color x:Key="SliderFillColor">#FFFFFFFF</Color>
+      <Color x:Key="ChapterTickColor">#C00B0B0C</Color>
+      <Color x:Key="ActiveSurfaceColor">#26FFFFFF</Color>
+      <Color x:Key="PopupSurfaceColor">#F5161618</Color>
+      <Color x:Key="DropOverlayColor">#5C0B0B0C</Color>
 
       <SolidColorBrush x:Key="CanvasBackgroundBrush" Color="{StaticResource CanvasBackgroundColor}" />
       <SolidColorBrush x:Key="GlassSurfaceBrush" Color="{StaticResource GlassSurfaceColor}" />
@@ -30,6 +36,12 @@
       <SolidColorBrush x:Key="ControlPressedBrush" Color="{StaticResource ControlPressedColor}" />
       <SolidColorBrush x:Key="CloseHoverBrush" Color="{StaticResource CloseHoverColor}" />
       <SolidColorBrush x:Key="BadgeSurfaceBrush" Color="{StaticResource BadgeSurfaceColor}" />
+      <SolidColorBrush x:Key="SliderTrackBrush" Color="{StaticResource SliderTrackColor}" />
+      <SolidColorBrush x:Key="SliderFillBrush" Color="{StaticResource SliderFillColor}" />
+      <SolidColorBrush x:Key="ChapterTickBrush" Color="{StaticResource ChapterTickColor}" />
+      <SolidColorBrush x:Key="ActiveSurfaceBrush" Color="{StaticResource ActiveSurfaceColor}" />
+      <SolidColorBrush x:Key="PopupSurfaceBrush" Color="{StaticResource PopupSurfaceColor}" />
+      <SolidColorBrush x:Key="DropOverlayBrush" Color="{StaticResource DropOverlayColor}" />
     </ResourceDictionary>
 
     <ResourceDictionary x:Key="Light">
@@ -46,6 +58,12 @@
       <Color x:Key="ControlPressedColor">#22000000</Color>
       <Color x:Key="CloseHoverColor">#26000000</Color>
       <Color x:Key="BadgeSurfaceColor">#10000000</Color>
+      <Color x:Key="SliderTrackColor">#2E000000</Color>
+      <Color x:Key="SliderFillColor">#FF111113</Color>
+      <Color x:Key="ChapterTickColor">#C0F4F4F5</Color>
+      <Color x:Key="ActiveSurfaceColor">#1C000000</Color>
+      <Color x:Key="PopupSurfaceColor">#F8FAFAFC</Color>
+      <Color x:Key="DropOverlayColor">#38F4F4F5</Color>
 
       <SolidColorBrush x:Key="CanvasBackgroundBrush" Color="{StaticResource CanvasBackgroundColor}" />
       <SolidColorBrush x:Key="GlassSurfaceBrush" Color="{StaticResource GlassSurfaceColor}" />
@@ -60,6 +78,12 @@
       <SolidColorBrush x:Key="ControlPressedBrush" Color="{StaticResource ControlPressedColor}" />
       <SolidColorBrush x:Key="CloseHoverBrush" Color="{StaticResource CloseHoverColor}" />
       <SolidColorBrush x:Key="BadgeSurfaceBrush" Color="{StaticResource BadgeSurfaceColor}" />
+      <SolidColorBrush x:Key="SliderTrackBrush" Color="{StaticResource SliderTrackColor}" />
+      <SolidColorBrush x:Key="SliderFillBrush" Color="{StaticResource SliderFillColor}" />
+      <SolidColorBrush x:Key="ChapterTickBrush" Color="{StaticResource ChapterTickColor}" />
+      <SolidColorBrush x:Key="ActiveSurfaceBrush" Color="{StaticResource ActiveSurfaceColor}" />
+      <SolidColorBrush x:Key="PopupSurfaceBrush" Color="{StaticResource PopupSurfaceColor}" />
+      <SolidColorBrush x:Key="DropOverlayBrush" Color="{StaticResource DropOverlayColor}" />
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
 </ResourceDictionary>

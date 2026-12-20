@@ -15,6 +15,7 @@ internal static class Program
 
         App.BootstrapSettingsStore = settingsStore;
         App.ActiveRenderingBackend = selectedBackend;
+        App.StartupFilePath = ResolveStartupFilePath(args);
 
         return BuildAvaloniaApp(selectedBackend).StartWithClassicDesktopLifetime(args);
     }
@@ -70,5 +71,23 @@ internal static class Program
         }
 
         return configuredBackend;
+    }
+
+    private static string? ResolveStartupFilePath(string[] args)
+    {
+        foreach (string arg in args)
+        {
+            if (string.IsNullOrWhiteSpace(arg) || arg.StartsWith("--", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (File.Exists(arg))
+            {
+                return Path.GetFullPath(arg);
+            }
+        }
+
+        return null;
     }
 }
