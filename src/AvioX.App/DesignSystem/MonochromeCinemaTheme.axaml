@@ -10,6 +10,7 @@
         <ResourceInclude Source="avares://AvioX.App/DesignSystem/Controls/Window.axaml" />
         <ResourceInclude Source="avares://AvioX.App/DesignSystem/Controls/Button.axaml" />
         <ResourceInclude Source="avares://AvioX.App/DesignSystem/Controls/GlassSurface.axaml" />
+        <ResourceInclude Source="avares://AvioX.App/DesignSystem/Controls/ScrollViewer.axaml" />
       </ResourceDictionary.MergedDictionaries>
     </ResourceDictionary>
   </Styles.Resources>

@@ -20,4 +20,11 @@
   <StreamGeometry x:Key="IconFolderOpen">M20 6h-8l-2-2H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm0 12H4V8h16v10z</StreamGeometry>
   <StreamGeometry x:Key="IconCheck">M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z</StreamGeometry>
   <StreamGeometry x:Key="IconWarning">M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z</StreamGeometry>
+  <StreamGeometry x:Key="IconSkipPrevious">M6 6h2v12H6zm3.5 6l8.5 6V6z</StreamGeometry>
+  <StreamGeometry x:Key="IconSkipNext">M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z</StreamGeometry>
+  <StreamGeometry x:Key="IconShuffle">M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z</StreamGeometry>
+  <StreamGeometry x:Key="IconRepeat">M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z</StreamGeometry>
+  <StreamGeometry x:Key="IconRepeatOne">M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z</StreamGeometry>
+  <StreamGeometry x:Key="IconAdd">M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z</StreamGeometry>
+  <StreamGeometry x:Key="IconClearAll">M5 13h14v-2H5v2zm-2 4h14v-2H3v2zM7 7v2h14V7H7z</StreamGeometry>
 </ResourceDictionary>

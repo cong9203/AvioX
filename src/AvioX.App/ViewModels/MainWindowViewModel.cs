@@ -1,9 +1,12 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using Avalonia.Threading;
 using AvioX.Core.Abstractions;
 using AvioX.Core.Controllers;
 using AvioX.Core.Formatting;
 using AvioX.Core.Models;
+using AvioX.Core.Playlist;
+using AvioX.Core.Storage;
 using AvioX.Media.Mpv;
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -11,9 +14,17 @@ namespace AvioX.App.ViewModels;
 
 public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 {
+    private static readonly TimeSpan PeriodicResumeSaveInterval = TimeSpan.FromSeconds(10);
+
     private readonly ISettingsStore _settingsStore;
     private readonly IMediaEngine _mediaEngine;
+    private readonly IPlaylistService _playlistService;
+    private readonly IResumeStore _resumeStore;
     private readonly AutoHideController _autoHideController;
+
+    private long _loadGeneration;
+    private long _lastHandledEndGeneration = -1;
+    private DateTimeOffset _lastResumeSaveUtc = DateTimeOffset.MinValue;
     private bool _disposed;
 
     [ObservableProperty]
@@ -86,6 +97,24 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool _isCursorHidden;
 
     [ObservableProperty]
+    private bool _isPlaylistDrawerOpen;
+
+    [ObservableProperty]
+    private bool _isShuffleEnabled;
+
+    [ObservableProperty]
+    private RepeatMode _repeatMode = RepeatMode.Off;
+
+    [ObservableProperty]
+    private bool _hasNextTrack;
+
+    [ObservableProperty]
+    private bool _hasPreviousTrack;
+
+    [ObservableProperty]
+    private string _playlistCountLabel = "0";
+
+    [ObservableProperty]
     private bool _isMpvMissing;
 
     [ObservableProperty]
@@ -97,10 +126,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private bool _isDragOver;
 
-    public MainWindowViewModel(ISettingsStore settingsStore, IMediaEngine mediaEngine)
+    public MainWindowViewModel(
+        ISettingsStore settingsStore,
+        IMediaEngine mediaEngine,
+        IPlaylistService playlistService,
+        IResumeStore resumeStore)
     {
         _settingsStore = settingsStore;
         _mediaEngine = mediaEngine;
+        _playlistService = playlistService;
+        _resumeStore = resumeStore;
 
         AppSettings settings = _settingsStore.Current.Normalize();
         _isLiveBlurEnabled = settings.EnableLiveBlur;
@@ -113,6 +148,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             AutoHideDelaySeconds = settings.ControlsAutoHideSeconds
         };
         _autoHideController.VisibilityChanged += OnAutoHideVisibilityChanged;
+
+        _playlistService.PlaylistChanged += OnPlaylistChanged;
 
         _mediaEngine.StateChanged += OnEngineStateChanged;
         _mediaEngine.PositionChanged += OnEnginePositionChanged;
@@ -131,6 +168,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public AppSettings CurrentSettings => _settingsStore.Current.Normalize();
 
+    public ObservableCollection<PlaylistRowViewModel> PlaylistItems { get; } = [];
+
     public string IdleHeadline { get; } = "AvioX";
 
     public string IdleSubtitle { get; } = "Drop a video file here or press Ctrl+O to play";
@@ -147,36 +186,201 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public bool IsPlaybackBlurEnabled => IsLiveBlurEnabled && AreControlsVisible && IsPlaybackIslandVisible;
 
+    public bool IsPlaylistDrawerBlurEnabled => IsLiveBlurEnabled && IsPlaylistDrawerOpen;
+
+    public bool HasPlaylistItems => PlaylistItems.Count > 0;
+
+    public bool IsPlaylistEmpty => PlaylistItems.Count == 0;
+
+    public bool IsRepeatActive => RepeatMode != RepeatMode.Off;
+
+    public string RepeatModeTooltip => RepeatMode switch
+    {
+        RepeatMode.RepeatAll => "Repeat: All",
+        RepeatMode.RepeatOne => "Repeat: One",
+        _ => "Repeat: Off"
+    };
+
     public bool HasStatusError => !string.IsNullOrWhiteSpace(StatusErrorMessage) && !IsMpvMissing;
 
     public event EventHandler<(int Width, int Height)>? VideoSizeAvailable;
 
     public event EventHandler? TransportIconsInvalidated;
 
-    public async Task LoadLocalFileAsync(string filePath)
+    public event EventHandler<RepeatMode>? RepeatModeVisualChanged;
+
+    public async Task OpenPathsAsync(IReadOnlyList<string> paths)
+    {
+        if (paths.Count == 0 || IsMpvMissing)
+        {
+            return;
+        }
+
+        List<string> videoPaths = [];
+        List<string> subtitlePaths = [];
+
+        for (int i = 0; i < paths.Count; i++)
+        {
+            string candidate = paths[i];
+            if (string.IsNullOrWhiteSpace(candidate))
+            {
+                continue;
+            }
+
+            if (MediaFileFormats.IsSubtitleFile(candidate))
+            {
+                subtitlePaths.Add(candidate);
+            }
+            else
+            {
+                videoPaths.Add(candidate);
+            }
+        }
+
+        if (videoPaths.Count == 1)
+        {
+            await OpenSingleVideoAsync(videoPaths[0]);
+        }
+        else if (videoPaths.Count > 1)
+        {
+            await OpenVideoListAsync(videoPaths);
+        }
+
+        for (int i = 0; i < subtitlePaths.Count; i++)
+        {
+            await AddExternalSubtitleAsync(subtitlePaths[i]);
+        }
+    }
+
+    public async Task OpenSingleVideoAsync(string filePath)
     {
         if (string.IsNullOrWhiteSpace(filePath) || IsMpvMissing)
         {
             return;
         }
 
-        StatusErrorMessage = null;
-        try
+        await SaveCurrentPositionAsync();
+        PlaylistItem? item = _playlistService.LoadFromFile(filePath, CurrentSettings.AutoLoadFolderToPlaylist);
+        if (item is not null)
         {
-            LocalFileSource source = new(filePath);
-            DisplayTitle = source.DisplayName;
-            WindowTitle = $"{source.DisplayName} — AvioX";
-            await _mediaEngine.LoadAsync(source);
-            _autoHideController.NotifyUserActivity();
+            await LoadPlaylistItemAsync(item);
         }
-        catch (MpvLibraryNotFoundException ex)
+    }
+
+    public async Task OpenVideoListAsync(IReadOnlyList<string> filePaths)
+    {
+        if (filePaths.Count == 0 || IsMpvMissing)
         {
-            ReportNativeLibraryMissing(ex);
+            return;
         }
-        catch (Exception ex)
+
+        await SaveCurrentPositionAsync();
+        List<IMediaSource> sources = new(filePaths.Count);
+        for (int i = 0; i < filePaths.Count; i++)
         {
-            StatusErrorMessage = ex.Message;
+            sources.Add(new LocalFileSource(filePaths[i]));
         }
+
+        PlaylistItem? item = _playlistService.SetItems(sources, activeIndex: 0);
+        if (item is not null)
+        {
+            await LoadPlaylistItemAsync(item);
+        }
+    }
+
+    public async Task AddFilesToPlaylistAsync(IReadOnlyList<string> filePaths)
+    {
+        if (filePaths.Count == 0 || IsMpvMissing)
+        {
+            return;
+        }
+
+        bool wasEmpty = _playlistService.Items.Count == 0;
+        List<IMediaSource> sources = new(filePaths.Count);
+        for (int i = 0; i < filePaths.Count; i++)
+        {
+            if (!string.IsNullOrWhiteSpace(filePaths[i]))
+            {
+                sources.Add(new LocalFileSource(filePaths[i]));
+            }
+        }
+
+        int added = _playlistService.AddItems(sources);
+        if (wasEmpty && added > 0 && _playlistService.CurrentItem is { } first)
+        {
+            await LoadPlaylistItemAsync(first);
+        }
+    }
+
+    public async Task SelectPlaylistIndexAsync(int index)
+    {
+        await SaveCurrentPositionAsync();
+        PlaylistItem? item = _playlistService.SelectIndex(index);
+        if (item is not null)
+        {
+            await LoadPlaylistItemAsync(item);
+        }
+    }
+
+    public async Task MoveNextTrackAsync(bool isAutoAdvance = false)
+    {
+        if (!isAutoAdvance)
+        {
+            await SaveCurrentPositionAsync();
+        }
+
+        PlaylistItem? next = _playlistService.MoveNext(isAutoAdvance);
+        if (next is not null)
+        {
+            await LoadPlaylistItemAsync(next, respectResume: !isAutoAdvance);
+        }
+    }
+
+    public async Task MovePreviousTrackAsync()
+    {
+        await SaveCurrentPositionAsync();
+        PlaylistItem? prev = _playlistService.MovePrevious();
+        if (prev is not null)
+        {
+            await LoadPlaylistItemAsync(prev);
+        }
+    }
+
+    public void RemovePlaylistItemAt(int index)
+    {
+        bool removingActive = index == _playlistService.CurrentIndex;
+        _playlistService.RemoveAt(index);
+
+        if (_playlistService.Items.Count == 0)
+        {
+            _ = StopAndResetAsync();
+        }
+        else if (removingActive && _playlistService.CurrentItem is { } replacement)
+        {
+            _ = LoadPlaylistItemAsync(replacement);
+        }
+    }
+
+    public void ClearPlaylist()
+    {
+        _ = SaveCurrentPositionAsync();
+        _playlistService.Clear();
+        _ = StopAndResetAsync();
+    }
+
+    public void TogglePlaylistDrawer()
+    {
+        IsPlaylistDrawerOpen = !IsPlaylistDrawerOpen;
+    }
+
+    public void ToggleShuffle()
+    {
+        _playlistService.ToggleShuffle();
+    }
+
+    public void CycleRepeatMode()
+    {
+        _playlistService.CycleRepeatMode();
     }
 
     public async Task AddExternalSubtitleAsync(string filePath)
@@ -276,6 +480,41 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         return _mediaEngine.SelectTrackAsync(TrackType.Subtitle, trackId);
     }
 
+    public async Task SaveCurrentPositionAsync(bool treatAsCompleted = false)
+    {
+        if (!CurrentSettings.AutoResumeEnabled)
+        {
+            return;
+        }
+
+        IMediaSource? source = _mediaEngine.CurrentSource;
+        if (source is null)
+        {
+            return;
+        }
+
+        TimeSpan duration = _mediaEngine.Duration;
+        TimeSpan position = treatAsCompleted && duration > TimeSpan.Zero
+            ? duration
+            : _mediaEngine.Position;
+
+        _lastResumeSaveUtc = DateTimeOffset.UtcNow;
+
+        try
+        {
+            ResumeEntry entry = new(
+                SourceKey: source.SourceKey,
+                Position: position,
+                Duration: duration,
+                UpdatedAtUtc: _lastResumeSaveUtc);
+            await _resumeStore.SaveAsync(entry);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Non-fatal persistence error; never interrupt playback.
+        }
+    }
+
     public void ReportNativeLibraryMissing(MpvLibraryNotFoundException exception)
     {
         IsMpvMissing = true;
@@ -299,6 +538,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         _disposed = true;
         _autoHideController.VisibilityChanged -= OnAutoHideVisibilityChanged;
+        _playlistService.PlaylistChanged -= OnPlaylistChanged;
         _mediaEngine.StateChanged -= OnEngineStateChanged;
         _mediaEngine.PositionChanged -= OnEnginePositionChanged;
         _mediaEngine.DurationChanged -= OnEngineDurationChanged;
@@ -323,12 +563,26 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(IsTitleBarBlurEnabled));
         OnPropertyChanged(nameof(IsPlaybackBlurEnabled));
+        OnPropertyChanged(nameof(IsPlaylistDrawerBlurEnabled));
     }
 
     partial void OnAreControlsVisibleChanged(bool value)
     {
         OnPropertyChanged(nameof(IsTitleBarBlurEnabled));
         OnPropertyChanged(nameof(IsPlaybackBlurEnabled));
+    }
+
+    partial void OnIsPlaylistDrawerOpenChanged(bool value)
+    {
+        _autoHideController.IsDrawerOpen = value;
+        OnPropertyChanged(nameof(IsPlaylistDrawerBlurEnabled));
+    }
+
+    partial void OnRepeatModeChanged(RepeatMode value)
+    {
+        OnPropertyChanged(nameof(IsRepeatActive));
+        OnPropertyChanged(nameof(RepeatModeTooltip));
+        RepeatModeVisualChanged?.Invoke(this, value);
     }
 
     partial void OnIsMpvMissingChanged(bool value)
@@ -346,6 +600,83 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         TransportIconsInvalidated?.Invoke(this, EventArgs.Empty);
     }
 
+    private async Task LoadPlaylistItemAsync(PlaylistItem item, bool respectResume = true)
+    {
+        if (IsMpvMissing)
+        {
+            return;
+        }
+
+        StatusErrorMessage = null;
+        _ = Interlocked.Increment(ref _loadGeneration);
+        _lastResumeSaveUtc = DateTimeOffset.UtcNow;
+
+        TimeSpan? startPosition = null;
+        if (respectResume && CurrentSettings.AutoResumeEnabled)
+        {
+            try
+            {
+                ResumeEntry? saved = await _resumeStore.GetAsync(item.Source.SourceKey);
+                if (saved is not null &&
+                    JsonPlaybackResumeStore.ShouldPersistPosition(saved.Position, saved.Duration))
+                {
+                    startPosition = saved.Position;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Ignore resume read failure and start from 00:00.
+            }
+        }
+
+        try
+        {
+            DisplayTitle = item.DisplayName;
+            WindowTitle = $"{item.DisplayName} — AvioX";
+            await _mediaEngine.LoadAsync(item.Source, startPosition);
+            _autoHideController.NotifyUserActivity();
+        }
+        catch (MpvLibraryNotFoundException ex)
+        {
+            ReportNativeLibraryMissing(ex);
+        }
+        catch (Exception ex)
+        {
+            StatusErrorMessage = ex.Message;
+        }
+    }
+
+    private async Task StopAndResetAsync()
+    {
+        _ = Interlocked.Increment(ref _loadGeneration);
+        await _mediaEngine.StopAsync();
+    }
+
+    private void OnPlaylistChanged(object? sender, EventArgs e)
+    {
+        Dispatcher.UIThread.Post(SyncPlaylistState);
+    }
+
+    private void SyncPlaylistState()
+    {
+        PlaylistItems.Clear();
+        IReadOnlyList<PlaylistItem> items = _playlistService.Items;
+        int currentIndex = _playlistService.CurrentIndex;
+
+        for (int i = 0; i < items.Count; i++)
+        {
+            PlaylistItems.Add(new PlaylistRowViewModel(i, items[i].DisplayName, i == currentIndex));
+        }
+
+        PlaylistCountLabel = items.Count.ToString(CultureInfo.InvariantCulture);
+        IsShuffleEnabled = _playlistService.IsShuffleEnabled;
+        RepeatMode = _playlistService.RepeatMode;
+        HasNextTrack = _playlistService.HasNext;
+        HasPreviousTrack = _playlistService.HasPrevious;
+        OnPropertyChanged(nameof(HasPlaylistItems));
+        OnPropertyChanged(nameof(IsPlaylistEmpty));
+    }
+
     private void NotifyDerivedProperties()
     {
         OnPropertyChanged(nameof(IsPlaying));
@@ -354,6 +685,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsPlaybackIslandVisible));
         OnPropertyChanged(nameof(IsTitleBarBlurEnabled));
         OnPropertyChanged(nameof(IsPlaybackBlurEnabled));
+        OnPropertyChanged(nameof(IsPlaylistDrawerBlurEnabled));
         OnPropertyChanged(nameof(HasStatusError));
     }
 
@@ -372,6 +704,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private void OnEngineStateChanged(object? sender, PlaybackState state)
     {
+        long observedGeneration = Volatile.Read(ref _loadGeneration);
+
         Dispatcher.UIThread.Post(() =>
         {
             PlaybackState = state;
@@ -380,11 +714,57 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 DisplayTitle = "AvioX";
                 WindowTitle = "AvioX";
             }
+            else if (state == PlaybackState.Paused)
+            {
+                _ = SaveCurrentPositionAsync();
+            }
+            else if (state == PlaybackState.Ended)
+            {
+                HandlePlaybackEnded(observedGeneration);
+            }
         });
+    }
+
+    private void HandlePlaybackEnded(long endedGeneration)
+    {
+        // Guard against manual track-switch races so switching tracks never double-advances.
+        if (endedGeneration != Volatile.Read(ref _loadGeneration) ||
+            _lastHandledEndGeneration == endedGeneration)
+        {
+            return;
+        }
+
+        _lastHandledEndGeneration = endedGeneration;
+        _ = HandlePlaybackEndedAsync();
+    }
+
+    private async Task HandlePlaybackEndedAsync()
+    {
+        await SaveCurrentPositionAsync(treatAsCompleted: true);
+
+        if (_playlistService.RepeatMode == RepeatMode.RepeatOne ||
+            CurrentSettings.EndOfPlaybackAction == EndOfPlaybackAction.Repeat)
+        {
+            await _mediaEngine.SeekAsync(TimeSpan.Zero);
+            await _mediaEngine.PlayAsync();
+            return;
+        }
+
+        if (CurrentSettings.EndOfPlaybackAction == EndOfPlaybackAction.PlayNext)
+        {
+            await MoveNextTrackAsync(isAutoAdvance: true);
+        }
     }
 
     private void OnEnginePositionChanged(object? sender, TimeSpan position)
     {
+        if (PlaybackState == PlaybackState.Playing &&
+            DateTimeOffset.UtcNow - _lastResumeSaveUtc >= PeriodicResumeSaveInterval)
+        {
+            _lastResumeSaveUtc = DateTimeOffset.UtcNow;
+            _ = SaveCurrentPositionAsync();
+        }
+
         Dispatcher.UIThread.Post(() =>
         {
             PositionSeconds = position.TotalSeconds;

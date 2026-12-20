@@ -1,4 +1,5 @@
 using Avalonia;
+using AvioX.App.Services;
 using AvioX.Core.Models;
 using AvioX.Core.Storage;
 
@@ -9,13 +10,28 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        List<string> startupPaths = ResolveStartupFilePaths(args);
+        bool allowNewInstance = HasFlag(args, "--new-instance");
+
+        if (!allowNewInstance && SingleInstanceIpcService.TryForwardToPrimary(startupPaths))
+        {
+            return 0;
+        }
+
+        SingleInstanceIpcService ipcService = new();
+        if (!allowNewInstance)
+        {
+            ipcService.StartListening();
+        }
+
         JsonSettingsStore settingsStore = new();
         AppSettings settings = settingsStore.LoadSync();
         RenderingBackend selectedBackend = ResolveRenderingBackend(args, settings.RenderingBackend);
 
         App.BootstrapSettingsStore = settingsStore;
+        App.BootstrapIpcService = ipcService;
         App.ActiveRenderingBackend = selectedBackend;
-        App.StartupFilePath = ResolveStartupFilePath(args);
+        App.StartupFilePaths = startupPaths;
 
         return BuildAvaloniaApp(selectedBackend).StartWithClassicDesktopLifetime(args);
     }
@@ -73,8 +89,22 @@ internal static class Program
         return configuredBackend;
     }
 
-    private static string? ResolveStartupFilePath(string[] args)
+    private static bool HasFlag(string[] args, string flag)
     {
+        foreach (string arg in args)
+        {
+            if (string.Equals(arg.Trim(), flag, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static List<string> ResolveStartupFilePaths(string[] args)
+    {
+        List<string> paths = [];
         foreach (string arg in args)
         {
             if (string.IsNullOrWhiteSpace(arg) || arg.StartsWith("--", StringComparison.Ordinal))
@@ -84,10 +114,10 @@ internal static class Program
 
             if (File.Exists(arg))
             {
-                return Path.GetFullPath(arg);
+                paths.Add(Path.GetFullPath(arg));
             }
         }
 
-        return null;
+        return paths;
     }
 }

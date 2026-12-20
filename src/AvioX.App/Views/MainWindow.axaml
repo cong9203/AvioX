@@ -153,5 +153,21 @@
         </Transitions>
       </islandControls:AvioPlaybackIsland.Transitions>
     </islandControls:AvioPlaybackIsland>
+
+    <!-- Slide-out Monochrome Cinema Playlist Drawer -->
+    <islandControls:AvioPlaylistDrawer x:Name="PlaylistDrawer"
+                                       HorizontalAlignment="Right"
+                                       VerticalAlignment="Stretch"
+                                       Margin="0,68,12,16"
+                                       IsVisible="{Binding IsPlaylistDrawerOpen}"
+                                       IsHitTestVisible="{Binding IsPlaylistDrawerOpen}"
+                                       PointerEntered="OnIslandPointerEntered"
+                                       PointerExited="OnIslandPointerExited">
+      <islandControls:AvioPlaylistDrawer.Transitions>
+        <Transitions>
+          <DoubleTransition Property="Opacity" Duration="0:0:0.18" />
+        </Transitions>
+      </islandControls:AvioPlaylistDrawer.Transitions>
+    </islandControls:AvioPlaylistDrawer>
   </Grid>
 </Window>

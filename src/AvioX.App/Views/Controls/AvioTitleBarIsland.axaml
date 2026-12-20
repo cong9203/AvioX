@@ -70,8 +70,9 @@
         </Button>
 
         <Button Classes="chrome-icon"
-                IsEnabled="False"
-                ToolTip.Tip="Playlist (coming in Brief #04)">
+                Classes.active="{Binding IsPlaylistDrawerOpen}"
+                Click="OnPlaylistClick"
+                ToolTip.Tip="Playlist (L)">
           <Path Width="15"
                 Height="15"
                 Stretch="Uniform"

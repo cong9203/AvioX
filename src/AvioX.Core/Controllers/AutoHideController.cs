@@ -11,6 +11,7 @@ public sealed class AutoHideController
     private bool _isPointerOverControls;
     private bool _isDraggingSlider;
     private bool _isPopupOpen;
+    private bool _isDrawerOpen;
     private bool _areControlsVisible = true;
     private bool _isCursorHidden;
 
@@ -116,6 +117,26 @@ public sealed class AutoHideController
         }
     }
 
+    public bool IsDrawerOpen
+    {
+        get => _isDrawerOpen;
+        set
+        {
+            if (_isDrawerOpen == value)
+            {
+                return;
+            }
+
+            _isDrawerOpen = value;
+            if (!value)
+            {
+                _lastActivityUtc = _clock();
+            }
+
+            Evaluate();
+        }
+    }
+
     public event EventHandler? VisibilityChanged;
 
     public void NotifyUserActivity()
@@ -131,7 +152,8 @@ public sealed class AutoHideController
             _autoHideDelaySeconds <= 0 ||
             _isPointerOverControls ||
             _isDraggingSlider ||
-            _isPopupOpen;
+            _isPopupOpen ||
+            _isDrawerOpen;
 
         if (shouldHoldVisible)
         {

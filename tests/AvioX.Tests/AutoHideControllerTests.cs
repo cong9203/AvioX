@@ -78,6 +78,12 @@ public sealed class AutoHideControllerTests
         Assert.True(controller.AreControlsVisible);
 
         controller.IsPopupOpen = false;
+        controller.IsDrawerOpen = true;
+        now = now.AddSeconds(10);
+        controller.Evaluate();
+        Assert.True(controller.AreControlsVisible);
+
+        controller.IsDrawerOpen = false;
         now = now.AddSeconds(3);
         controller.Evaluate();
         Assert.False(controller.AreControlsVisible);

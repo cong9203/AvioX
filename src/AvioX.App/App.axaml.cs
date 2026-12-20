@@ -2,10 +2,12 @@ using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Styling;
+using AvioX.App.Services;
 using AvioX.App.ViewModels;
 using AvioX.App.Views;
 using AvioX.Core.Abstractions;
 using AvioX.Core.Models;
+using AvioX.Core.Playlist;
 using AvioX.Core.Storage;
 using AvioX.Media.Mpv;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,7 +22,9 @@ public sealed partial class App : Application
 
     public static JsonSettingsStore? BootstrapSettingsStore { get; set; }
 
-    public static string? StartupFilePath { get; set; }
+    public static SingleInstanceIpcService? BootstrapIpcService { get; set; }
+
+    public static IReadOnlyList<string>? StartupFilePaths { get; set; }
 
     public override void Initialize()
     {
@@ -30,6 +34,7 @@ public sealed partial class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         JsonSettingsStore settingsStore = BootstrapSettingsStore ?? new JsonSettingsStore();
+        SingleInstanceIpcService ipcService = BootstrapIpcService ?? new SingleInstanceIpcService();
         AppSettings settings = settingsStore.Current;
 
         RequestedThemeVariant = settings.AppTheme switch
@@ -40,23 +45,30 @@ public sealed partial class App : Application
         };
 
         ServiceCollection services = new();
-        ConfigureServices(services, settingsStore);
+        ConfigureServices(services, settingsStore, ipcService);
         _serviceProvider = services.BuildServiceProvider();
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.MainWindow = _serviceProvider.GetRequiredService<MainWindow>();
-            // Dispose MpvMediaEngine on desktop.Exit (AFTER MainWindow closes and OnOpenGlDeinit
-            // synchronously frees mpv_render_context on the GL thread).
+            // Dispose ServiceProvider asynchronously on desktop.Exit (AFTER MainWindow closes
+            // and OnOpenGlDeinit synchronously frees mpv_render_context on the GL thread).
             desktop.Exit += OnDesktopExit;
         }
 
         base.OnFrameworkInitializationCompleted();
     }
 
-    private static void ConfigureServices(IServiceCollection services, JsonSettingsStore settingsStore)
+    private static void ConfigureServices(
+        IServiceCollection services,
+        JsonSettingsStore settingsStore,
+        SingleInstanceIpcService ipcService)
     {
         services.AddSingleton<ISettingsStore>(settingsStore);
+        services.AddSingleton<IResumeStore, JsonPlaybackResumeStore>();
+        services.AddSingleton<IMediaDirectoryScanner, FileSystemMediaDirectoryScanner>();
+        services.AddSingleton<IPlaylistService, PlaylistController>();
+        services.AddSingleton(ipcService);
         services.AddSingleton<MpvMediaEngine>();
         services.AddSingleton<IMediaEngine>(sp => sp.GetRequiredService<MpvMediaEngine>());
         services.AddSingleton<IMpvRenderHost>(sp => sp.GetRequiredService<MpvMediaEngine>());

@@ -15,5 +15,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\AvioX.Core\AvioX.Core.csproj" />
     <ProjectReference Include="..\..\src\AvioX.Media.Mpv\AvioX.Media.Mpv.csproj" />
+    <ProjectReference Include="..\..\src\AvioX.App\AvioX.App.csproj" />
   </ItemGroup>
 </Project>

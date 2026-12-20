@@ -27,7 +27,9 @@ public sealed partial class AvioPlaybackIsland : UserControl
 
     public bool IsAnyPopupOpen => SpeedPopup.IsOpen || AudioPopup.IsOpen || SubtitlePopup.IsOpen;
 
+    public event EventHandler? PreviousTrackRequested;
     public event EventHandler? PlayPauseRequested;
+    public event EventHandler? NextTrackRequested;
     public event EventHandler? MuteToggleRequested;
     public event EventHandler<double>? SeekRequested;
     public event EventHandler<double>? VolumeChangeRequested;
@@ -75,9 +77,19 @@ public sealed partial class AvioPlaybackIsland : UserControl
         SetPathIcon(FullscreenIcon, isFullscreen ? "IconFullscreenExit" : "IconFullscreen");
     }
 
+    private void OnPreviousClick(object? sender, RoutedEventArgs e)
+    {
+        PreviousTrackRequested?.Invoke(this, EventArgs.Empty);
+    }
+
     private void OnPlayPauseClick(object? sender, RoutedEventArgs e)
     {
         PlayPauseRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnNextClick(object? sender, RoutedEventArgs e)
+    {
+        NextTrackRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void OnMuteClick(object? sender, RoutedEventArgs e)

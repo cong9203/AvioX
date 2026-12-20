@@ -23,6 +23,18 @@
                     Orientation="Horizontal"
                     VerticalAlignment="Center"
                     Spacing="6">
+          <Button x:Name="PreviousButton"
+                  Classes="chrome-icon"
+                  IsEnabled="{Binding HasPreviousTrack}"
+                  Click="OnPreviousClick"
+                  ToolTip.Tip="Previous (Alt+Left / PageUp)">
+            <Path Width="16"
+                  Height="16"
+                  Stretch="Uniform"
+                  Data="{StaticResource IconSkipPrevious}"
+                  Fill="{Binding $parent[Button].Foreground}" />
+          </Button>
+
           <Button x:Name="PlayPauseButton"
                   Classes="chrome-icon"
                   Click="OnPlayPauseClick"
@@ -32,6 +44,18 @@
                   Height="18"
                   Stretch="Uniform"
                   Data="{StaticResource IconPlay}"
+                  Fill="{Binding $parent[Button].Foreground}" />
+          </Button>
+
+          <Button x:Name="NextButton"
+                  Classes="chrome-icon"
+                  IsEnabled="{Binding HasNextTrack}"
+                  Click="OnNextClick"
+                  ToolTip.Tip="Next (Alt+Right / PageDown)">
+            <Path Width="16"
+                  Height="16"
+                  Stretch="Uniform"
+                  Data="{StaticResource IconSkipNext}"
                   Fill="{Binding $parent[Button].Foreground}" />
           </Button>
 

@@ -21,3 +21,11 @@
 - [x] Built Zero-Theme **Monochrome Cinema** controls (`AvioSeekSlider` with chapter markers and `JetBrains Mono` hover tooltip, `AvioVolumeSlider`), floating `AvioTitleBarIsland`, and `AvioPlaybackIsland` (play/pause, volume, speed, audio/subtitle popups, fullscreen, pin).
 - [x] Wired `Ctrl+O` file open, Avalonia 12 `DataTransfer` drag-and-drop (video + external subtitles), keyboard shortcuts, `PauseOnMinimize`, `FitVideoAspectRatio`, missing-DLL inline guidance card, and 2.5s `AutoHideController` that detaches `BackdropEffect` live blur.
 - [x] Expanded xUnit v3 test suite (`MpvOptionBuilderTests`, `TimeFormatterTests`, `AutoHideControllerTests`, `MediaFileFormatsTests`) running cleanly without `libmpv-2.dll`.
+
+## Milestone 3 — Playlist Drawer, Auto-Folder Scan, Auto-Resume & Single-Instance IPC (Brief #04)
+- [x] Implemented `NaturalStringComparer`, `RepeatMode`, `IMediaDirectoryScanner` (`FileSystemMediaDirectoryScanner`), and `PlaylistController` (`IPlaylistService`) in `AvioX.Core` with non-repeating Shuffle, Repeat (`Off`/`RepeatAll`/`RepeatOne`), and Prev/Next navigation.
+- [x] Implemented atomic, thread-safe, 200-entry LRU `JsonPlaybackResumeStore` (`IResumeStore`) with smart `< 5s` / `>= 95%` / `<= 10s remaining` thresholds and corrupted-JSON recovery.
+- [x] Added Zero-Theme monochrome `ScrollViewer`/`ScrollBar` and slide-out `AvioPlaylistDrawer` (`GlassSurface`, zero idle blur when closed), unlocked TitleBar Playlist toggle (`L`), and added Prev/Next transport buttons (`Alt+Left`/`Alt+Right`/`PageUp`/`PageDown`).
+- [x] Wired race-free `eof-reached` auto-advance, periodic + lifecycle auto-resume saving, and `AutoHideController.IsDrawerOpen` hold guard.
+- [x] Implemented per-user Named Pipes `SingleInstanceIpcService` (`PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous`) with CLI forwarding (`exitCode=0`), window activation, and clean `< 1s` shutdown.
+- [x] Added xUnit v3 tests (`NaturalStringComparerTests`, `PlaylistControllerTests`, `JsonPlaybackResumeStoreTests`, `SingleInstanceIpcTests`).
