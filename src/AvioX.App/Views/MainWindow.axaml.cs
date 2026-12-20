@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
@@ -14,14 +15,18 @@ using AvioX.Media.Mpv;
 
 namespace AvioX.App.Views;
 
-public sealed partial class MainWindow : Window
+public sealed partial class MainWindow : Window, IDisposable
 {
     private static readonly Uri AppIconUri = new("avares://AvioX.App/Assets/app.ico");
+    private static readonly Uri AppLogoUri = new("avares://AvioX.App/Assets/app.png");
     private static readonly Cursor HiddenCursor = new(StandardCursorType.None);
 
     private readonly MainWindowViewModel? _viewModel;
     private readonly SingleInstanceIpcService? _ipcService;
+    private readonly Func<SettingsWindow>? _settingsWindowFactory;
     private readonly DispatcherTimer _autoHideTimer;
+    private SettingsWindow? _settingsWindow;
+    private Bitmap? _idleBrandLogoBitmap;
     private WindowState _preFullscreenState = WindowState.Normal;
     private int _hoveredIslandCount;
 
@@ -48,11 +53,13 @@ public sealed partial class MainWindow : Window
     public MainWindow(
         MainWindowViewModel viewModel,
         IMpvRenderHost renderHost,
-        SingleInstanceIpcService ipcService)
+        SingleInstanceIpcService ipcService,
+        Func<SettingsWindow> settingsWindowFactory)
         : this()
     {
         _viewModel = viewModel;
         _ipcService = ipcService;
+        _settingsWindowFactory = settingsWindowFactory;
         DataContext = viewModel;
 
         VideoView.RenderHost = renderHost;
@@ -86,6 +93,13 @@ public sealed partial class MainWindow : Window
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
+        if (_settingsWindow is not null)
+        {
+            SettingsWindow settingsWin = _settingsWindow;
+            _settingsWindow = null;
+            settingsWin.Close();
+        }
+
         if (_viewModel is not null)
         {
             _viewModel.SaveCurrentPositionAsync().GetAwaiter().GetResult();
@@ -117,7 +131,14 @@ public sealed partial class MainWindow : Window
         }
 
         TitleBarIsland.Dispose();
+        Dispose();
         base.OnClosed(e);
+    }
+
+    public void Dispose()
+    {
+        _idleBrandLogoBitmap?.Dispose();
+        _idleBrandLogoBitmap = null;
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -133,6 +154,13 @@ public sealed partial class MainWindow : Window
         {
             e.Handled = true;
             _ = OpenVideoPickerAsync();
+            return;
+        }
+
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Control) && e.Key == Key.OemComma)
+        {
+            e.Handled = true;
+            OpenOrFocusSettingsWindow();
             return;
         }
 
@@ -247,6 +275,7 @@ public sealed partial class MainWindow : Window
         TitleBarIsland.OpenFileRequested += (_, _) => _ = OpenVideoPickerAsync();
         TitleBarIsland.PinToggleRequested += (_, _) => TogglePin();
         TitleBarIsland.PlaylistToggleRequested += (_, _) => _viewModel?.TogglePlaylistDrawer();
+        TitleBarIsland.SettingsRequested += (_, _) => OpenOrFocusSettingsWindow();
         TitleBarIsland.MinimizeRequested += (_, _) => WindowState = WindowState.Minimized;
         TitleBarIsland.MaximizeRestoreRequested += (_, _) => ToggleMaximizeRestore();
         TitleBarIsland.CloseRequested += (_, _) => Close();
@@ -359,6 +388,56 @@ public sealed partial class MainWindow : Window
             using Stream iconStream = AssetLoader.Open(AppIconUri);
             Icon = new WindowIcon(iconStream);
         }
+
+        if (AssetLoader.Exists(AppLogoUri))
+        {
+            using Stream logoStream = AssetLoader.Open(AppLogoUri);
+            _idleBrandLogoBitmap = new Bitmap(logoStream);
+            IdleBrandLogo.Source = _idleBrandLogoBitmap;
+            IdleBrandLogo.IsVisible = true;
+        }
+    }
+
+    private void OpenOrFocusSettingsWindow()
+    {
+        if (_settingsWindow is not null)
+        {
+            if (_settingsWindow.WindowState == WindowState.Minimized)
+            {
+                _settingsWindow.WindowState = WindowState.Normal;
+            }
+
+            _settingsWindow.Activate();
+            return;
+        }
+
+        if (_settingsWindowFactory is null)
+        {
+            return;
+        }
+
+        SettingsWindow settingsWindow = _settingsWindowFactory();
+        _settingsWindow = settingsWindow;
+
+        if (_viewModel is not null)
+        {
+            _viewModel.AutoHide.IsPopupOpen = true;
+        }
+
+        settingsWindow.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_settingsWindow, settingsWindow))
+            {
+                _settingsWindow = null;
+            }
+
+            if (_viewModel is not null)
+            {
+                _viewModel.AutoHide.IsPopupOpen = PlaybackIsland.IsAnyPopupOpen;
+            }
+        };
+
+        settingsWindow.Show(this);
     }
 
     private void OnNativeLibraryMissing(object? sender, MpvLibraryNotFoundException ex)

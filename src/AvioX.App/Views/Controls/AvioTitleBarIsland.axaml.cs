@@ -25,6 +25,7 @@ public sealed partial class AvioTitleBarIsland : UserControl, IDisposable
     public event EventHandler? OpenFileRequested;
     public event EventHandler? PinToggleRequested;
     public event EventHandler? PlaylistToggleRequested;
+    public event EventHandler? SettingsRequested;
     public event EventHandler? MinimizeRequested;
     public event EventHandler? MaximizeRestoreRequested;
     public event EventHandler? CloseRequested;
@@ -94,6 +95,11 @@ public sealed partial class AvioTitleBarIsland : UserControl, IDisposable
     private void OnPlaylistClick(object? sender, RoutedEventArgs e)
     {
         PlaylistToggleRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnSettingsClick(object? sender, RoutedEventArgs e)
+    {
+        SettingsRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void OnMinimizeClick(object? sender, RoutedEventArgs e)

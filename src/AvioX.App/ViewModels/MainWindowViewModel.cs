@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using Avalonia;
 using Avalonia.Threading;
 using AvioX.Core.Abstractions;
 using AvioX.Core.Controllers;
@@ -150,6 +151,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _autoHideController.VisibilityChanged += OnAutoHideVisibilityChanged;
 
         _playlistService.PlaylistChanged += OnPlaylistChanged;
+        _settingsStore.SettingsChanged += OnSettingsChanged;
 
         _mediaEngine.StateChanged += OnEngineStateChanged;
         _mediaEngine.PositionChanged += OnEnginePositionChanged;
@@ -539,6 +541,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _disposed = true;
         _autoHideController.VisibilityChanged -= OnAutoHideVisibilityChanged;
         _playlistService.PlaylistChanged -= OnPlaylistChanged;
+        _settingsStore.SettingsChanged -= OnSettingsChanged;
         _mediaEngine.StateChanged -= OnEngineStateChanged;
         _mediaEngine.PositionChanged -= OnEnginePositionChanged;
         _mediaEngine.DurationChanged -= OnEngineDurationChanged;
@@ -655,6 +658,31 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void OnPlaylistChanged(object? sender, EventArgs e)
     {
         Dispatcher.UIThread.Post(SyncPlaylistState);
+    }
+
+    private void OnSettingsChanged(object? sender, AppSettings settings)
+    {
+        AppSettings normalized = settings.Normalize();
+        _ = _mediaEngine.ApplySettingsAsync(normalized);
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (Application.Current is App app)
+            {
+                app.ApplyTheme(normalized.AppTheme);
+            }
+
+            IsLiveBlurEnabled = normalized.EnableLiveBlur;
+            MaxVolume = normalized.MaxVolumePercent;
+            if (Volume > MaxVolume)
+            {
+                Volume = MaxVolume;
+            }
+
+            ShowChapterMarkers = normalized.ShowChapterMarkers;
+            _autoHideController.AutoHideDelaySeconds = normalized.ControlsAutoHideSeconds;
+            TransportIconsInvalidated?.Invoke(this, EventArgs.Empty);
+        });
     }
 
     private void SyncPlaylistState()

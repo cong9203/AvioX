@@ -37,12 +37,7 @@ public sealed partial class App : Application
         SingleInstanceIpcService ipcService = BootstrapIpcService ?? new SingleInstanceIpcService();
         AppSettings settings = settingsStore.Current;
 
-        RequestedThemeVariant = settings.AppTheme switch
-        {
-            AppTheme.Light => ThemeVariant.Light,
-            AppTheme.System => ThemeVariant.Default,
-            _ => ThemeVariant.Dark
-        };
+        ApplyTheme(settings.AppTheme);
 
         ServiceCollection services = new();
         ConfigureServices(services, settingsStore, ipcService);
@@ -73,7 +68,20 @@ public sealed partial class App : Application
         services.AddSingleton<IMediaEngine>(sp => sp.GetRequiredService<MpvMediaEngine>());
         services.AddSingleton<IMpvRenderHost>(sp => sp.GetRequiredService<MpvMediaEngine>());
         services.AddSingleton<MainWindowViewModel>();
+        services.AddTransient<SettingsViewModel>();
+        services.AddTransient<SettingsWindow>();
+        services.AddSingleton<Func<SettingsWindow>>(sp => () => sp.GetRequiredService<SettingsWindow>());
         services.AddTransient<MainWindow>();
+    }
+
+    public void ApplyTheme(AppTheme theme)
+    {
+        RequestedThemeVariant = theme switch
+        {
+            AppTheme.Light => ThemeVariant.Light,
+            AppTheme.System => ThemeVariant.Default,
+            _ => ThemeVariant.Dark
+        };
     }
 
     private void OnDesktopExit(object? sender, ControlledApplicationLifetimeExitEventArgs e)

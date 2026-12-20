@@ -451,6 +451,31 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
         return Task.CompletedTask;
     }
 
+    public Task ApplySettingsAsync(AppSettings settings, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (!TryGetNativeHandle(out nint ctx))
+        {
+            return Task.CompletedTask;
+        }
+
+        AppSettings normalized = settings.Normalize();
+        IReadOnlyDictionary<string, string> runtimeProps = MpvOptionBuilder.BuildRuntimeProperties(normalized);
+        foreach (KeyValuePair<string, string> prop in runtimeProps)
+        {
+            _ = LibMpvNative.SetPropertyString(ctx, prop.Key, prop.Value);
+        }
+
+        if (_volume > normalized.MaxVolumePercent)
+        {
+            SetDoublePropertyAsync(ctx, "volume", normalized.MaxVolumePercent);
+        }
+
+        return Task.CompletedTask;
+    }
+
     public ValueTask DisposeAsync()
     {
         if (_disposed)

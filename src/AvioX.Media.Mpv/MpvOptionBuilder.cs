@@ -80,6 +80,43 @@ public static class MpvOptionBuilder
         return options;
     }
 
+    /// <summary>
+    /// Builds the subset of libmpv properties that can be safely updated at runtime without restarting playback.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> BuildRuntimeProperties(AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        AppSettings normalized = settings.Normalize();
+
+        return new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["hwdec"] = normalized.HardwareDecodingMode switch
+            {
+                HardwareDecodingMode.Software => "no",
+                _ => "auto-safe"
+            },
+            ["tone-mapping"] = normalized.HdrToneMapping switch
+            {
+                HdrToneMapping.Spline => "spline",
+                HdrToneMapping.Clip => "clip",
+                _ => "bt.2390"
+            },
+            ["sub-auto"] = normalized.ExternalSubtitleAutoLoad switch
+            {
+                ExternalSubtitleAutoLoad.Exact => "exact",
+                ExternalSubtitleAutoLoad.Off => "no",
+                _ => "fuzzy"
+            },
+            ["sub-font"] = normalized.SubtitleFontFamily,
+            ["sub-scale"] = (normalized.SubtitleFontScalePercent / 100.0).ToString("0.##", CultureInfo.InvariantCulture),
+            ["sub-margin-y"] = MapSubtitleMarginY(normalized.SubtitleVerticalMarginPercent).ToString(CultureInfo.InvariantCulture),
+            ["alang"] = normalized.PreferredAudioLanguages,
+            ["slang"] = normalized.PreferredSubtitleLanguages,
+            ["volume-max"] = normalized.MaxVolumePercent.ToString(CultureInfo.InvariantCulture)
+        };
+    }
+
     public static IReadOnlyDictionary<string, string> BuildSourceOptions(IMediaSource source)
     {
         ArgumentNullException.ThrowIfNull(source);

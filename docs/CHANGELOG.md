@@ -24,3 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added Zero-Theme monochrome `ScrollViewer`/`ScrollBar`, slide-out `AvioPlaylistDrawer` (`L` shortcut, zero blur when closed), unlocked TitleBar Playlist toggle, Prev/Next transport controls, race-free `eof-reached` auto-advance, and `AutoHideController.IsDrawerOpen` hold guard.
 - Added per-user Named Pipes `SingleInstanceIpcService` forwarding secondary-instance CLI paths to the running instance (`exitCode=0`) and activating `MainWindow`.
 - Added xUnit v3 tests for `NaturalStringComparer`, `PlaylistController`, `JsonPlaybackResumeStore`, and `SingleInstanceIpcService`.
+- Added `ISettingsStore.ResetToDefaultsAsync`, `IMediaEngine.ApplySettingsAsync`, and `MpvOptionBuilder.BuildRuntimeProperties` for live runtime `libmpv` property updates.
+- Added Zero-Theme monochrome `ToggleButton` (`.switch`), `TextBox` (explicit Dark/Light monochrome caret & selection), and segmented/nav/stepper button styles.
+- Built 4-tab Monochrome Cinema `SettingsWindow` (`Ctrl+,`) and `SettingsViewModel` surfacing all 20 locked `AppSettings` properties with live theme switching, live engine/UI updates, inline Reset confirmation, and Idle Cinema Canvas polish.
+- Added xUnit v3 tests for `SettingsViewModel` and `MpvOptionBuilder.BuildRuntimeProperties`.

@@ -1,0 +1,123 @@
+using AvioX.App.ViewModels;
+using AvioX.Core.Abstractions;
+using AvioX.Core.Models;
+using Xunit;
+
+namespace AvioX.Tests;
+
+public sealed class SettingsViewModelTests
+{
+    [Fact]
+    public async Task AllTwentyPropertiesLoadEditAndPersistCleanly()
+    {
+        InMemorySettingsStore store = new();
+        SettingsViewModel vm = new(store);
+
+        // Edit all 20 locked AppSettings properties
+        vm.AutoResumeEnabled = false;
+        vm.AutoLoadFolderToPlaylist = false;
+        vm.SeekStepSeconds = 15;
+        vm.EndOfPlaybackAction = EndOfPlaybackAction.Repeat;
+        vm.PauseOnMinimize = false;
+
+        vm.RenderingBackend = RenderingBackend.Angle;
+        vm.HardwareDecodingMode = HardwareDecodingMode.Software;
+        vm.HdrToneMapping = HdrToneMapping.Spline;
+        vm.PreferredAudioLanguages = "jpn,eng";
+        vm.MaxVolumePercent = 150;
+
+        vm.PreferredSubtitleLanguages = "vie,eng";
+        vm.ExternalSubtitleAutoLoad = ExternalSubtitleAutoLoad.Exact;
+        vm.SubtitleFontFamily = "Segoe UI";
+        vm.SubtitleFontScalePercent = 120;
+        vm.SubtitleVerticalMarginPercent = 12;
+
+        vm.AppTheme = AppTheme.Light;
+        vm.EnableLiveBlur = false;
+        vm.ControlsAutoHideSeconds = 4.0;
+        vm.ShowChapterMarkers = false;
+        vm.WindowResizeBehavior = WindowResizeBehavior.FitVideoAspectRatio;
+
+        await vm.CommitTextSettingsAsync(TestContext.Current.CancellationToken);
+
+        AppSettings saved = store.Current;
+        Assert.False(saved.AutoResumeEnabled);
+        Assert.False(saved.AutoLoadFolderToPlaylist);
+        Assert.Equal(15, saved.SeekStepSeconds);
+        Assert.Equal(EndOfPlaybackAction.Repeat, saved.EndOfPlaybackAction);
+        Assert.False(saved.PauseOnMinimize);
+
+        Assert.Equal(RenderingBackend.Angle, saved.RenderingBackend);
+        Assert.Equal(HardwareDecodingMode.Software, saved.HardwareDecodingMode);
+        Assert.Equal(HdrToneMapping.Spline, saved.HdrToneMapping);
+        Assert.Equal("jpn,eng", saved.PreferredAudioLanguages);
+        Assert.Equal(150, saved.MaxVolumePercent);
+
+        Assert.Equal("vie,eng", saved.PreferredSubtitleLanguages);
+        Assert.Equal(ExternalSubtitleAutoLoad.Exact, saved.ExternalSubtitleAutoLoad);
+        Assert.Equal("Segoe UI", saved.SubtitleFontFamily);
+        Assert.Equal(120, saved.SubtitleFontScalePercent);
+        Assert.Equal(12, saved.SubtitleVerticalMarginPercent);
+
+        Assert.Equal(AppTheme.Light, saved.AppTheme);
+        Assert.False(saved.EnableLiveBlur);
+        Assert.Equal(4.0, saved.ControlsAutoHideSeconds);
+        Assert.False(saved.ShowChapterMarkers);
+        Assert.Equal(WindowResizeBehavior.FitVideoAspectRatio, saved.WindowResizeBehavior);
+    }
+
+    [Fact]
+    public async Task StepperBoundsClampAndResetRestoresDefaults()
+    {
+        InMemorySettingsStore store = new();
+        SettingsViewModel vm = new(store);
+
+        vm.StepSubtitleFontScale(500);
+        Assert.Equal(AppSettings.MaxSubtitleFontScalePercent, vm.SubtitleFontScalePercent);
+
+        vm.StepSubtitleFontScale(-500);
+        Assert.Equal(AppSettings.MinSubtitleFontScalePercent, vm.SubtitleFontScalePercent);
+
+        vm.StepSubtitleVerticalMargin(100);
+        Assert.Equal(AppSettings.MaxSubtitleVerticalMarginPercent, vm.SubtitleVerticalMarginPercent);
+
+        vm.StepSubtitleVerticalMargin(-100);
+        Assert.Equal(AppSettings.MinSubtitleVerticalMarginPercent, vm.SubtitleVerticalMarginPercent);
+
+        vm.AppTheme = AppTheme.Light;
+        vm.MaxVolumePercent = 150;
+        await vm.ResetToDefaultsAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(AppSettings.Default, store.Current);
+        Assert.Equal(AppTheme.Dark, vm.AppTheme);
+        Assert.Equal(100, vm.MaxVolumePercent);
+        Assert.Equal(100, vm.SubtitleFontScalePercent);
+        Assert.Equal(5, vm.SubtitleVerticalMarginPercent);
+        Assert.False(vm.IsResetConfirmationVisible);
+    }
+
+    private sealed class InMemorySettingsStore : ISettingsStore
+    {
+        public AppSettings Current { get; private set; } = AppSettings.Default;
+
+        public event EventHandler<AppSettings>? SettingsChanged;
+
+        public Task<AppSettings> LoadAsync(CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(Current);
+        }
+
+        public Task SaveAsync(AppSettings settings, CancellationToken cancellationToken = default)
+        {
+            Current = settings.Normalize();
+            SettingsChanged?.Invoke(this, Current);
+            return Task.CompletedTask;
+        }
+
+        public async Task<AppSettings> ResetToDefaultsAsync(CancellationToken cancellationToken = default)
+        {
+            await SaveAsync(AppSettings.Default, cancellationToken);
+            return Current;
+        }
+    }
+}

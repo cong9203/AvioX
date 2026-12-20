@@ -35,6 +35,13 @@
                 VerticalAlignment="Center"
                 Spacing="12"
                 IsVisible="{Binding IsIdleOverlayVisible}">
+      <Image x:Name="IdleBrandLogo"
+             Width="48"
+             Height="48"
+             Opacity="0.88"
+             IsVisible="False"
+             HorizontalAlignment="Center"
+             Margin="0,0,0,4" />
       <TextBlock Text="{Binding IdleHeadline}"
                  FontSize="{StaticResource FontSizeXl}"
                  FontWeight="SemiBold"
@@ -49,7 +56,7 @@
               HorizontalAlignment="Center"
               Margin="0,8,0,0"
               Click="OnIdleOpenVideoClick"
-              Content="Open Video" />
+              Content="Open Video (Ctrl+O)" />
     </StackPanel>
 
     <!-- Inline Missing libmpv-2.dll Guidance Card -->

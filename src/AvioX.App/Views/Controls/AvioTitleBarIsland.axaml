@@ -81,8 +81,8 @@
         </Button>
 
         <Button Classes="chrome-icon"
-                IsEnabled="False"
-                ToolTip.Tip="Settings (coming in Brief #05)">
+                Click="OnSettingsClick"
+                ToolTip.Tip="Settings (Ctrl+,)">
           <Path Width="15"
                 Height="15"
                 Stretch="Uniform"

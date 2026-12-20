@@ -29,3 +29,10 @@
 - [x] Wired race-free `eof-reached` auto-advance, periodic + lifecycle auto-resume saving, and `AutoHideController.IsDrawerOpen` hold guard.
 - [x] Implemented per-user Named Pipes `SingleInstanceIpcService` (`PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous`) with CLI forwarding (`exitCode=0`), window activation, and clean `< 1s` shutdown.
 - [x] Added xUnit v3 tests (`NaturalStringComparerTests`, `PlaylistControllerTests`, `JsonPlaybackResumeStoreTests`, `SingleInstanceIpcTests`).
+
+## Milestone 4 — 4-Tab Monochrome Settings Window, Live Settings Apply & Final UI Polish (Brief #05)
+- [x] Added `ResetToDefaultsAsync()` on `ISettingsStore`/`JsonSettingsStore`, `ApplySettingsAsync(AppSettings)` on `IMediaEngine`/`MpvMediaEngine`, and `MpvOptionBuilder.BuildRuntimeProperties(AppSettings)` for live runtime `libmpv` updates.
+- [x] Built Zero-Theme monochrome form controls (`ToggleButton.axaml` pill switch, `TextBox.axaml` with explicit Dark/Light monochrome caret & selection contrast, and segmented/navigation/stepper button styles).
+- [x] Built 4-tab `SettingsWindow` (`General`, `Video & HDR`, `Audio & Subtitles`, `Shortcuts & About`) and `SettingsViewModel` surfacing **20 / 20** locked `AppSettings` properties, inline 2-step Reset confirmation, and `OnClosing` text-edit flush.
+- [x] Unlocked TitleBar Settings button (`Ctrl+,`), wired live Dark/Light/System theme switching, live `GlassSurface` blur & `AutoHideController` updates, single-instance transient `SettingsWindow` lifecycle, and Idle Cinema Canvas brand polish (`app.png`).
+- [x] Added xUnit v3 tests (`SettingsViewModelTests`, `MpvOptionBuilderRuntimeTests`).

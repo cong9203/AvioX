@@ -1,0 +1,690 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AvioX.App.ViewModels"
+        x:Class="AvioX.App.Views.SettingsWindow"
+        x:DataType="vm:SettingsViewModel"
+        Title="Settings — AvioX"
+        Width="720"
+        Height="520"
+        MinWidth="640"
+        MinHeight="460"
+        WindowStartupLocation="CenterOwner"
+        WindowDecorations="BorderOnly"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="-1"
+        Background="{DynamicResource CanvasBackgroundBrush}">
+  <Grid RowDefinitions="Auto,*">
+    <!-- Custom Monochrome Title Bar -->
+    <Border Grid.Row="0"
+            BorderBrush="{DynamicResource BorderSubtleBrush}"
+            BorderThickness="0,0,0,1"
+            Padding="16,10,10,10"
+            Background="Transparent"
+            PointerPressed="OnHeaderPointerPressed">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Grid.Column="0"
+                   Text="Settings"
+                   FontSize="{StaticResource FontSizeLg}"
+                   FontWeight="SemiBold"
+                   VerticalAlignment="Center"
+                   Foreground="{DynamicResource TextPrimaryBrush}" />
+        <Button Grid.Column="1"
+                Classes="chrome-icon chrome-close"
+                Click="OnCloseClick"
+                ToolTip.Tip="Close (Esc)">
+          <Path Width="14"
+                Height="14"
+                Stretch="Uniform"
+                Data="{StaticResource IconClose}"
+                Fill="{Binding $parent[Button].Foreground}" />
+        </Button>
+      </Grid>
+    </Border>
+
+    <!-- Body: Left Navigation Rail + Right Scrollable Content -->
+    <Grid Grid.Row="1" ColumnDefinitions="192,*">
+      <!-- Left Navigation Rail -->
+      <Border Grid.Column="0"
+              BorderBrush="{DynamicResource BorderSubtleBrush}"
+              BorderThickness="0,0,1,0"
+              Padding="12,16">
+        <Grid RowDefinitions="*,Auto">
+          <StackPanel Grid.Row="0" Spacing="4">
+            <Button Classes="nav-tab"
+                    Classes.active="{Binding IsTabGeneral}"
+                    Tag="0"
+                    Click="OnTabClick"
+                    Content="General" />
+            <Button Classes="nav-tab"
+                    Classes.active="{Binding IsTabVideo}"
+                    Tag="1"
+                    Click="OnTabClick"
+                    Content="Video &amp; HDR" />
+            <Button Classes="nav-tab"
+                    Classes.active="{Binding IsTabAudioSubtitles}"
+                    Tag="2"
+                    Click="OnTabClick"
+                    Content="Audio &amp; Subtitles" />
+            <Button Classes="nav-tab"
+                    Classes.active="{Binding IsTabShortcutsAbout}"
+                    Tag="3"
+                    Click="OnTabClick"
+                    Content="Shortcuts &amp; About" />
+          </StackPanel>
+
+          <StackPanel Grid.Row="1" Spacing="2" Margin="8,0,0,0">
+            <TextBlock Text="AvioX"
+                       FontSize="{StaticResource FontSizeSm}"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextSecondaryBrush}" />
+            <TextBlock Classes="mono"
+                       Text="{Binding AppVersion}"
+                       FontSize="{StaticResource FontSizeXs}"
+                       Foreground="{DynamicResource TextMutedBrush}" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- Right Scrollable Pane -->
+      <ScrollViewer Grid.Column="1" Padding="20,16">
+        <Panel>
+          <!-- TAB 1: GENERAL (8 properties) -->
+          <StackPanel IsVisible="{Binding IsTabGeneral}" Spacing="16">
+            <!-- Appearance Card -->
+            <Border Background="{DynamicResource SurfaceElevatedBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="{StaticResource RadiusIsland}"
+                    Padding="16">
+              <StackPanel Spacing="14">
+                <TextBlock Text="Appearance"
+                           FontSize="{StaticResource FontSizeSm}"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextSecondaryBrush}" />
+
+                <!-- 1. AppTheme -->
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="Theme" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Switch Monochrome Cinema luminance mode"
+                               FontSize="{StaticResource FontSizeXs}"
+                               Foreground="{DynamicResource TextMutedBrush}" />
+                  </StackPanel>
+                  <Border Grid.Column="1"
+                          Background="{DynamicResource BadgeSurfaceBrush}"
+                          BorderBrush="{DynamicResource BorderSubtleBrush}"
+                          BorderThickness="1"
+                          CornerRadius="{StaticResource RadiusControl}"
+                          Padding="3">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                      <Button Classes="segment" Classes.active="{Binding IsThemeDark}" Tag="Dark" Click="OnThemeClick" Content="Dark" />
+                      <Button Classes="segment" Classes.active="{Binding IsThemeLight}" Tag="Light" Click="OnThemeClick" Content="Light" />
+                      <Button Classes="segment" Classes.active="{Binding IsThemeSystem}" Tag="System" Click="OnThemeClick" Content="System" />
+                    </StackPanel>
+                  </Border>
+                </Grid>
+
+                <!-- 2. EnableLiveBlur -->
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="Live Glass Blur" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="GPU backdrop blur behind floating islands"
+                               FontSize="{StaticResource FontSizeXs}"
+                               Foreground="{DynamicResource TextMutedBrush}" />
+                  </StackPanel>
+                  <ToggleButton Grid.Column="1"
+                                Classes="switch"
+                                IsChecked="{Binding EnableLiveBlur}" />
+                </Grid>
+
+                <!-- 3. ControlsAutoHideSeconds -->
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="Controls Auto-Hide" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Idle delay before hiding islands &amp; cursor"
+                               FontSize="{StaticResource FontSizeXs}"
+                               Foreground="{DynamicResource TextMutedBrush}" />
+                  </StackPanel>
+                  <Border Grid.Column="1"
+                          Background="{DynamicResource BadgeSurfaceBrush}"
+                          BorderBrush="{DynamicResource BorderSubtleBrush}"
+                          BorderThickness="1"
+                          CornerRadius="{StaticResource RadiusControl}"
+                          Padding="3">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                      <Button Classes="segment" Classes.active="{Binding IsAutoHideNever}" Tag="0" Click="OnAutoHideClick" Content="Never" />
+                      <Button Classes="segment" Classes.active="{Binding IsAutoHide15}" Tag="1.5" Click="OnAutoHideClick" Content="1.5s" />
+                      <Button Classes="segment" Classes.active="{Binding IsAutoHide25}" Tag="2.5" Click="OnAutoHideClick" Content="2.5s" />
+                      <Button Classes="segment" Classes.active="{Binding IsAutoHide40}" Tag="4.0" Click="OnAutoHideClick" Content="4.0s" />
+                    </StackPanel>
+                  </Border>
+                </Grid>
+
+                <!-- 4. WindowResizeBehavior -->
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="Window Resize" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Behavior when opening a new video"
+                               FontSize="{StaticResource FontSizeXs}"
+                               Foreground="{DynamicResource TextMutedBrush}" />
+                  </StackPanel>
+                  <Border Grid.Column="1"
+                          Background="{DynamicResource BadgeSurfaceBrush}"
+                          BorderBrush="{DynamicResource BorderSubtleBrush}"
+                          BorderThickness="1"
+                          CornerRadius="{StaticResource RadiusControl}"
+                          Padding="3">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                      <Button Classes="segment" Classes.active="{Binding IsResizeKeep}" Tag="KeepCurrentSize" Click="OnWindowResizeClick" Content="Keep Size" />
+                      <Button Classes="segment" Classes.active="{Binding IsResizeFit}" Tag="FitVideoAspectRatio" Click="OnWindowResizeClick" Content="Fit Video" />
+                    </StackPanel>
+                  </Border>
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <!-- Playback Behavior Card -->
+            <Border Background="{DynamicResource SurfaceElevatedBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="{StaticResource RadiusIsland}"
+                    Padding="16">
+              <StackPanel Spacing="14">
+                <TextBlock Text="Playback Behavior"
+                           FontSize="{StaticResource FontSizeSm}"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextSecondaryBrush}" />
+
+                <!-- 5. AutoResumeEnabled -->
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="Auto-Resume Playback" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Continue where you left off on reopen"
+                               FontSize="{StaticResource FontSizeXs}"
+                               Foreground="{DynamicResource TextMutedBrush}" />
+                  </StackPanel>
+                  <ToggleButton Grid.Column="1"
+                                Classes="switch"
+                                IsChecked="{Binding AutoResumeEnabled}" />
+                </Grid>
+
+                <!-- 6. AutoLoadFolderToPlaylist -->
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="Auto-Load Folder to Playlist" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Discover sibling videos in natural order"
+                               FontSize="{StaticResource FontSizeXs}"
+                               Foreground="{DynamicResource TextMutedBrush}" />
+                  </StackPanel>
+                  <ToggleButton Grid.Column="1"
+                                Classes="switch"
+                                IsChecked="{Binding AutoLoadFolderToPlaylist}" />
+                </Grid>
+
+                <!-- 7. PauseOnMinimize -->
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="Pause on Minimize" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Automatically pause when window minimizes"
+                               FontSize="{StaticResource FontSizeXs}"
+                               Foreground="{DynamicResource TextMutedBrush}" />
+                  </StackPanel>
+                  <ToggleButton Grid.Column="1"
+                                Classes="switch"
+                                IsChecked="{Binding PauseOnMinimize}" />
+                </Grid>
+
+                <!-- 8. EndOfPlaybackAction -->
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="End of Playback" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Action when a video finishes"
+                               FontSize="{StaticResource FontSizeXs}"
+                               Foreground="{DynamicResource TextMutedBrush}" />
+                  </StackPanel>
+                  <Border Grid.Column="1"
+                          Background="{DynamicResource BadgeSurfaceBrush}"
+                          BorderBrush="{DynamicResource BorderSubtleBrush}"
+                          BorderThickness="1"
+                          CornerRadius="{StaticResource RadiusControl}"
+                          Padding="3">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                      <Button Classes="segment" Classes.active="{Binding IsEndPlayNext}" Tag="PlayNext" Click="OnEndActionClick" Content="Play Next" />
+                      <Button Classes="segment" Classes.active="{Binding IsEndPause}" Tag="Pause" Click="OnEndActionClick" Content="Pause" />
+                      <Button Classes="segment" Classes.active="{Binding IsEndRepeat}" Tag="Repeat" Click="OnEndActionClick" Content="Repeat" />
+                    </StackPanel>
+                  </Border>
+                </Grid>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- TAB 2: VIDEO & HDR (5 properties) -->
+          <StackPanel IsVisible="{Binding IsTabVideo}" Spacing="16">
+            <Border Background="{DynamicResource SurfaceElevatedBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="{StaticResource RadiusIsland}"
+                    Padding="16">
+              <StackPanel Spacing="14">
+                <TextBlock Text="GPU &amp; Rendering"
+                           FontSize="{StaticResource FontSizeSm}"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextSecondaryBrush}" />
+
+                <!-- 9. RenderingBackend -->
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <TextBlock Text="Rendering Backend" Foreground="{DynamicResource TextPrimaryBrush}" />
+                      <Border Background="{DynamicResource BadgeSurfaceBrush}"
+                              BorderBrush="{DynamicResource BorderSubtleBrush}"
+                              BorderThickness="1"
+                              CornerRadius="{StaticResource RadiusPill}"
+                              Padding="6,1"
+                              VerticalAlignment="Center">
+                        <TextBlock Text="Restart required"
+                                   FontSize="10"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                      </Border>
+                    </StackPanel>
+                    <TextBlock Text="WGL default for best throughput; ANGLE fallback"
+                               FontSize="{StaticResource FontSizeXs}"
+                               Foreground="{DynamicResource TextMutedBrush}" />
+                  </StackPanel>
+                  <Border Grid.Column="1"
+                          Background="{DynamicResource BadgeSurfaceBrush}"
+                          BorderBrush="{DynamicResource BorderSubtleBrush}"
+                          BorderThickness="1"
+                          CornerRadius="{StaticResource RadiusControl}"
+                          Padding="3">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                      <Button Classes="segment" Classes.active="{Binding IsBackendWgl}" Tag="Wgl" Click="OnBackendClick" Content="WGL" />
+                      <Button Classes="segment" Classes.active="{Binding IsBackendAngle}" Tag="Angle" Click="OnBackendClick" Content="ANGLE" />
+                    </StackPanel>
+                  </Border>
+                </Grid>
+
+                <!-- 10. HardwareDecodingMode -->
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="Hardware Decoding" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="GPU video decode acceleration (hwdec)"
+                               FontSize="{StaticResource FontSizeXs}"
+                               Foreground="{DynamicResource TextMutedBrush}" />
+                  </StackPanel>
+                  <Border Grid.Column="1"
+                          Background="{DynamicResource BadgeSurfaceBrush}"
+                          BorderBrush="{DynamicResource BorderSubtleBrush}"
+                          BorderThickness="1"
+                          CornerRadius="{StaticResource RadiusControl}"
+                          Padding="3">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                      <Button Classes="segment" Classes.active="{Binding IsHwDecAutoSafe}" Tag="AutoSafe" Click="OnHwDecClick" Content="Auto-Safe" />
+                      <Button Classes="segment" Classes.active="{Binding IsHwDecSoftware}" Tag="Software" Click="OnHwDecClick" Content="Software" />
+                    </StackPanel>
+                  </Border>
+                </Grid>
+
+                <!-- 11. HdrToneMapping -->
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="HDR-to-SDR Tone Mapping" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Maps HDR10 luminance to BT.709 / sRGB"
+                               FontSize="{StaticResource FontSizeXs}"
+                               Foreground="{DynamicResource TextMutedBrush}" />
+                  </StackPanel>
+                  <Border Grid.Column="1"
+                          Background="{DynamicResource BadgeSurfaceBrush}"
+                          BorderBrush="{DynamicResource BorderSubtleBrush}"
+                          BorderThickness="1"
+                          CornerRadius="{StaticResource RadiusControl}"
+                          Padding="3">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                      <Button Classes="segment" Classes.active="{Binding IsHdrBt2390}" Tag="Bt2390" Click="OnHdrClick" Content="BT.2390" />
+                      <Button Classes="segment" Classes.active="{Binding IsHdrSpline}" Tag="Spline" Click="OnHdrClick" Content="Spline" />
+                      <Button Classes="segment" Classes.active="{Binding IsHdrClip}" Tag="Clip" Click="OnHdrClick" Content="Clip" />
+                    </StackPanel>
+                  </Border>
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <Border Background="{DynamicResource SurfaceElevatedBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="{StaticResource RadiusIsland}"
+                    Padding="16">
+              <StackPanel Spacing="14">
+                <TextBlock Text="Timeline &amp; Seeking"
+                           FontSize="{StaticResource FontSizeSm}"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextSecondaryBrush}" />
+
+                <!-- 12. SeekStepSeconds -->
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="Seek Step" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Jump interval for Left / Right arrow keys"
+                               FontSize="{StaticResource FontSizeXs}"
+                               Foreground="{DynamicResource TextMutedBrush}" />
+                  </StackPanel>
+                  <Border Grid.Column="1"
+                          Background="{DynamicResource BadgeSurfaceBrush}"
+                          BorderBrush="{DynamicResource BorderSubtleBrush}"
+                          BorderThickness="1"
+                          CornerRadius="{StaticResource RadiusControl}"
+                          Padding="3">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                      <Button Classes="segment" Classes.active="{Binding IsSeekStep5}" Tag="5" Click="OnSeekStepClick" Content="5s" />
+                      <Button Classes="segment" Classes.active="{Binding IsSeekStep10}" Tag="10" Click="OnSeekStepClick" Content="10s" />
+                      <Button Classes="segment" Classes.active="{Binding IsSeekStep15}" Tag="15" Click="OnSeekStepClick" Content="15s" />
+                    </StackPanel>
+                  </Border>
+                </Grid>
+
+                <!-- 13. ShowChapterMarkers -->
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="Chapter Markers" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Display chapter ticks and titles on seekbar"
+                               FontSize="{StaticResource FontSizeXs}"
+                               Foreground="{DynamicResource TextMutedBrush}" />
+                  </StackPanel>
+                  <ToggleButton Grid.Column="1"
+                                Classes="switch"
+                                IsChecked="{Binding ShowChapterMarkers}" />
+                </Grid>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- TAB 3: AUDIO & SUBTITLES (7 properties) -->
+          <StackPanel IsVisible="{Binding IsTabAudioSubtitles}" Spacing="16">
+            <Border Background="{DynamicResource SurfaceElevatedBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="{StaticResource RadiusIsland}"
+                    Padding="16">
+              <StackPanel Spacing="14">
+                <TextBlock Text="Audio"
+                           FontSize="{StaticResource FontSizeSm}"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextSecondaryBrush}" />
+
+                <!-- 14. MaxVolumePercent -->
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="Maximum Volume" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Allow software boost up to 150%"
+                               FontSize="{StaticResource FontSizeXs}"
+                               Foreground="{DynamicResource TextMutedBrush}" />
+                  </StackPanel>
+                  <Border Grid.Column="1"
+                          Background="{DynamicResource BadgeSurfaceBrush}"
+                          BorderBrush="{DynamicResource BorderSubtleBrush}"
+                          BorderThickness="1"
+                          CornerRadius="{StaticResource RadiusControl}"
+                          Padding="3">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                      <Button Classes="segment" Classes.active="{Binding IsMaxVolume100}" Tag="100" Click="OnMaxVolumeClick" Content="100%" />
+                      <Button Classes="segment" Classes.active="{Binding IsMaxVolume150}" Tag="150" Click="OnMaxVolumeClick" Content="150%" />
+                    </StackPanel>
+                  </Border>
+                </Grid>
+
+                <!-- 15. PreferredAudioLanguages -->
+                <Grid ColumnDefinitions="*,180" ColumnSpacing="12">
+                  <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="Preferred Audio Languages" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Comma-separated ISO codes (e.g. jpn,eng)"
+                               FontSize="{StaticResource FontSizeXs}"
+                               Foreground="{DynamicResource TextMutedBrush}" />
+                  </StackPanel>
+                  <TextBox Grid.Column="1"
+                           Text="{Binding PreferredAudioLanguages}"
+                           PlaceholderText="jpn,eng"
+                           LostFocus="OnTextSettingLostFocus"
+                           KeyDown="OnTextSettingKeyDown" />
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <Border Background="{DynamicResource SurfaceElevatedBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="{StaticResource RadiusIsland}"
+                    Padding="16">
+              <StackPanel Spacing="14">
+                <TextBlock Text="Subtitles"
+                           FontSize="{StaticResource FontSizeSm}"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextSecondaryBrush}" />
+
+                <!-- 16. PreferredSubtitleLanguages -->
+                <Grid ColumnDefinitions="*,180" ColumnSpacing="12">
+                  <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="Preferred Subtitle Languages" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Comma-separated ISO codes (e.g. vie,eng)"
+                               FontSize="{StaticResource FontSizeXs}"
+                               Foreground="{DynamicResource TextMutedBrush}" />
+                  </StackPanel>
+                  <TextBox Grid.Column="1"
+                           Text="{Binding PreferredSubtitleLanguages}"
+                           PlaceholderText="vie,eng"
+                           LostFocus="OnTextSettingLostFocus"
+                           KeyDown="OnTextSettingKeyDown" />
+                </Grid>
+
+                <!-- 17. ExternalSubtitleAutoLoad -->
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="Auto-Load External Subtitles" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Match sibling .srt / .ass files automatically"
+                               FontSize="{StaticResource FontSizeXs}"
+                               Foreground="{DynamicResource TextMutedBrush}" />
+                  </StackPanel>
+                  <Border Grid.Column="1"
+                          Background="{DynamicResource BadgeSurfaceBrush}"
+                          BorderBrush="{DynamicResource BorderSubtleBrush}"
+                          BorderThickness="1"
+                          CornerRadius="{StaticResource RadiusControl}"
+                          Padding="3">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                      <Button Classes="segment" Classes.active="{Binding IsSubAutoFuzzy}" Tag="Fuzzy" Click="OnSubAutoClick" Content="Fuzzy" />
+                      <Button Classes="segment" Classes.active="{Binding IsSubAutoExact}" Tag="Exact" Click="OnSubAutoClick" Content="Exact" />
+                      <Button Classes="segment" Classes.active="{Binding IsSubAutoOff}" Tag="Off" Click="OnSubAutoClick" Content="Off" />
+                    </StackPanel>
+                  </Border>
+                </Grid>
+
+                <!-- 18. SubtitleFontFamily -->
+                <Grid ColumnDefinitions="*,180" ColumnSpacing="12">
+                  <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="Subtitle Font Family" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Default typeface for unstyled subtitles"
+                               FontSize="{StaticResource FontSizeXs}"
+                               Foreground="{DynamicResource TextMutedBrush}" />
+                  </StackPanel>
+                  <TextBox Grid.Column="1"
+                           Text="{Binding SubtitleFontFamily}"
+                           PlaceholderText="Inter"
+                           LostFocus="OnTextSettingLostFocus"
+                           KeyDown="OnTextSettingKeyDown" />
+                </Grid>
+
+                <!-- 19. SubtitleFontScalePercent -->
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="Subtitle Font Scale" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Range 80% – 150%"
+                               FontSize="{StaticResource FontSizeXs}"
+                               Foreground="{DynamicResource TextMutedBrush}" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button Classes="stepper" Tag="-5" Click="OnFontScaleStepClick" Content="−" />
+                    <TextBlock Classes="mono"
+                               Text="{Binding SubtitleFontScaleLabel}"
+                               Width="46"
+                               TextAlignment="Center"
+                               VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <Button Classes="stepper" Tag="5" Click="OnFontScaleStepClick" Content="+" />
+                  </StackPanel>
+                </Grid>
+
+                <!-- 20. SubtitleVerticalMarginPercent -->
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="Subtitle Bottom Margin" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Vertical offset from bottom edge (0% – 25%)"
+                               FontSize="{StaticResource FontSizeXs}"
+                               Foreground="{DynamicResource TextMutedBrush}" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button Classes="stepper" Tag="-1" Click="OnSubMarginStepClick" Content="−" />
+                    <TextBlock Classes="mono"
+                               Text="{Binding SubtitleVerticalMarginLabel}"
+                               Width="46"
+                               TextAlignment="Center"
+                               VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <Button Classes="stepper" Tag="1" Click="OnSubMarginStepClick" Content="+" />
+                  </StackPanel>
+                </Grid>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- TAB 4: SHORTCUTS & ABOUT -->
+          <StackPanel IsVisible="{Binding IsTabShortcutsAbout}" Spacing="16">
+            <!-- Keyboard Shortcuts Table -->
+            <Border Background="{DynamicResource SurfaceElevatedBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="{StaticResource RadiusIsland}"
+                    Padding="16">
+              <StackPanel Spacing="10">
+                <TextBlock Text="Keyboard Shortcuts"
+                           FontSize="{StaticResource FontSizeSm}"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                <ItemsControl ItemsSource="{Binding Shortcuts}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ShortcutEntry">
+                      <Grid ColumnDefinitions="180,*" Margin="0,4">
+                        <Border Grid.Column="0"
+                                HorizontalAlignment="Left"
+                                Background="{DynamicResource BadgeSurfaceBrush}"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="8,2">
+                          <TextBlock Classes="mono"
+                                     Text="{Binding Keys}"
+                                     FontSize="{StaticResource FontSizeXs}"
+                                     Foreground="{DynamicResource TextPrimaryBrush}" />
+                        </Border>
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding Action}"
+                                   FontSize="{StaticResource FontSizeSm}"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+
+            <!-- About & Reset Card -->
+            <Border Background="{DynamicResource SurfaceElevatedBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="{StaticResource RadiusIsland}"
+                    Padding="16">
+              <StackPanel Spacing="12">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                  <Image x:Name="AboutLogo"
+                         Grid.Column="0"
+                         Width="36"
+                         Height="36"
+                         IsVisible="False"
+                         VerticalAlignment="Center" />
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <TextBlock Text="AvioX"
+                                 FontSize="{StaticResource FontSizeLg}"
+                                 FontWeight="SemiBold"
+                                 Foreground="{DynamicResource TextPrimaryBrush}" />
+                      <TextBlock Classes="mono"
+                                 Text="{Binding AppVersion}"
+                                 FontSize="{StaticResource FontSizeXs}"
+                                 VerticalAlignment="Center"
+                                 Foreground="{DynamicResource TextMutedBrush}" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding RuntimeLabel}"
+                               FontSize="{StaticResource FontSizeXs}"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                  </StackPanel>
+                </Grid>
+
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Border Background="{DynamicResource BadgeSurfaceBrush}"
+                          BorderBrush="{DynamicResource BorderSubtleBrush}"
+                          BorderThickness="1"
+                          CornerRadius="{StaticResource RadiusPill}"
+                          Padding="10,3">
+                    <TextBlock Classes="mono"
+                               FontSize="{StaticResource FontSizeXs}"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Text="{Binding ActiveBackendLabel, StringFormat='GL: {0}'}" />
+                  </Border>
+                  <Border Background="{DynamicResource BadgeSurfaceBrush}"
+                          BorderBrush="{DynamicResource BorderSubtleBrush}"
+                          BorderThickness="1"
+                          CornerRadius="{StaticResource RadiusPill}"
+                          Padding="10,3">
+                    <TextBlock Classes="mono"
+                               FontSize="{StaticResource FontSizeXs}"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Text="{Binding MpvStatusLabel, StringFormat='libmpv: {0}'}" />
+                  </Border>
+                </StackPanel>
+
+                <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" />
+
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="Reset Settings" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Restore all 20 preferences to default values"
+                               FontSize="{StaticResource FontSizeXs}"
+                               Foreground="{DynamicResource TextMutedBrush}" />
+                  </StackPanel>
+
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Button IsVisible="{Binding !IsResetConfirmationVisible}"
+                            Classes="pill"
+                            BorderBrush="{DynamicResource BorderHairlineBrush}"
+                            BorderThickness="1"
+                            Click="OnResetRequestClick"
+                            Content="Reset to Defaults" />
+                    <Button IsVisible="{Binding IsResetConfirmationVisible}"
+                            Classes="pill"
+                            Click="OnResetCancelClick"
+                            Content="Cancel" />
+                    <Button IsVisible="{Binding IsResetConfirmationVisible}"
+                            Classes="primary-action"
+                            Padding="14,5"
+                            Click="OnResetConfirmClick"
+                            Content="Confirm Reset" />
+                  </StackPanel>
+                </Grid>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Panel>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
+</Window>

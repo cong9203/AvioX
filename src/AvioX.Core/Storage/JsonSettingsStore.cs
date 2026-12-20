@@ -164,6 +164,13 @@ public sealed class JsonSettingsStore : ISettingsStore, IDisposable
         SettingsChanged?.Invoke(this, normalized);
     }
 
+    public async Task<AppSettings> ResetToDefaultsAsync(CancellationToken cancellationToken = default)
+    {
+        AppSettings defaults = AppSettings.Default;
+        await SaveAsync(defaults, cancellationToken).ConfigureAwait(false);
+        return defaults;
+    }
+
     public void Dispose()
     {
         _gate.Dispose();

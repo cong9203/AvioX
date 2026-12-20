@@ -9,6 +9,8 @@
         <ResourceInclude Source="avares://AvioX.App/DesignSystem/Tokens/Icons.axaml" />
         <ResourceInclude Source="avares://AvioX.App/DesignSystem/Controls/Window.axaml" />
         <ResourceInclude Source="avares://AvioX.App/DesignSystem/Controls/Button.axaml" />
+        <ResourceInclude Source="avares://AvioX.App/DesignSystem/Controls/ToggleButton.axaml" />
+        <ResourceInclude Source="avares://AvioX.App/DesignSystem/Controls/TextBox.axaml" />
         <ResourceInclude Source="avares://AvioX.App/DesignSystem/Controls/GlassSurface.axaml" />
         <ResourceInclude Source="avares://AvioX.App/DesignSystem/Controls/ScrollViewer.axaml" />
       </ResourceDictionary.MergedDictionaries>
