@@ -116,6 +116,19 @@ public sealed class AppAssetsTests
     }
 
     [Fact]
+    public void LegacyInnoSetupScriptIsRemovedAndVersionIs020()
+    {
+        string assetsDir = ResolveAssetsDirectory();
+        string repoRoot = Path.GetFullPath(Path.Combine(assetsDir, "..", "..", ".."));
+
+        Assert.False(File.Exists(Path.Combine(repoRoot, "packaging", "AvioX.iss")));
+
+        string propsPath = Path.Combine(repoRoot, "Directory.Build.props");
+        string propsText = File.ReadAllText(propsPath);
+        Assert.Contains("<Version>0.2.0</Version>", propsText, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AvaloniaFontFeaturesParsesTabularNumeralsTag()
     {
         FontFeatureCollection features = FontFeatureCollection.Parse("+tnum");

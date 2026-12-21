@@ -1,19 +1,18 @@
 ﻿<#
 .SYNOPSIS
-    Builds, tests, publishes (win-x64), zips, and packages the AvioX Windows release.
+    Builds, tests, publishes (win-x64 ReadyToRun), and packs the AvioX Velopack release.
 .DESCRIPTION
-    Runs quality gates, publishes AvioX.App for win-x64 into publish/win-x64/,
-    strips .pdb files, stages dual icons, notices, LICENSE, and libmpv-2.dll,
-    produces a non-colliding Portable ZIP in dist/, and compiles packaging/AvioX.iss
-    with Inno Setup 7 (falling back to Inno Setup 6 if needed).
+    Runs quality gates, publishes AvioX.App for win-x64 self-contained with ReadyToRun
+    (-p:PublishReadyToRun=true -p:PublishSingleFile=false -p:PublishTrimmed=false),
+    strips .pdb files, stages dual icons (app.ico, app-file.ico), THIRD-PARTY-NOTICES.txt,
+    LICENSE, and libmpv-2.dll, packs via Velopack CLI (vpk), and writes SHA256SUMS.txt.
 #>
 [CmdletBinding()]
 param(
     [string]$Version,
-    [bool]$SelfContained = $true,
     [string]$LibMpvPath,
     [switch]$SkipTests,
-    [switch]$SkipInstaller,
+    [switch]$SkipPack,
     [switch]$AllowMissingLibMpv,
     [switch]$NoPause
 )
@@ -59,29 +58,6 @@ function Copy-FileSafe {
     Copy-Item -LiteralPath $srcFull -Destination $dstFull -Force
 }
 
-function Get-NonCollidingPath {
-    param(
-        [Parameter(Mandatory = $true)][string]$Directory,
-        [Parameter(Mandatory = $true)][string]$BaseName,
-        [Parameter(Mandatory = $true)][string]$Extension
-    )
-
-    $candidate = Join-Path $Directory "$BaseName$Extension"
-    if (-not (Test-Path -LiteralPath $candidate)) {
-        return $candidate
-    }
-
-    $suffix = 2
-    while ($true) {
-        $candidate = Join-Path $Directory "$BaseName-$suffix$Extension"
-        if (-not (Test-Path -LiteralPath $candidate)) {
-            return $candidate
-        }
-
-        $suffix++
-    }
-}
-
 function Resolve-VersionFromProps {
     param([string]$PropsPath)
 
@@ -98,77 +74,6 @@ function Resolve-VersionFromProps {
     return $versionNode.InnerText.Trim()
 }
 
-function Find-InnoSetupCompiler {
-    $candidates = New-Object System.Collections.Generic.List[string]
-
-    $cmd = Get-Command iscc.exe -ErrorAction SilentlyContinue
-    if ($cmd -and -not [string]::IsNullOrWhiteSpace($cmd.Source)) {
-        $candidates.Add($cmd.Source)
-    }
-
-    # Prefer Inno Setup 7 standard install paths first
-    foreach ($path in @(
-        "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe",
-        "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe",
-        "$env:ProgramFiles\Inno Setup 7\ISCC.exe"
-    )) {
-        if (-not [string]::IsNullOrWhiteSpace($path)) {
-            $candidates.Add($path)
-        }
-    }
-
-    # Probe Inno Setup 7 Uninstall & App Paths registry keys
-    foreach ($regPath in @(
-        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 7_is1',
-        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 7_is1',
-        'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 7_is1',
-        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\ISCC.exe',
-        'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\ISCC.exe'
-    )) {
-        if (Test-Path -LiteralPath $regPath) {
-            $props = Get-ItemProperty -LiteralPath $regPath -ErrorAction SilentlyContinue
-            if ($props.InstallLocation) {
-                $candidates.Add((Join-Path $props.InstallLocation 'ISCC.exe'))
-            }
-            if ($props.'(default)') {
-                $candidates.Add([string]$props.'(default)')
-            }
-        }
-    }
-
-    # Fallback: Inno Setup 6 paths & registry keys
-    foreach ($path in @(
-        "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
-        "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
-        "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
-    )) {
-        if (-not [string]::IsNullOrWhiteSpace($path)) {
-            $candidates.Add($path)
-        }
-    }
-
-    foreach ($regPath in @(
-        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1',
-        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1',
-        'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1'
-    )) {
-        if (Test-Path -LiteralPath $regPath) {
-            $props = Get-ItemProperty -LiteralPath $regPath -ErrorAction SilentlyContinue
-            if ($props.InstallLocation) {
-                $candidates.Add((Join-Path $props.InstallLocation 'ISCC.exe'))
-            }
-        }
-    }
-
-    foreach ($candidate in @($candidates | Select-Object -Unique)) {
-        if (-not [string]::IsNullOrWhiteSpace($candidate) -and (Test-Path -LiteralPath $candidate)) {
-            return [System.IO.Path]::GetFullPath($candidate)
-        }
-    }
-
-    return $null
-}
-
 try {
     $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
     $solutionPath = Join-Path $repoRoot 'AvioX.sln'
@@ -177,7 +82,6 @@ try {
     $assetsDir = Join-Path $repoRoot 'src\AvioX.App\Assets'
     $publishDir = Join-Path $repoRoot 'publish\win-x64'
     $distDir = Join-Path $repoRoot 'dist'
-    $issPath = Join-Path $repoRoot 'packaging\AvioX.iss'
     $noticesPath = Join-Path $repoRoot 'THIRD-PARTY-NOTICES.txt'
     $licensePath = Join-Path $repoRoot 'LICENSE'
 
@@ -186,10 +90,9 @@ try {
     }
 
     Write-Host "============================================================" -ForegroundColor Cyan
-    Write-Host "  AvioX Windows x64 Release Publisher — v$Version" -ForegroundColor Cyan
+    Write-Host "  AvioX Windows x64 Velopack Publisher (R2R) — v$Version" -ForegroundColor Cyan
     Write-Host "============================================================" -ForegroundColor Cyan
     Write-Host "Repository root : $repoRoot"
-    Write-Host "Self-contained  : $SelfContained"
     Write-Host "Publish folder  : $publishDir"
     Write-Host "Output folder   : $distDir"
     Write-Host ""
@@ -204,24 +107,25 @@ try {
         Write-Host "==> Skipping format/build/test quality gates (-SkipTests)" -ForegroundColor Yellow
     }
 
-    # 2. Clean publish directory and publish win-x64
+    # 2. Clean publish directory and publish win-x64 self-contained with ReadyToRun
     if (Test-Path -LiteralPath $publishDir) {
         Remove-Item -LiteralPath $publishDir -Recurse -Force
     }
     New-Item -ItemType Directory -Force -Path $publishDir | Out-Null
     New-Item -ItemType Directory -Force -Path $distDir | Out-Null
 
-    $selfContainedArg = if ($SelfContained) { 'true' } else { 'false' }
     $publishArgs = @(
         'publish', $appProjectPath,
         '-c', 'Release',
         '-r', 'win-x64',
-        '--self-contained', $selfContainedArg,
+        '--self-contained', 'true',
         "-p:Version=$Version",
+        '-p:PublishReadyToRun=true',
         '-p:PublishSingleFile=false',
+        '-p:PublishTrimmed=false',
         '-o', $publishDir
     )
-    Invoke-ExternalCommand -FilePath 'dotnet' -Arguments $publishArgs -StepName 'Publish AvioX.App (win-x64)'
+    Invoke-ExternalCommand -FilePath 'dotnet' -Arguments $publishArgs -StepName 'Publish AvioX.App (win-x64, R2R)'
 
     # 3. Strip .pdb symbol files from distributable folder
     $pdbFiles = @(Get-ChildItem -LiteralPath $publishDir -Filter '*.pdb' -File -Recurse -ErrorAction SilentlyContinue)
@@ -230,7 +134,7 @@ try {
     }
     Write-Host "==> Stripped $($pdbFiles.Count) .pdb file(s) from publish\win-x64" -ForegroundColor Cyan
 
-    # 4. Stage icons, THIRD-PARTY-NOTICES.txt, and LICENSE
+    # 4. Stage dual icons (app.ico, app-file.ico), THIRD-PARTY-NOTICES.txt, and LICENSE
     foreach ($iconName in @('app.ico', 'app-file.ico')) {
         $srcIcon = Join-Path $assetsDir $iconName
         if (-not (Test-Path -LiteralPath $srcIcon)) {
@@ -251,7 +155,7 @@ try {
         Write-Host "WARNING: Root LICENSE file not found at '$licensePath'." -ForegroundColor Yellow
     }
 
-    # 5. Locate & stage libmpv-2.dll (plus any companion runtime DLLs in the same directory)
+    # 5. Locate & stage libmpv-2.dll (plus any companion runtime DLLs)
     $resolvedLibMpv = $null
     $probeList = New-Object System.Collections.Generic.List[string]
     if (-not [string]::IsNullOrWhiteSpace($LibMpvPath)) {
@@ -270,7 +174,7 @@ try {
 
     if ($null -eq $resolvedLibMpv) {
         if (-not $AllowMissingLibMpv) {
-            throw "libmpv-2.dll was not found. Stage it at 'native\win-x64\libmpv-2.dll' or pass -LibMpvPath <path> (or use -AllowMissingLibMpv for dry-run packaging)."
+            throw "libmpv-2.dll was not found. Stage it at 'native\win-x64\libmpv-2.dll' or pass -LibMpvPath <path> (or use -AllowMissingLibMpv for dry-run publishing)."
         }
         Write-Host "WARNING: libmpv-2.dll not found; continuing because -AllowMissingLibMpv was specified." -ForegroundColor Yellow
     }
@@ -279,7 +183,6 @@ try {
         Copy-FileSafe -SourcePath $resolvedLibMpv -DestinationPath (Join-Path $publishDir 'libmpv-2.dll')
         Write-Host "==> Staged libmpv-2.dll from: $resolvedLibMpv" -ForegroundColor Cyan
 
-        # If staging from native\win-x64 or a custom folder, also copy any companion DLLs present alongside libmpv-2.dll
         if (-not $mpvSourceDir.Equals([System.IO.Path]::GetFullPath($publishDir), [System.StringComparison]::OrdinalIgnoreCase) -and
             -not $mpvSourceDir.Equals([System.IO.Path]::GetFullPath((Join-Path $repoRoot 'src\AvioX.App\bin\Release\net10.0')), [System.StringComparison]::OrdinalIgnoreCase)) {
             $companionDlls = @(Get-ChildItem -LiteralPath $mpvSourceDir -Filter '*.dll' -File -ErrorAction SilentlyContinue |
@@ -291,54 +194,50 @@ try {
         }
     }
 
-    # 6. Create non-colliding Portable ZIP via System.IO.Compression.ZipFile
-    $zipBaseName = "AvioX-$Version-win-x64-portable"
-    $zipPath = Get-NonCollidingPath -Directory $distDir -BaseName $zipBaseName -Extension '.zip'
-    Write-Host "==> Creating Portable ZIP: $zipPath" -ForegroundColor Cyan
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    [System.IO.Compression.ZipFile]::CreateFromDirectory(
-        $publishDir,
-        $zipPath,
-        [System.IO.Compression.CompressionLevel]::Optimal,
-        $false
-    )
-    $zipSizeMb = [Math]::Round((Get-Item -LiteralPath $zipPath).Length / 1MB, 2)
-    Write-Host "    Created $(Split-Path -Leaf $zipPath) ($zipSizeMb MB)" -ForegroundColor Green
-
-    # 7. Compile Inno Setup 7 installer (unless -SkipInstaller)
-    $installerPath = $null
-    if ($SkipInstaller) {
-        Write-Host "==> Skipping Inno Setup installer (-SkipInstaller)" -ForegroundColor Yellow
+    # 6. Pack with Velopack CLI (vpk) unless -SkipPack
+    if ($SkipPack) {
+        Write-Host "==> Skipping Velopack packing (-SkipPack)" -ForegroundColor Yellow
     }
     else {
-        $isccExe = Find-InnoSetupCompiler
-        if ($null -eq $isccExe) {
+        $vpkCmd = Get-Command vpk -ErrorAction SilentlyContinue
+        if ($null -eq $vpkCmd) {
             Write-Host ""
-            Write-Host "NOTICE: Inno Setup 7 (ISCC.exe) was not found on this machine." -ForegroundColor Yellow
-            Write-Host "        Install Inno Setup 7 from https://jrsoftware.org/isinfo.php, then run:" -ForegroundColor Yellow
-            Write-Host "        ISCC.exe `"/DMyAppVersion=$Version`" `"/DPublishDir=$publishDir`" `"/O$distDir`" `"$issPath`"" -ForegroundColor Yellow
+            Write-Host "NOTICE: Velopack CLI (vpk) was not found on PATH." -ForegroundColor Yellow
+            Write-Host "        Install it with: dotnet tool install -g vpk --version 1.2.161" -ForegroundColor Yellow
+            Write-Host "        Then run:" -ForegroundColor Yellow
+            Write-Host "        vpk pack --packId AvioX --packTitle AvioX --packVersion $Version --packDir `"$publishDir`" --mainExe AvioX.App.exe --icon `"$(Join-Path $assetsDir 'app.ico')`" --outputDir `"$distDir`"" -ForegroundColor Yellow
+            throw "Velopack CLI (vpk) is required to pack release artifacts."
         }
-        else {
-            if (-not (Test-Path -LiteralPath $issPath)) {
-                throw "Inno Setup script not found: '$issPath'."
-            }
 
-            $setupBaseName = "AvioX-$Version-win-x64-setup"
-            $installerPath = Get-NonCollidingPath -Directory $distDir -BaseName $setupBaseName -Extension '.exe'
-            $resolvedBaseName = [System.IO.Path]::GetFileNameWithoutExtension($installerPath)
+        $appIconPath = Join-Path $assetsDir 'app.ico'
+        $vpkArgs = @(
+            'pack',
+            '--packId', 'AvioX',
+            '--packTitle', 'AvioX',
+            '--packVersion', $Version,
+            '--packDir', $publishDir,
+            '--mainExe', 'AvioX.App.exe',
+            '--icon', $appIconPath,
+            '--outputDir', $distDir
+        )
+        Invoke-ExternalCommand -FilePath $vpkCmd.Source -Arguments $vpkArgs -StepName 'Pack Velopack release (vpk)'
 
-            $isccArgs = @(
-                "/DMyAppVersion=$Version",
-                "/DPublishDir=$publishDir",
-                "/O$distDir",
-                "/F$resolvedBaseName",
-                $issPath
-            )
-            Invoke-ExternalCommand -FilePath $isccExe -Arguments $isccArgs -StepName 'Compile Inno Setup 7 installer'
-
-            $installerSizeMb = [Math]::Round((Get-Item -LiteralPath $installerPath).Length / 1MB, 2)
-            Write-Host "    Created $(Split-Path -Leaf $installerPath) ($installerSizeMb MB)" -ForegroundColor Green
+        # 7. Generate SHA256SUMS.txt covering only release artifacts (never itself)
+        $checksumFile = Join-Path $distDir 'SHA256SUMS.txt'
+        if (Test-Path -LiteralPath $checksumFile) {
+            Remove-Item -LiteralPath $checksumFile -Force
         }
+
+        $artifacts = @(Get-ChildItem -LiteralPath $distDir -File |
+            Where-Object { $_.Name -ine 'SHA256SUMS.txt' } |
+            Sort-Object Name)
+
+        $lines = foreach ($artifact in $artifacts) {
+            $hash = (Get-FileHash -LiteralPath $artifact.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($artifact.Name)"
+        }
+        [System.IO.File]::WriteAllLines($checksumFile, $lines, (New-Object System.Text.UTF8Encoding($false)))
+        Write-Host "==> Generated SHA256SUMS.txt for $($artifacts.Count) artifact(s)" -ForegroundColor Green
     }
 
     Write-Host ""
@@ -346,10 +245,7 @@ try {
     Write-Host "  AvioX v$Version release packaging complete!" -ForegroundColor Green
     Write-Host "============================================================" -ForegroundColor Green
     Write-Host "  Publish folder : $publishDir"
-    Write-Host "  Portable ZIP   : $zipPath"
-    if ($installerPath) {
-        Write-Host "  Installer EXE  : $installerPath"
-    }
+    Write-Host "  Output folder  : $distDir"
     exit 0
 }
 catch {

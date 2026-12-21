@@ -21,6 +21,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly IMediaEngine _mediaEngine;
     private readonly IPlaylistService _playlistService;
     private readonly IResumeStore _resumeStore;
+    private readonly IUpdateService? _updateService;
     private readonly AutoHideController _autoHideController;
     private readonly AbLoopStateMachine _abLoop = new();
 
@@ -169,16 +170,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private bool _isDragOver;
 
+    [ObservableProperty]
+    private bool _isUpdateAvailable;
+
     public MainWindowViewModel(
         ISettingsStore settingsStore,
         IMediaEngine mediaEngine,
         IPlaylistService playlistService,
-        IResumeStore resumeStore)
+        IResumeStore resumeStore,
+        IUpdateService? updateService = null)
     {
         _settingsStore = settingsStore;
         _mediaEngine = mediaEngine;
         _playlistService = playlistService;
         _resumeStore = resumeStore;
+        _updateService = updateService;
 
         AppSettings settings = _settingsStore.Current.Normalize();
         _isLiveBlurEnabled = settings.EnableLiveBlur;
@@ -213,6 +219,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _mediaEngine.PlaybackError += OnEnginePlaybackError;
 
         _isHardwareDecodingActive = CurrentSettings.HardwareDecodingMode != HardwareDecodingMode.Software;
+
+        if (_updateService is not null)
+        {
+            _isUpdateAvailable = _updateService.IsUpdateAvailable;
+            _updateService.StatusChanged += OnUpdateServiceStatusChanged;
+        }
     }
 
     public AutoHideController AutoHide => _autoHideController;
@@ -705,6 +717,34 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _mediaEngine.MediaTitleChanged -= OnEngineMediaTitleChanged;
         _mediaEngine.HardwareDecodingChanged -= OnEngineHardwareDecodingChanged;
         _mediaEngine.PlaybackError -= OnEnginePlaybackError;
+        if (_updateService is not null)
+        {
+            _updateService.StatusChanged -= OnUpdateServiceStatusChanged;
+        }
+    }
+
+    private void OnUpdateServiceStatusChanged(object? sender, UpdateStatusSnapshot snapshot)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        bool available = snapshot.State is UpdateState.UpdateAvailable or UpdateState.ReadyToRestart;
+        if (Application.Current is null || Dispatcher.UIThread.CheckAccess())
+        {
+            IsUpdateAvailable = available;
+        }
+        else
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!_disposed)
+                {
+                    IsUpdateAvailable = available;
+                }
+            });
+        }
     }
 
     partial void OnPlaybackStateChanged(PlaybackState value)

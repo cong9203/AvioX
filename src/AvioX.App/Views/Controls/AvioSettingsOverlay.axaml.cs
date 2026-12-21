@@ -105,6 +105,7 @@ public sealed partial class AvioSettingsOverlay : UserControl, IDisposable
     public void Dispose()
     {
         _fadeGeneration++;
+        _viewModel?.Dispose();
         _viewModel = null;
         DataContext = null;
         _aboutLogoBitmap?.Dispose();
@@ -116,6 +117,7 @@ public sealed partial class AvioSettingsOverlay : UserControl, IDisposable
         if (target is not null && ReferenceEquals(_viewModel, target))
         {
             SetSwitchTransitionsSuppressed(true);
+            target.Dispose();
             _viewModel = null;
             DataContext = null;
         }
@@ -382,6 +384,27 @@ public sealed partial class AvioSettingsOverlay : UserControl, IDisposable
     private void OnRestartNowClick(object? sender, RoutedEventArgs e)
     {
         RestartRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnCheckUpdatesClick(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is not null)
+        {
+            _ = _viewModel.CheckForUpdatesAsync();
+        }
+    }
+
+    private void OnDownloadUpdateClick(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is not null)
+        {
+            _ = _viewModel.DownloadAndInstallUpdateAsync();
+        }
+    }
+
+    private void OnRestartToUpdateClick(object? sender, RoutedEventArgs e)
+    {
+        _viewModel?.ApplyUpdateAndRestart();
     }
 
     private void OnResetRequestClick(object? sender, RoutedEventArgs e)

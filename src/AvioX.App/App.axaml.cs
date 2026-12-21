@@ -63,6 +63,9 @@ public sealed partial class App : Application
         services.AddSingleton<IResumeStore, JsonPlaybackResumeStore>();
         services.AddSingleton<IMediaDirectoryScanner, FileSystemMediaDirectoryScanner>();
         services.AddSingleton<IPlaylistService, PlaylistController>();
+        services.AddSingleton<IFileAssociationService, FileAssociationService>();
+        services.AddSingleton<AppUpdateService>();
+        services.AddSingleton<IUpdateService>(sp => sp.GetRequiredService<AppUpdateService>());
         services.AddSingleton(ipcService);
         services.AddSingleton<MpvMediaEngine>();
         services.AddSingleton<IMediaEngine>(sp => sp.GetRequiredService<MpvMediaEngine>());

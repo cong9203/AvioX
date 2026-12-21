@@ -127,9 +127,20 @@
                 Focusable="False"
                 Click="OnSettingsClick"
                 controls:AvioTooltip.Text="Settings (Ctrl+,)">
-          <materialIcons:MaterialIcon Kind="CogOutline"
-                                      Width="21"
-                                      Height="21" />
+          <Panel>
+            <materialIcons:MaterialIcon Kind="CogOutline"
+                                        Width="21"
+                                        Height="21" />
+            <Border Width="6"
+                    Height="6"
+                    CornerRadius="999"
+                    Background="{DynamicResource GlassForegroundBrush}"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Top"
+                    Margin="0,1,1,0"
+                    IsHitTestVisible="False"
+                    IsVisible="{Binding IsUpdateAvailable}" />
+          </Panel>
         </Button>
 
         <Border Width="1"

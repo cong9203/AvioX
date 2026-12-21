@@ -36,6 +36,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly MainWindowViewModel? _viewModel;
     private readonly IMpvRenderHost? _renderHost;
     private readonly SingleInstanceIpcService? _ipcService;
+    private readonly AppUpdateService? _updateService;
     private readonly Func<SettingsViewModel>? _settingsViewModelFactory;
     private readonly DispatcherTimer _autoHideTimer;
     private readonly DispatcherTimer _blurDetachTimer;
@@ -51,6 +52,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private PlaybackOverlayMenuKind? _activeOverlayMenuKind;
     private bool _shutdownPrepared;
     private bool _initialUncloakCompleted;
+    private bool _backgroundUpdateCheckStarted;
 
     public MainWindow()
     {
@@ -115,13 +117,16 @@ public sealed partial class MainWindow : Window, IDisposable
         MainWindowViewModel viewModel,
         IMpvRenderHost renderHost,
         SingleInstanceIpcService ipcService,
-        Func<SettingsViewModel> settingsViewModelFactory)
+        Func<SettingsViewModel> settingsViewModelFactory,
+        AppUpdateService? updateService = null)
         : this()
     {
         _viewModel = viewModel;
         _renderHost = renderHost;
         _ipcService = ipcService;
+        _updateService = updateService;
         _settingsViewModelFactory = settingsViewModelFactory;
+        _updateService?.SetBeforeRestartCallback(PrepareForUpdateRestart);
         DataContext = viewModel;
 
         VideoView.RenderHost = renderHost;
@@ -205,6 +210,20 @@ public sealed partial class MainWindow : Window, IDisposable
 
         _initialUncloakCompleted = true;
         Win32WindowHelper.SetCloaked(this, cloaked: false);
+
+        if (!_backgroundUpdateCheckStarted && _updateService is not null)
+        {
+            _backgroundUpdateCheckStarted = true;
+            _ = _updateService.CheckForUpdatesAsync(isBackgroundCheck: true);
+        }
+    }
+
+    private void PrepareForUpdateRestart()
+    {
+        SettingsOverlay.FlushPendingSettingsSync();
+        Win32WindowHelper.SetCloaked(this, cloaked: true);
+        PrepareShutdownOnce();
+        _ipcService?.Dispose();
     }
 
     private void PrepareShutdownOnce()

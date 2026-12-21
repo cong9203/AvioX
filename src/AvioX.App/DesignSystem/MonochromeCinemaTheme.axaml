@@ -41,6 +41,20 @@
     <Setter Property="IsHitTestVisible" Value="False" />
   </Style>
 
+  <!-- Conditional spinner rotation: active ONLY while .spinning class is applied -->
+  <Style Selector="materialIcons|MaterialIcon.spinning">
+    <Style.Animations>
+      <Animation Duration="0:0:0.9" IterationCount="Infinite">
+        <KeyFrame Cue="0%">
+          <Setter Property="RotateTransform.Angle" Value="0" />
+        </KeyFrame>
+        <KeyFrame Cue="100%">
+          <Setter Property="RotateTransform.Angle" Value="360" />
+        </KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
+
   <!-- Subtle contrast halo on floating glass pill vector icons when Live Blur is active
        (TextBlocks rasterize directly in the main pass without offscreen DropShadowEffect softening) -->
   <Style Selector="controls|GlassSurface:blur-enabled materialIcons|MaterialIcon">

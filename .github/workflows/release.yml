@@ -1,0 +1,165 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build (e.g. v0.2.0)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  LIBMPV_URL: 'https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261210/mpv-dev-x86_64-20261210-git-afd386480c.7z'
+  LIBMPV_SHA256: '9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5'
+  VPK_VERSION: '1.2.161'
+
+jobs:
+  release-win-x64:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Validate tag version matches Directory.Build.props
+        id: version
+        shell: pwsh
+        run: |
+          $rawRef = if ('${{ github.event.inputs.tag }}') { '${{ github.event.inputs.tag }}' } else { '${{ github.ref_name }}' }
+          $tagVersion = $rawRef -replace '^v', ''
+          [xml]$props = Get-Content -LiteralPath 'Directory.Build.props' -Raw
+          $propsVersion = $props.SelectSingleNode('//PropertyGroup/Version').InnerText.Trim()
+          Write-Host "Tag: $rawRef (version: $tagVersion), Directory.Build.props: $propsVersion"
+          if ($tagVersion -ne $propsVersion) {
+            throw "Tag version '$tagVersion' does not match Directory.Build.props <Version> '$propsVersion'."
+          }
+          "tag=$rawRef" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "version=$propsVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Restore dependencies
+        run: dotnet restore AvioX.sln
+
+      - name: Verify code formatting
+        run: dotnet format AvioX.sln --no-restore --verify-no-changes
+
+      - name: Build (Release)
+        run: dotnet build AvioX.sln -c Release --no-restore
+
+      - name: Test (xUnit v3 / Microsoft.Testing.Platform)
+        run: dotnet test --solution AvioX.sln -c Release --no-build
+
+      - name: Download, verify SHA-256, and extract pinned libmpv-2.dll
+        shell: pwsh
+        run: |
+          $archivePath = Join-Path $env:RUNNER_TEMP 'mpv-dev.7z'
+          $extractDir = Join-Path $env:RUNNER_TEMP 'mpv-extract'
+          New-Item -ItemType Directory -Force -Path $extractDir | Out-Null
+          New-Item -ItemType Directory -Force -Path 'native/win-x64' | Out-Null
+
+          Invoke-WebRequest -Uri $env:LIBMPV_URL -OutFile $archivePath -UseBasicParsing
+          $actualHash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualHash -ne $env:LIBMPV_SHA256) {
+            throw "libmpv SHA-256 mismatch! Expected $($env:LIBMPV_SHA256), got $actualHash."
+          }
+
+          7z x $archivePath "-o$extractDir" -y | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            throw "7z extraction failed with exit code $LASTEXITCODE."
+          }
+
+          $dll = Get-ChildItem -LiteralPath $extractDir -Filter 'libmpv-2.dll' -File -Recurse | Select-Object -First 1
+          if ($null -eq $dll) {
+            throw "libmpv-2.dll was not found inside the extracted archive."
+          }
+
+          Copy-Item -LiteralPath $dll.FullName -Destination 'native/win-x64/libmpv-2.dll' -Force
+          Write-Host "Staged libmpv-2.dll from $($dll.FullName) (SHA-256 verified)."
+
+      - name: Publish win-x64 (self-contained, ReadyToRun)
+        shell: pwsh
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          $publishDir = 'publish/win-x64'
+          New-Item -ItemType Directory -Force -Path $publishDir | Out-Null
+
+          dotnet publish src/AvioX.App/AvioX.App.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:Version=$version `
+            -p:PublishReadyToRun=true `
+            -p:PublishSingleFile=false `
+            -p:PublishTrimmed=false `
+            -o $publishDir
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          Get-ChildItem -LiteralPath $publishDir -Filter '*.pdb' -File -Recurse | Remove-Item -Force
+          Copy-Item 'src/AvioX.App/Assets/app.ico' -Destination "$publishDir/app.ico" -Force
+          Copy-Item 'src/AvioX.App/Assets/app-file.ico' -Destination "$publishDir/app-file.ico" -Force
+          Copy-Item 'THIRD-PARTY-NOTICES.txt' -Destination "$publishDir/THIRD-PARTY-NOTICES.txt" -Force
+          Copy-Item 'LICENSE' -Destination "$publishDir/LICENSE" -Force
+          Copy-Item 'native/win-x64/libmpv-2.dll' -Destination "$publishDir/libmpv-2.dll" -Force
+
+      - name: Install Velopack CLI (vpk)
+        run: dotnet tool install -g vpk --version ${{ env.VPK_VERSION }}
+
+      - name: Download previous Velopack release for deltas (best-effort)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Force -Path 'dist' | Out-Null
+          try {
+            vpk download github --repoUrl "https://github.com/${{ github.repository }}" --token $env:GH_TOKEN --outputDir 'dist'
+          }
+          catch {
+            Write-Host "No previous Velopack release found (expected for first Velopack release v0.2.0): $($_.Exception.Message)"
+          }
+
+      - name: Pack Velopack release and generate SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          vpk pack `
+            --packId AvioX `
+            --packTitle AvioX `
+            --packVersion $version `
+            --packDir 'publish/win-x64' `
+            --mainExe 'AvioX.App.exe' `
+            --icon 'src/AvioX.App/Assets/app.ico' `
+            --outputDir 'dist'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $checksumFile = 'dist/SHA256SUMS.txt'
+          if (Test-Path -LiteralPath $checksumFile) { Remove-Item -LiteralPath $checksumFile -Force }
+          $artifacts = Get-ChildItem -LiteralPath 'dist' -File | Where-Object { $_.Name -ine 'SHA256SUMS.txt' } | Sort-Object Name
+          $lines = foreach ($a in $artifacts) {
+            $hash = (Get-FileHash -LiteralPath $a.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($a.Name)"
+          }
+          [System.IO.File]::WriteAllLines($checksumFile, $lines, (New-Object System.Text.UTF8Encoding($false)))
+
+      - name: Upload release assets to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            dist/*Setup.exe
+            dist/*.nupkg
+            dist/releases.win.json
+            dist/RELEASES
+            dist/SHA256SUMS.txt

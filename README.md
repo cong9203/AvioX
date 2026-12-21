@@ -1,64 +1,91 @@
-# AvioX — Minimalist Video Player
+<p align="center">
+  <img src="src/AvioX.App/Assets/app-glyph.png" alt="AvioX Logo" width="88" />
+</p>
 
-**AvioX** is a modern, minimalist desktop video player for Windows built with **.NET 10**, **Avalonia UI 12.2.2 (Zero-Theme Base)**, and **libmpv**. Designed around a **Full-Bleed Canvas + Floating Islands** layout and the **Monochrome Cinema** design system, AvioX delivers 0-drop 4K HDR10 playback with GPU-composited live backdrop blur (`BackdropEffect`) and zero visual clutter.
+<h1 align="center">AvioX</h1>
 
-## Highlights
+<p align="center">
+  A clean, quiet, distraction-free video player for Windows.
+</p>
 
-- **Full-Bleed Monochrome Cinema UI:** Pure neutral luminance hierarchy (Dark default + Light theme) with zero saturated brand accents and zero third-party UI theme packages.
-- **GPU-Composited Live Blur:** Native Avalonia 12.2.2 `BackdropEffect` floating glass islands that bypass blur passes completely when hidden or disabled.
-- **WGL Default + ANGLE Fallback:** Empirically tuned OpenGL rendering backend ordering (`WGL` -> `ANGLE` -> `Software`), overridable via settings or CLI (`--backend=wgl|angle`).
-- **Clean 3-Layer Architecture:** Pure `.NET 10` core (`AvioX.Core`), dedicated `libmpv` integration layer (`AvioX.Media.Mpv`), and Zero-Theme Base desktop shell (`AvioX.App`).
+<p align="center">
+  <a href="https://github.com/cong9203/AvioX/releases/latest">
+    <img src="https://img.shields.io/github/v/release/cong9203/AvioX?style=flat-square&label=release&color=18181b" alt="Latest Release" />
+  </a>
+  <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-27272a?style=flat-square" alt="Windows x64" />
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/license-GPL--3.0-3f3f46?style=flat-square" alt="GPL-3.0 License" />
+  </a>
+</p>
 
-## Solution Structure
+---
 
-| Project | Purpose |
+## Why AvioX?
+
+Most media players clutter the screen with toolbars, bright colors, and confusing menus. **AvioX** stays out of the way so your video takes center stage. It pairs crisp, smooth 4K HDR playback with translucent floating controls that gently fade away the moment you stop moving the mouse.
+
+## Features
+
+- **Distraction-Free Viewing:** Edge-to-edge video canvas with floating frosted-glass controls that auto-hide while watching.
+- **Themes That Match Your Setup:** Switch between **System**, **Light**, and **Dark** themes at any time.
+- **Smooth Playback & HDR:** Plays `.mp4`, `.mkv`, `.avi`, `.mov`, `.webm`, and more with hardware acceleration and natural HDR-to-SDR tone mapping.
+- **Stable Volume:** Optional audio balancing keeps quiet dialogue clear without sudden loud explosion spikes.
+- **Chapters & A–B Loop:** Subtle chapter markers appear right on the timeline with quick jumping (`PgUp` / `PgDn`), plus an easy A–B loop (`B`) to replay any segment.
+- **Subtitles & Playlists:** Drag and drop video or subtitle files, auto-load matching folder episodes, remember where you left off, and toggle shuffle or repeat.
+- **Clean Windows Integration:** Optional Explorer video file associations with a crisp transparent file icon, and built-in automatic updates.
+
+## Screenshots
+
+| Idle View | Playback (Dark) |
+| :---: | :---: |
+| ![AvioX Idle](docs/screenshots/idle.png) | ![AvioX Dark Playback](docs/screenshots/playback-dark.png) |
+
+| Playback (Light) | Settings |
+| :---: | :---: |
+| ![AvioX Light Playback](docs/screenshots/playback-light.png) | ![AvioX Settings](docs/screenshots/settings.png) |
+
+## Install & Updates
+
+1. Download the latest Windows x64 installer (`AvioX-win-Setup.exe`) from the [Releases](https://github.com/cong9203/AvioX/releases/latest) page.
+2. Run the installer — AvioX installs cleanly for your user account with no admin prompt required.
+3. Want AvioX to open `.mp4` / `.mkv` files when double-clicked? Toggle **Video File Associations** anytime in **Settings → General**.
+4. **Automatic Updates:** AvioX quietly checks for updates in the background and shows a subtle dot on the Settings button when a new version is ready. You can also check manually in **Settings → About**.
+
+## Keyboard Shortcuts
+
+| Shortcut | Action |
 | :--- | :--- |
-| `src/AvioX.Core` | Pure `.NET 10` domain models, playback/playlist/settings contracts, and atomic JSON settings store. Zero UI or OS dependencies. |
-| `src/AvioX.Media.Mpv` | Thin `[LibraryImport]` `libmpv` interop and OpenGL render host (`win-x64`). |
-| `src/AvioX.App` | Avalonia 12.2.2 Zero-Theme Base desktop application, DI composition root, and Monochrome Cinema design system (`win-x64`). |
-| `tests/AvioX.Tests` | xUnit v3 unit test suite running natively on `Microsoft.Testing.Platform`. |
+| `Space` | Play / Pause |
+| `Left` / `Right` | Seek backward / forward |
+| `Up` / `Down` | Volume +5% / −5% |
+| `M` | Toggle mute |
+| `F` / Double-click | Toggle fullscreen |
+| `PgUp` / `PgDn` | Previous / next chapter |
+| `B` | Cycle A–B loop (`A → B → Off`) |
+| `L` | Toggle playlist drawer |
+| `Alt + Left` / `Alt + Right` | Previous / next video in playlist |
+| `Ctrl + O` | Open video file |
+| `Ctrl + ,` | Open / close Settings |
+| `Esc` | Close popup, drawer, or exit fullscreen |
 
-## Prerequisites
+---
 
-- Windows 10 / 11 (x64)
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (`10.0.x`)
+<details>
+<summary><strong>Build from Source (Developers)</strong></summary>
 
-## Build, Format & Test
+Requirements: Windows 10/11 (x64) and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 
 ```powershell
-# Restore packages
 dotnet restore AvioX.sln
-
-# Verify formatting
 dotnet format AvioX.sln --verify-no-changes
-
-# Build Release (0 errors, 0 warnings)
 dotnet build AvioX.sln -c Release
-
-# Run xUnit v3 tests (Microsoft.Testing.Platform)
 dotnet test --solution AvioX.sln -c Release
-```
-
-## Running AvioX
-
-```powershell
-# Launch with persisted backend (WGL default)
 dotnet run --project src/AvioX.App/AvioX.App.csproj
-
-# Override rendering backend via CLI
-dotnet run --project src/AvioX.App/AvioX.App.csproj -- --backend=wgl
-dotnet run --project src/AvioX.App/AvioX.App.csproj -- --backend=angle
 ```
 
-## Documentation
-
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — 3-layer architecture, rendering strategy, and security model
-- [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) — Monochrome Cinema tokens, typography, and `GlassSurface` rules
-- [docs/TECHNICAL_DECISIONS.md](docs/TECHNICAL_DECISIONS.md) — Architecture Decision Records (ADRs)
-- [AGENTS.md](AGENTS.md) — Coding standards and strict engineering guardrails
-- [docs/PROGRESS.md](docs/PROGRESS.md) — Milestone tracking
-- [docs/CHANGELOG.md](docs/CHANGELOG.md) — Release history
+For release packaging (`ReadyToRun` + Velopack), see [docs/RELEASING.md](docs/RELEASING.md).
+</details>
 
 ## License
 
-AvioX is licensed under the **GNU General Public License v3.0** (`GPL-3.0`). See [LICENSE](LICENSE) for details.
+AvioX is licensed under the **GNU General Public License v3.0** (`GPL-3.0`). See [LICENSE](LICENSE) and [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) for details.

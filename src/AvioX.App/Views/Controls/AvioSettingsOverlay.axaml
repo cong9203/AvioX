@@ -108,10 +108,19 @@
                         Classes.active="{Binding IsTabAbout}"
                         Tag="4"
                         Click="OnTabClick">
-                  <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <materialIcons:MaterialIcon Kind="InformationOutline" Width="18" Height="18" />
-                    <TextBlock Text="About" VerticalAlignment="Center" />
-                  </StackPanel>
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                      <materialIcons:MaterialIcon Kind="InformationOutline" Width="18" Height="18" />
+                      <TextBlock Text="About" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Border Grid.Column="1"
+                            Width="6"
+                            Height="6"
+                            CornerRadius="999"
+                            Background="{DynamicResource TextPrimaryBrush}"
+                            VerticalAlignment="Center"
+                            IsVisible="{Binding IsUpdateAvailable}" />
+                  </Grid>
                 </Button>
               </StackPanel>
 
@@ -281,6 +290,21 @@
                         <Button Classes="segment" Classes.active="{Binding IsEndPause}" Tag="Pause" Click="OnEndActionClick" Content="Pause" />
                         <Button Classes="segment" Classes.active="{Binding IsEndRepeat}" Tag="Repeat" Click="OnEndActionClick" Content="Repeat" />
                       </controls:AvioSegmentedPill>
+                    </Grid>
+
+                    <!-- Video File Associations (HKCU) -->
+                    <Grid ColumnDefinitions="*,Auto"
+                          ColumnSpacing="12"
+                          IsVisible="{Binding IsFileAssociationSupported}">
+                      <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                        <TextBlock Text="Video File Associations" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Text="Register common video formats in Windows Explorer"
+                                   FontSize="{StaticResource FontSizeXs}"
+                                   Foreground="{DynamicResource TextMutedBrush}" />
+                      </StackPanel>
+                      <ToggleButton Grid.Column="1"
+                                    Classes="switch"
+                                    IsChecked="{Binding AreVideoFilesAssociated}" />
                     </Grid>
                   </StackPanel>
                 </Border>
@@ -757,6 +781,62 @@
                                    Text="{Binding MpvStatusLabel, StringFormat='libmpv: {0}'}" />
                       </Border>
                     </StackPanel>
+
+                    <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" />
+
+                    <!-- Software Updates -->
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                      <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                          <TextBlock Text="Updates" Foreground="{DynamicResource TextPrimaryBrush}" />
+                          <materialIcons:MaterialIcon Kind="Loading"
+                                                      Width="14"
+                                                      Height="14"
+                                                      RenderTransformOrigin="50%,50%"
+                                                      Foreground="{DynamicResource TextSecondaryBrush}"
+                                                      Classes.spinning="{Binding IsUpdateBusy}"
+                                                      IsVisible="{Binding IsUpdateBusy}">
+                            <materialIcons:MaterialIcon.RenderTransform>
+                              <RotateTransform />
+                            </materialIcons:MaterialIcon.RenderTransform>
+                          </materialIcons:MaterialIcon>
+                        </StackPanel>
+                        <TextBlock Classes="tnum"
+                                   Text="{Binding UpdateStatusMessage}"
+                                   TextWrapping="Wrap"
+                                   FontSize="{StaticResource FontSizeXs}"
+                                   Foreground="{DynamicResource TextMutedBrush}" />
+                      </StackPanel>
+
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Button IsVisible="{Binding CanCheckForUpdates}"
+                                Classes="pill"
+                                BorderBrush="{DynamicResource BorderHairlineBrush}"
+                                BorderThickness="1"
+                                Click="OnCheckUpdatesClick"
+                                Content="Check for Updates" />
+                        <Button IsVisible="{Binding IsUpdateBusy}"
+                                Classes="pill"
+                                IsEnabled="False"
+                                BorderBrush="{DynamicResource BorderHairlineBrush}"
+                                BorderThickness="1">
+                          <TextBlock Classes="tnum"
+                                     FontSize="{StaticResource FontSizeXs}"
+                                     Text="{Binding DownloadProgressLabel, StringFormat='{}{0}'}"
+                                     IsVisible="{Binding IsDownloadingUpdate}" />
+                        </Button>
+                        <Button IsVisible="{Binding IsUpdateDownloadReady}"
+                                Classes="primary-action"
+                                Padding="14,5"
+                                Click="OnDownloadUpdateClick"
+                                Content="Download &amp; Install" />
+                        <Button IsVisible="{Binding IsUpdateReadyToRestart}"
+                                Classes="primary-action"
+                                Padding="14,5"
+                                Click="OnRestartToUpdateClick"
+                                Content="Restart to Update" />
+                      </StackPanel>
+                    </Grid>
 
                     <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" />
 

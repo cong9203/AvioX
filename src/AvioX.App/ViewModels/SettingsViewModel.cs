@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Reflection;
+using Avalonia;
+using Avalonia.Threading;
 using AvioX.Core.Abstractions;
 using AvioX.Core.Models;
 using AvioX.Media.Mpv;
@@ -9,11 +11,14 @@ namespace AvioX.App.ViewModels;
 
 public sealed record ShortcutEntry(string Keys, string Action);
 
-public sealed partial class SettingsViewModel : ObservableObject
+public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 {
     private readonly ISettingsStore _settingsStore;
+    private readonly IUpdateService? _updateService;
+    private readonly IFileAssociationService? _fileAssociationService;
     private bool _isLoading;
     private bool _hasPendingTextEdits;
+    private bool _disposed;
 
     // Navigation & UI state
     [ObservableProperty]
@@ -24,6 +29,21 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _isRestartPromptDismissed;
+
+    [ObservableProperty]
+    private bool _areVideoFilesAssociated;
+
+    [ObservableProperty]
+    private UpdateState _updateState = UpdateState.Idle;
+
+    [ObservableProperty]
+    private string _updateStatusMessage = "Check GitHub for the latest version of AvioX.";
+
+    [ObservableProperty]
+    private string? _updateTargetVersion;
+
+    [ObservableProperty]
+    private int _downloadProgressPercent;
 
     // Playback (5)
     [ObservableProperty]
@@ -102,18 +122,43 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private bool _showHdrBadge;
 
-    public SettingsViewModel(ISettingsStore settingsStore, IMpvRenderHost? renderHost = null)
+    public SettingsViewModel(
+        ISettingsStore settingsStore,
+        IMpvRenderHost? renderHost = null,
+        IUpdateService? updateService = null,
+        IFileAssociationService? fileAssociationService = null)
     {
         ArgumentNullException.ThrowIfNull(settingsStore);
         _settingsStore = settingsStore;
+        _updateService = updateService;
+        _fileAssociationService = fileAssociationService;
 
         string? version = Assembly.GetExecutingAssembly()
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-        AppVersion = string.IsNullOrWhiteSpace(version) ? "0.1.0" : version.Split('+')[0];
+        AppVersion = string.IsNullOrWhiteSpace(version) ? "0.2.0" : version.Split('+')[0];
         ActiveBackendLabel = App.ActiveRenderingBackend == RenderingBackend.Angle ? "ANGLE" : "WGL";
         MpvStatusLabel = renderHost?.IsInitialized == true ? "Loaded (OpenGL)" : "Not Loaded";
 
         LoadFromSettings(_settingsStore.Current);
+
+        if (_fileAssociationService is not null)
+        {
+            _isLoading = true;
+            try
+            {
+                AreVideoFilesAssociated = _fileAssociationService.IsRegistered();
+            }
+            finally
+            {
+                _isLoading = false;
+            }
+        }
+
+        if (_updateService is not null)
+        {
+            ApplyUpdateSnapshot(_updateService.Status);
+            _updateService.StatusChanged += OnUpdateServiceStatusChanged;
+        }
     }
 
     public string AppVersion { get; }
@@ -146,6 +191,19 @@ public sealed partial class SettingsViewModel : ObservableObject
     public bool IsTabAudioSubtitles => SelectedTabIndex == 2;
     public bool IsTabShortcuts => SelectedTabIndex == 3;
     public bool IsTabAbout => SelectedTabIndex == 4;
+
+    public bool IsFileAssociationSupported => _fileAssociationService is not null;
+
+    // Auto-update derived properties
+    public bool IsCheckingForUpdates => UpdateState == UpdateState.Checking;
+    public bool IsDownloadingUpdate => UpdateState == UpdateState.Downloading;
+    public bool IsUpdateBusy => UpdateState is UpdateState.Checking or UpdateState.Downloading;
+    public bool IsUpdateAvailable => UpdateState is UpdateState.UpdateAvailable or UpdateState.ReadyToRestart;
+    public bool IsUpdateDownloadReady => UpdateState == UpdateState.UpdateAvailable;
+    public bool IsUpdateReadyToRestart => UpdateState == UpdateState.ReadyToRestart;
+    public bool CanCheckForUpdates => !IsUpdateBusy && !IsUpdateDownloadReady && !IsUpdateReadyToRestart;
+    public string DownloadProgressLabel =>
+        string.Create(CultureInfo.InvariantCulture, $"{DownloadProgressPercent}%");
 
     // Segmented selector active states
     public bool IsThemeDark => AppTheme == AppTheme.Dark;
@@ -246,6 +304,45 @@ public sealed partial class SettingsViewModel : ObservableObject
     public void DismissRestartPrompt()
     {
         IsRestartPromptDismissed = true;
+    }
+
+    public Task CheckForUpdatesAsync(CancellationToken cancellationToken = default)
+    {
+        if (_updateService is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        return _updateService.CheckForUpdatesAsync(isBackgroundCheck: false, cancellationToken);
+    }
+
+    public Task DownloadAndInstallUpdateAsync(CancellationToken cancellationToken = default)
+    {
+        if (_updateService is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        return _updateService.DownloadUpdatesAsync(cancellationToken);
+    }
+
+    public void ApplyUpdateAndRestart()
+    {
+        _updateService?.ApplyUpdatesAndRestart();
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        if (_updateService is not null)
+        {
+            _updateService.StatusChanged -= OnUpdateServiceStatusChanged;
+        }
     }
 
     public async Task ResetToDefaultsAsync(CancellationToken cancellationToken = default)
@@ -416,6 +513,89 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     partial void OnEnableStableVolumeChanged(bool value) => PersistIfInteractive();
+
+    partial void OnAreVideoFilesAssociatedChanged(bool value)
+    {
+        if (_isLoading || _fileAssociationService is null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (value)
+            {
+                _fileAssociationService.Register();
+            }
+            else
+            {
+                _fileAssociationService.Unregister();
+            }
+        }
+        catch
+        {
+            // Keep UI responsive even if HKCU access is denied.
+        }
+    }
+
+    partial void OnUpdateStateChanged(UpdateState value)
+    {
+        OnPropertyChanged(nameof(IsCheckingForUpdates));
+        OnPropertyChanged(nameof(IsDownloadingUpdate));
+        OnPropertyChanged(nameof(IsUpdateBusy));
+        OnPropertyChanged(nameof(IsUpdateAvailable));
+        OnPropertyChanged(nameof(IsUpdateDownloadReady));
+        OnPropertyChanged(nameof(IsUpdateReadyToRestart));
+        OnPropertyChanged(nameof(CanCheckForUpdates));
+    }
+
+    partial void OnDownloadProgressPercentChanged(int value)
+    {
+        OnPropertyChanged(nameof(DownloadProgressLabel));
+    }
+
+    private void OnUpdateServiceStatusChanged(object? sender, UpdateStatusSnapshot snapshot)
+    {
+        RunOnUiThread(() =>
+        {
+            if (!_disposed)
+            {
+                ApplyUpdateSnapshot(snapshot);
+            }
+        });
+    }
+
+    private void ApplyUpdateSnapshot(UpdateStatusSnapshot snapshot)
+    {
+        UpdateState = snapshot.State;
+        UpdateTargetVersion = snapshot.TargetVersion;
+        DownloadProgressPercent = Math.Clamp(snapshot.DownloadProgressPercent ?? 0, 0, 100);
+        UpdateStatusMessage = !string.IsNullOrWhiteSpace(snapshot.Message)
+            ? snapshot.Message
+            : snapshot.State switch
+            {
+                UpdateState.Checking => "Checking for updates...",
+                UpdateState.UpToDate => $"You're up to date (v{AppVersion})",
+                UpdateState.UpdateAvailable => $"AvioX v{snapshot.TargetVersion} is available",
+                UpdateState.Downloading => $"Downloading update... {DownloadProgressPercent}%",
+                UpdateState.ReadyToRestart => $"AvioX v{snapshot.TargetVersion} is ready. Restart to finish updating.",
+                UpdateState.NotInstalled => "Auto-update is available in installed builds.",
+                UpdateState.Error => "Could not check for updates.",
+                _ => "Check GitHub for the latest version of AvioX."
+            };
+    }
+
+    private static void RunOnUiThread(Action action)
+    {
+        if (Application.Current is null || Dispatcher.UIThread.CheckAccess())
+        {
+            action();
+        }
+        else
+        {
+            Dispatcher.UIThread.Post(action);
+        }
+    }
 
     partial void OnExternalSubtitleAutoLoadChanged(ExternalSubtitleAutoLoad value)
     {

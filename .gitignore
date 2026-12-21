@@ -61,5 +61,6 @@ desktop.ini
 ## Release packaging & local native staging
 publish/
 dist/
+Releases/
 packaging/Output/
 native/win-x64/*.dll

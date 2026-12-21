@@ -64,3 +64,10 @@ Notes:   AvioX loads libmpv-2.dll dynamically at runtime via P/Invoke.
          Corresponding source code and build information for the bundled
          libmpv binary are provided alongside official release builds in
          accordance with the applicable LGPL/GPL terms.
+
+-------------------------------------------------------------------------------
+8. Velopack
+-------------------------------------------------------------------------------
+Version: 1.2.161
+License: MIT License
+Project: https://velopack.io / https://github.com/velopack/velopack

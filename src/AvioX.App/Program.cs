@@ -2,6 +2,7 @@ using Avalonia;
 using AvioX.App.Services;
 using AvioX.Core.Models;
 using AvioX.Core.Storage;
+using Velopack;
 
 namespace AvioX.App;
 
@@ -10,6 +11,16 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        VelopackApp velopackApp = VelopackApp.Build();
+        if (OperatingSystem.IsWindows())
+        {
+            velopackApp
+                .OnAfterUpdateFastCallback(_ => FileAssociationService.RefreshIfRegisteredSafe())
+                .OnBeforeUninstallFastCallback(_ => FileAssociationService.UnregisterSafe());
+        }
+
+        velopackApp.Run();
+
         List<string> startupPaths = ResolveStartupFilePaths(args);
         bool allowNewInstance = HasFlag(args, "--new-instance");
 
