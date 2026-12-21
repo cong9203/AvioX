@@ -37,6 +37,8 @@ public sealed partial class AvioSettingsOverlay : UserControl, IDisposable
 
     public event EventHandler? CloseRequested;
 
+    public event EventHandler? RestartRequested;
+
     public void Open(SettingsViewModel viewModel)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
@@ -89,6 +91,15 @@ public sealed partial class AvioSettingsOverlay : UserControl, IDisposable
         }
 
         StartOpacityFade(generation, fromOpacity: Opacity, toOpacity: 0.0, durationMs: CloseFadeDurationMs, easeOut: false, hideOnComplete: true, detachVmOnComplete: closingVm);
+    }
+
+    public void FlushPendingSettingsSync()
+    {
+        if (_viewModel is not null)
+        {
+            Task commitTask = Task.Run(() => _viewModel.CommitTextSettingsAsync());
+            _ = commitTask.Wait(TimeSpan.FromMilliseconds(400));
+        }
     }
 
     public void Dispose()
@@ -361,6 +372,16 @@ public sealed partial class AvioSettingsOverlay : UserControl, IDisposable
         {
             _ = _viewModel.CommitTextSettingsAsync();
         }
+    }
+
+    private void OnRestartLaterClick(object? sender, RoutedEventArgs e)
+    {
+        _viewModel?.DismissRestartPrompt();
+    }
+
+    private void OnRestartNowClick(object? sender, RoutedEventArgs e)
+    {
+        RestartRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void OnResetRequestClick(object? sender, RoutedEventArgs e)

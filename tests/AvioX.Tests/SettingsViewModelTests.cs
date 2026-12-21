@@ -25,6 +25,7 @@ public sealed class SettingsViewModelTests
         vm.HdrToneMapping = HdrToneMapping.Spline;
         vm.PreferredAudioLanguages = "jpn,eng";
         vm.MaxVolumePercent = 150;
+        vm.EnableStableVolume = true;
 
         vm.PreferredSubtitleLanguages = "vie,eng";
         vm.ExternalSubtitleAutoLoad = ExternalSubtitleAutoLoad.Exact;
@@ -56,6 +57,7 @@ public sealed class SettingsViewModelTests
         Assert.Equal(HdrToneMapping.Spline, saved.HdrToneMapping);
         Assert.Equal("jpn,eng", saved.PreferredAudioLanguages);
         Assert.Equal(150, saved.MaxVolumePercent);
+        Assert.True(saved.EnableStableVolume);
 
         Assert.Equal("vie,eng", saved.PreferredSubtitleLanguages);
         Assert.Equal(ExternalSubtitleAutoLoad.Exact, saved.ExternalSubtitleAutoLoad);
@@ -94,6 +96,7 @@ public sealed class SettingsViewModelTests
 
         vm.AppTheme = AppTheme.Light;
         vm.MaxVolumePercent = 150;
+        vm.EnableStableVolume = true;
         vm.ShowSpeedBadge = false;
         vm.ShowResolutionBadge = false;
         vm.ShowHdrBadge = false;
@@ -102,12 +105,39 @@ public sealed class SettingsViewModelTests
         Assert.Equal(AppSettings.Default, store.Current);
         Assert.Equal(AppTheme.Dark, vm.AppTheme);
         Assert.Equal(100, vm.MaxVolumePercent);
+        Assert.False(vm.EnableStableVolume);
         Assert.Equal(100, vm.SubtitleFontScalePercent);
         Assert.Equal(5, vm.SubtitleVerticalMarginPercent);
         Assert.True(vm.ShowSpeedBadge);
         Assert.True(vm.ShowResolutionBadge);
         Assert.True(vm.ShowHdrBadge);
         Assert.False(vm.IsResetConfirmationVisible);
+    }
+
+    [Fact]
+    public void RestartPromptTracksActiveLaunchBackendAndSupportsDismissAndRevert()
+    {
+        RenderingBackend launchBackend = AvioX.App.App.ActiveRenderingBackend;
+        RenderingBackend alternateBackend = launchBackend == RenderingBackend.Wgl
+            ? RenderingBackend.Angle
+            : RenderingBackend.Wgl;
+
+        InMemorySettingsStore store = new();
+        SettingsViewModel vm = new(store);
+
+        Assert.False(vm.IsRestartPromptVisible);
+
+        vm.RenderingBackend = alternateBackend;
+        Assert.True(vm.IsRestartPromptVisible);
+
+        vm.DismissRestartPrompt();
+        Assert.False(vm.IsRestartPromptVisible);
+
+        vm.RenderingBackend = launchBackend;
+        Assert.False(vm.IsRestartPromptVisible);
+
+        vm.RenderingBackend = alternateBackend;
+        Assert.True(vm.IsRestartPromptVisible);
     }
 
     [Fact]

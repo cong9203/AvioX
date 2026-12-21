@@ -44,6 +44,7 @@ public sealed class JsonSettingsStoreTests : IDisposable
             HdrToneMapping = HdrToneMapping.Spline,
             PreferredAudioLanguages = "jpn,eng",
             MaxVolumePercent = 150,
+            EnableStableVolume = true,
             PreferredSubtitleLanguages = "eng,vie",
             ExternalSubtitleAutoLoad = ExternalSubtitleAutoLoad.Exact,
             SubtitleFontFamily = "JetBrains Mono",
@@ -113,9 +114,54 @@ public sealed class JsonSettingsStoreTests : IDisposable
 
         Assert.Equal(RenderingBackend.Angle, loaded.RenderingBackend);
         Assert.Equal(AppTheme.Light, loaded.AppTheme);
+        Assert.False(loaded.EnableStableVolume);
         Assert.True(loaded.ShowSpeedBadge);
         Assert.True(loaded.ShowResolutionBadge);
         Assert.True(loaded.ShowHdrBadge);
+    }
+
+    [Fact]
+    public async Task LoadAsyncIsBackwardCompatibleWithV010TwentyThreePropertyJson()
+    {
+        string path = Path.Combine(_tempDir, "v010-settings.json");
+        const string v010Json = """
+            {
+              "AutoResumeEnabled": true,
+              "AutoLoadFolderToPlaylist": true,
+              "SeekStepSeconds": 5,
+              "EndOfPlaybackAction": "PlayNext",
+              "PauseOnMinimize": true,
+              "RenderingBackend": "Wgl",
+              "HardwareDecodingMode": "AutoSafe",
+              "HdrToneMapping": "Bt2390",
+              "PreferredAudioLanguages": "eng",
+              "MaxVolumePercent": 100,
+              "PreferredSubtitleLanguages": "vie",
+              "ExternalSubtitleAutoLoad": "Fuzzy",
+              "SubtitleFontFamily": "Inter",
+              "SubtitleFontScalePercent": 100,
+              "SubtitleVerticalMarginPercent": 5,
+              "AppTheme": "Dark",
+              "EnableLiveBlur": true,
+              "ControlsAutoHideSeconds": 2.5,
+              "ShowChapterMarkers": true,
+              "WindowResizeBehavior": "KeepCurrentSize",
+              "ShowSpeedBadge": false,
+              "ShowResolutionBadge": true,
+              "ShowHdrBadge": false
+            }
+            """;
+        await File.WriteAllTextAsync(path, v010Json, TestContext.Current.CancellationToken);
+
+        JsonSettingsStore store = new(path);
+        AppSettings loaded = await store.LoadAsync(TestContext.Current.CancellationToken);
+
+        Assert.False(loaded.EnableStableVolume);
+        Assert.False(loaded.ShowSpeedBadge);
+        Assert.True(loaded.ShowResolutionBadge);
+        Assert.False(loaded.ShowHdrBadge);
+        Assert.Equal("eng", loaded.PreferredAudioLanguages);
+        Assert.Equal("vie", loaded.PreferredSubtitleLanguages);
     }
 
     [Fact]

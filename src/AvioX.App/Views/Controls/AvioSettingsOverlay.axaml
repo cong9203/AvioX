@@ -156,9 +156,24 @@
                                    Foreground="{DynamicResource TextMutedBrush}" />
                       </StackPanel>
                       <controls:AvioSegmentedPill Grid.Column="1">
-                        <Button Classes="segment" Classes.active="{Binding IsThemeDark}" Tag="Dark" Click="OnThemeClick" Content="Dark" />
-                        <Button Classes="segment" Classes.active="{Binding IsThemeLight}" Tag="Light" Click="OnThemeClick" Content="Light" />
-                        <Button Classes="segment" Classes.active="{Binding IsThemeSystem}" Tag="System" Click="OnThemeClick" Content="System" />
+                        <Button Classes="segment" Padding="9,5" Classes.active="{Binding IsThemeSystem}" Tag="System" Click="OnThemeClick">
+                          <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                            <materialIcons:MaterialIcon Kind="Monitor" Width="15" Height="15" />
+                            <TextBlock Text="System" FontSize="{StaticResource FontSizeSm}" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Button>
+                        <Button Classes="segment" Padding="9,5" Classes.active="{Binding IsThemeLight}" Tag="Light" Click="OnThemeClick">
+                          <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                            <materialIcons:MaterialIcon Kind="WhiteBalanceSunny" Width="15" Height="15" />
+                            <TextBlock Text="Light" FontSize="{StaticResource FontSizeSm}" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Button>
+                        <Button Classes="segment" Padding="9,5" Classes.active="{Binding IsThemeDark}" Tag="Dark" Click="OnThemeClick">
+                          <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                            <materialIcons:MaterialIcon Kind="WeatherNight" Width="15" Height="15" />
+                            <TextBlock Text="Dark" FontSize="{StaticResource FontSizeSm}" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Button>
                       </controls:AvioSegmentedPill>
                     </Grid>
 
@@ -365,6 +380,41 @@
                       </controls:AvioSegmentedPill>
                     </Grid>
 
+                    <!-- Inline Restart Prompt (shown only when selected backend differs from active launch backend) -->
+                    <Border IsVisible="{Binding IsRestartPromptVisible}"
+                            Background="{DynamicResource BadgeSurfaceBrush}"
+                            BorderBrush="{DynamicResource BorderHairlineBrush}"
+                            BorderThickness="1"
+                            CornerRadius="{StaticResource RadiusControl}"
+                            Padding="12,8">
+                      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                        <materialIcons:MaterialIcon Grid.Column="0"
+                                                    Kind="Restart"
+                                                    Width="16"
+                                                    Height="16"
+                                                    Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Grid.Column="1"
+                                   Text="Restart AvioX to apply the new rendering backend."
+                                   FontSize="{StaticResource FontSizeXs}"
+                                   TextWrapping="Wrap"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                          <Button Classes="pill"
+                                  Height="26"
+                                  Padding="10,2"
+                                  FontSize="{StaticResource FontSizeXs}"
+                                  Click="OnRestartLaterClick"
+                                  Content="Later" />
+                          <Button Classes="primary-action"
+                                  Padding="12,4"
+                                  FontSize="{StaticResource FontSizeXs}"
+                                  Click="OnRestartNowClick"
+                                  Content="Restart Now" />
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+
                     <!-- 10. HardwareDecodingMode -->
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                       <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
@@ -467,7 +517,20 @@
                       </controls:AvioSegmentedPill>
                     </Grid>
 
-                    <!-- 15. PreferredAudioLanguages -->
+                    <!-- 15. EnableStableVolume -->
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                      <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                        <TextBlock Text="Stable Volume" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Text="Balance quiet dialogue and loud effects"
+                                   FontSize="{StaticResource FontSizeXs}"
+                                   Foreground="{DynamicResource TextMutedBrush}" />
+                      </StackPanel>
+                      <ToggleButton Grid.Column="1"
+                                    Classes="switch"
+                                    IsChecked="{Binding EnableStableVolume}" />
+                    </Grid>
+
+                    <!-- 16. PreferredAudioLanguages -->
                     <Grid ColumnDefinitions="*,180" ColumnSpacing="12">
                       <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
                         <TextBlock Text="Preferred Audio Languages" Foreground="{DynamicResource TextPrimaryBrush}" />

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
@@ -39,6 +40,8 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly DispatcherTimer _autoHideTimer;
     private readonly DispatcherTimer _blurDetachTimer;
     private readonly DispatcherTimer _fullscreenSettleTimer;
+    private readonly DispatcherTimer _uncloakFallbackTimer;
+    private readonly DispatcherTimer _statusPillTimer;
     private readonly InWindowTooltipController _tooltipController;
     private Bitmap? _idleBrandLogoBitmap;
     private WindowState _preFullscreenState = WindowState.Normal;
@@ -47,8 +50,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private int _hoveredIslandCount;
     private PlaybackOverlayMenuKind? _activeOverlayMenuKind;
     private bool _shutdownPrepared;
-    private bool _closeAnimationInProgress;
-    private bool _closeAnimationCompleted;
+    private bool _initialUncloakCompleted;
 
     public MainWindow()
     {
@@ -79,8 +81,21 @@ public sealed partial class MainWindow : Window, IDisposable
         };
         _fullscreenSettleTimer.Tick += OnFullscreenSettleTimerTick;
 
+        _uncloakFallbackTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(200)
+        };
+        _uncloakFallbackTimer.Tick += OnUncloakFallbackTimerTick;
+
+        _statusPillTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(1800)
+        };
+        _statusPillTimer.Tick += OnStatusPillTimerTick;
+
         _tooltipController = new InWindowTooltipController(this, RootGrid, InWindowTooltip, InWindowTooltipText);
         SettingsOverlay.CloseRequested += OnSettingsOverlayCloseRequested;
+        SettingsOverlay.RestartRequested += OnSettingsOverlayRestartRequested;
 
         PropertyChanged += OnWindowPropertyChanged;
         ActualThemeVariantChanged += OnWindowThemeVariantChanged;
@@ -127,21 +142,37 @@ public sealed partial class MainWindow : Window, IDisposable
         _autoHideTimer.Start();
     }
 
+    protected override void OnApplyTemplate(Avalonia.Controls.Primitives.TemplateAppliedEventArgs e)
+    {
+        base.OnApplyTemplate(e);
+        Win32WindowHelper.ApplyInitialThemeBackground(this);
+        Win32WindowHelper.ApplyImmersiveDarkMode(this);
+        if (!_initialUncloakCompleted && !_shutdownPrepared)
+        {
+            Win32WindowHelper.SetCloaked(this, cloaked: true);
+        }
+    }
+
     protected override void OnOpened(EventArgs e)
     {
-        base.OnOpened(e);
+        Win32WindowHelper.ApplyInitialThemeBackground(this);
+        if (!_initialUncloakCompleted && !_shutdownPrepared)
+        {
+            Win32WindowHelper.SetCloaked(this, cloaked: true);
+        }
+
         Win32WindowHelper.ApplyImmersiveDarkMode(this);
+        base.OnOpened(e);
         Win32WindowHelper.EnableNativeWindowAnimations(this);
         Win32WindowHelper.ApplyWindowCornerPreference(this);
         ApplyMaximizedOffScreenInset();
 
-        Dispatcher.UIThread.Post(() =>
+        if (!_initialUncloakCompleted && !_shutdownPrepared)
         {
-            if (!_closeAnimationInProgress)
-            {
-                RootGrid.Opacity = 1.0;
-            }
-        }, DispatcherPriority.Render);
+            _uncloakFallbackTimer.Stop();
+            _uncloakFallbackTimer.Start();
+            RequestAnimationFrame(_ => RequestAnimationFrame(_ => UncloakWindowOnce()));
+        }
 
         if (_viewModel is not null && App.StartupFilePaths is { Count: > 0 } startupPaths)
         {
@@ -153,30 +184,27 @@ public sealed partial class MainWindow : Window, IDisposable
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
+        _uncloakFallbackTimer.Stop();
+        Win32WindowHelper.SetCloaked(this, cloaked: true);
         PrepareShutdownOnce();
+        base.OnClosing(e);
+    }
 
-        // Safeguard: Non-reentrant 140ms RootGrid fade-out (Window.Opacity stays 1.0), bypassed on ApplicationShutdown/OSShutdown.
-        if (!_closeAnimationCompleted &&
-            !_closeAnimationInProgress &&
-            e.CloseReason != WindowCloseReason.ApplicationShutdown &&
-            e.CloseReason != WindowCloseReason.OSShutdown)
+    private void OnUncloakFallbackTimerTick(object? sender, EventArgs e)
+    {
+        UncloakWindowOnce();
+    }
+
+    private void UncloakWindowOnce()
+    {
+        _uncloakFallbackTimer.Stop();
+        if (_initialUncloakCompleted || _shutdownPrepared)
         {
-            e.Cancel = true;
-            _closeAnimationInProgress = true;
-            RootGrid.Opacity = 0.0;
-
-            DispatcherTimer closeTimer = new() { Interval = TimeSpan.FromMilliseconds(140) };
-            closeTimer.Tick += (_, _) =>
-            {
-                closeTimer.Stop();
-                _closeAnimationCompleted = true;
-                Close();
-            };
-            closeTimer.Start();
             return;
         }
 
-        base.OnClosing(e);
+        _initialUncloakCompleted = true;
+        Win32WindowHelper.SetCloaked(this, cloaked: false);
     }
 
     private void PrepareShutdownOnce()
@@ -215,7 +243,12 @@ public sealed partial class MainWindow : Window, IDisposable
         _blurDetachTimer.Tick -= OnBlurDetachTimerTick;
         _fullscreenSettleTimer.Stop();
         _fullscreenSettleTimer.Tick -= OnFullscreenSettleTimerTick;
+        _uncloakFallbackTimer.Stop();
+        _uncloakFallbackTimer.Tick -= OnUncloakFallbackTimerTick;
+        _statusPillTimer.Stop();
+        _statusPillTimer.Tick -= OnStatusPillTimerTick;
         SettingsOverlay.CloseRequested -= OnSettingsOverlayCloseRequested;
+        SettingsOverlay.RestartRequested -= OnSettingsOverlayRestartRequested;
         SettingsOverlay.Dispose();
         _tooltipController.Dispose();
 
@@ -360,14 +393,17 @@ public sealed partial class MainWindow : Window, IDisposable
 
             case Key.PageUp:
                 e.Handled = true;
-                _viewModel.AutoHide.NotifyUserActivity();
-                _ = _viewModel.MovePreviousTrackAsync();
+                _ = JumpToPreviousChapterAsync();
                 break;
 
             case Key.PageDown:
                 e.Handled = true;
-                _viewModel.AutoHide.NotifyUserActivity();
-                _ = _viewModel.MoveNextTrackAsync();
+                _ = JumpToNextChapterAsync();
+                break;
+
+            case Key.B:
+                e.Handled = true;
+                _ = ToggleAbLoopCycleAsync();
                 break;
 
             case Key.F:
@@ -499,6 +535,119 @@ public sealed partial class MainWindow : Window, IDisposable
     private void OnSettingsOverlayCloseRequested(object? sender, EventArgs e)
     {
         CloseSettingsOverlay();
+    }
+
+    private void OnSettingsOverlayRestartRequested(object? sender, EventArgs e)
+    {
+        RestartApplication();
+    }
+
+    private void RestartApplication()
+    {
+        string? processPath = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(processPath))
+        {
+            return;
+        }
+
+        string? activeMediaPath = _viewModel?.CurrentLocalFilePath;
+        SettingsOverlay.FlushPendingSettingsSync();
+        Win32WindowHelper.SetCloaked(this, cloaked: true);
+        PrepareShutdownOnce();
+
+        // Release the single-instance Named Pipe synchronously so the relaunched process becomes primary.
+        _ipcService?.Dispose();
+
+        try
+        {
+            ProcessStartInfo startInfo = new()
+            {
+                FileName = processPath,
+                UseShellExecute = false
+            };
+
+            if (!string.IsNullOrWhiteSpace(activeMediaPath) && File.Exists(activeMediaPath))
+            {
+                startInfo.ArgumentList.Add(activeMediaPath);
+            }
+
+            _ = Process.Start(startInfo);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or Win32Exception)
+        {
+            Win32WindowHelper.SetCloaked(this, cloaked: false);
+            _viewModel?.ReportRenderError($"Failed to restart AvioX: {ex.Message}");
+            return;
+        }
+
+        Close();
+    }
+
+    private async Task JumpToPreviousChapterAsync()
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        ChapterInfo? chapter = await _viewModel.SeekPreviousChapterAsync();
+        if (chapter is not null)
+        {
+            _viewModel.AutoHide.NotifyUserActivity();
+            string title = string.IsNullOrWhiteSpace(chapter.Title)
+                ? $"Chapter {chapter.Index + 1}"
+                : chapter.Title;
+            ShowPlaybackStatusPill($"Chapter: {title}");
+        }
+    }
+
+    private async Task JumpToNextChapterAsync()
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        ChapterInfo? chapter = await _viewModel.SeekNextChapterAsync();
+        if (chapter is not null)
+        {
+            _viewModel.AutoHide.NotifyUserActivity();
+            string title = string.IsNullOrWhiteSpace(chapter.Title)
+                ? $"Chapter {chapter.Index + 1}"
+                : chapter.Title;
+            ShowPlaybackStatusPill($"Chapter: {title}");
+        }
+    }
+
+    private async Task ToggleAbLoopCycleAsync()
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        string? status = await _viewModel.CycleAbLoopAsync();
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            _viewModel.AutoHide.NotifyUserActivity();
+            ShowPlaybackStatusPill(status);
+        }
+    }
+
+    private void ShowPlaybackStatusPill(string message)
+    {
+        PlaybackStatusPillText.Text = message;
+        PlaybackStatusPill.IsVisible = true;
+        PlaybackStatusPill.Opacity = 1.0;
+        _statusPillTimer.Stop();
+        _statusPillTimer.Start();
+    }
+
+    private void OnStatusPillTimerTick(object? sender, EventArgs e)
+    {
+        _statusPillTimer.Stop();
+        PlaybackStatusPill.Opacity = 0.0;
+        PlaybackStatusPill.IsVisible = false;
     }
 
     private void ToggleSettingsOverlay()

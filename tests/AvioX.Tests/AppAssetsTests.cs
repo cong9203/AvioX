@@ -9,8 +9,6 @@ public sealed class AppAssetsTests
     private static readonly int[] ExpectedFileIconSizes = [16, 24, 32, 48, 64, 128, 256];
     private static readonly string[] ExpectedFontFiles =
     [
-        "PlusJakartaSans-SemiBold.ttf",
-        "PlusJakartaSans-Bold.ttf",
         "Inter-Regular.ttf",
         "Inter-Medium.ttf",
         "Inter-SemiBold.ttf",
@@ -95,6 +93,34 @@ public sealed class AppAssetsTests
             bool isTrueType = header[0] == 0x00 && header[1] == 0x01 && header[2] == 0x00 && header[3] == 0x00;
             bool isOpenType = header[0] == 'O' && header[1] == 'T' && header[2] == 'T' && header[3] == 'O';
             Assert.True(isTrueType || isOpenType, $"Font file '{fontFile}' does not have a valid TrueType/OpenType header.");
+        }
+    }
+
+    [Fact]
+    public void PlusJakartaSansFontFilesAndReferencesAreRemoved()
+    {
+        string assetsDir = ResolveAssetsDirectory();
+        string fontsDir = Path.Combine(assetsDir, "Fonts");
+        string repoRoot = Path.GetFullPath(Path.Combine(assetsDir, "..", "..", ".."));
+
+        string[] allFonts = Directory.GetFiles(fontsDir, "*.ttf");
+        Assert.DoesNotContain(allFonts, f => Path.GetFileName(f).Contains("PlusJakartaSans", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(ExpectedFontFiles.Length, allFonts.Length);
+
+        string srcRoot = Path.Combine(repoRoot, "src");
+        foreach (string file in Directory.EnumerateFiles(srcRoot, "*.*", SearchOption.AllDirectories))
+        {
+            string ext = Path.GetExtension(file);
+            if (!ext.Equals(".cs", StringComparison.OrdinalIgnoreCase) &&
+                !ext.Equals(".axaml", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            string content = File.ReadAllText(file);
+            Assert.DoesNotContain("PlusJakartaSans", content, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Plus Jakarta Sans", content, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("DisplayFontFamily", content, StringComparison.Ordinal);
         }
     }
 

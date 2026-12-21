@@ -53,6 +53,7 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
     private bool _mpvEofReached;
     private bool _hasActiveFile;
     private bool _isLoadingFile;
+    private bool _stableVolumeApplied;
     private long _lastPositionEmitTimestamp;
     private double _lastEmittedPositionSeconds = double.NaN;
 
@@ -315,6 +316,7 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
             ? pos.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture)
             : "none";
         _ = LibMpvNative.SetPropertyString(ctx, "start", startArg);
+        ClearAbLoopNative(ctx);
 
         string target = source is LocalFileSource localFile
             ? localFile.FilePath
@@ -376,6 +378,7 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
         _isLoadingFile = false;
         _currentSource = null;
         ResetVideoMetadata();
+        ClearAbLoopNative(ctx);
         _ = LibMpvNative.CommandAsync(ctx, 0, ["stop"]);
         UpdateState(PlaybackState.Idle);
         return Task.CompletedTask;
@@ -497,6 +500,21 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
         return Task.CompletedTask;
     }
 
+    public Task SetAbLoopAsync(TimeSpan? pointA, TimeSpan? pointB, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!TryGetNativeHandle(out nint ctx))
+        {
+            return Task.CompletedTask;
+        }
+
+        string aValue = FormatAbLoopPoint(pointA);
+        string bValue = FormatAbLoopPoint(pointB);
+        _ = LibMpvNative.SetPropertyString(ctx, "ab-loop-a", aValue);
+        _ = LibMpvNative.SetPropertyString(ctx, "ab-loop-b", bValue);
+        return Task.CompletedTask;
+    }
+
     public Task ApplySettingsAsync(AppSettings settings, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(settings);
@@ -512,6 +530,15 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
         foreach (KeyValuePair<string, string> prop in runtimeProps)
         {
             _ = LibMpvNative.SetPropertyString(ctx, prop.Key, prop.Value);
+        }
+
+        if (_stableVolumeApplied != normalized.EnableStableVolume)
+        {
+            _ = LibMpvNative.CommandAsync(
+                ctx,
+                0,
+                MpvOptionBuilder.BuildStableVolumeCommandArgs(normalized.EnableStableVolume));
+            _stableVolumeApplied = normalized.EnableStableVolume;
         }
 
         if (_volume > normalized.MaxVolumePercent)
@@ -621,11 +648,14 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
             MpvHandle handle = new(rawHandle);
             try
             {
-                IReadOnlyDictionary<string, string> options = MpvOptionBuilder.BuildInitialOptions(_settingsStore.Current);
+                AppSettings initialSettings = _settingsStore.Current.Normalize();
+                IReadOnlyDictionary<string, string> options = MpvOptionBuilder.BuildInitialOptions(initialSettings);
                 foreach (KeyValuePair<string, string> option in options)
                 {
                     _ = LibMpvNative.SetOptionString(rawHandle, option.Key, option.Value);
                 }
+
+                _stableVolumeApplied = initialSettings.EnableStableVolume;
 
                 int initResult = LibMpvNative.Initialize(rawHandle);
                 if (initResult < 0)
@@ -1077,6 +1107,28 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
     private static void SetDoublePropertyAsync(nint ctx, string propertyName, double value)
     {
         _ = LibMpvNative.SetPropertyAsync(ctx, 0, propertyName, MpvFormat.Double, (nint)(&value));
+    }
+
+    private static string FormatAbLoopPoint(TimeSpan? point)
+    {
+        if (point is null || point.Value < TimeSpan.Zero)
+        {
+            return "no";
+        }
+
+        double seconds = point.Value.TotalSeconds;
+        if (double.IsNaN(seconds) || double.IsInfinity(seconds) || seconds < 0.0)
+        {
+            return "no";
+        }
+
+        return seconds.ToString("0.###", CultureInfo.InvariantCulture);
+    }
+
+    private static void ClearAbLoopNative(nint ctx)
+    {
+        _ = LibMpvNative.SetPropertyString(ctx, "ab-loop-a", "no");
+        _ = LibMpvNative.SetPropertyString(ctx, "ab-loop-b", "no");
     }
 }
 

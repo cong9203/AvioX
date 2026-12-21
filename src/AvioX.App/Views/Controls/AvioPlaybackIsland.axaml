@@ -37,7 +37,9 @@
                              PositionSeconds="{Binding PositionSeconds}"
                              DurationSeconds="{Binding DurationSeconds}"
                              Chapters="{Binding Chapters}"
-                             ShowChapterMarkers="{Binding ShowChapterMarkers}" />
+                             ShowChapterMarkers="{Binding ShowChapterMarkers}"
+                             LoopPointASeconds="{Binding LoopPointASeconds}"
+                             LoopPointBSeconds="{Binding LoopPointBSeconds}" />
 
     <!-- Row 2: Modular Monochrome Cinema Glass Pills (44px height) -->
     <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto">
@@ -72,7 +74,7 @@
                     IsVisible="{Binding ShowPrevNextControls}"
                     IsEnabled="{Binding HasPreviousTrack}"
                     Click="OnPreviousClick"
-                    controls:AvioTooltip.Text="Previous (Alt+Left / PageUp)">
+                    controls:AvioTooltip.Text="Previous (Alt+Left)">
               <materialIcons:MaterialIcon Kind="SkipPrevious"
                                           Width="22"
                                           Height="22" />
@@ -84,7 +86,7 @@
                     IsVisible="{Binding ShowPrevNextControls}"
                     IsEnabled="{Binding HasNextTrack}"
                     Click="OnNextClick"
-                    controls:AvioTooltip.Text="Next (Alt+Right / PageDown)">
+                    controls:AvioTooltip.Text="Next (Alt+Right)">
               <materialIcons:MaterialIcon Kind="SkipNext"
                                           Width="22"
                                           Height="22" />

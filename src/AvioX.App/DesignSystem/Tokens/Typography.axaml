@@ -1,7 +1,6 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <!-- Typography tokens: bundled Plus Jakarta Sans (Display) + Inter (UI/tnum) -->
-  <FontFamily x:Key="DisplayFontFamily">avares://AvioX.App/Assets/Fonts#Plus Jakarta Sans</FontFamily>
+  <!-- Typography tokens: bundled Inter (UI / Display / +tnum) -->
   <FontFamily x:Key="UiFontFamily">avares://AvioX.App/Assets/Fonts#Inter</FontFamily>
 
   <x:Double x:Key="FontSizeXs">11</x:Double>

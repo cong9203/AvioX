@@ -21,12 +21,7 @@
         TextOptions.TextHintingMode="Strong"
         DragDrop.AllowDrop="True"
         Background="{DynamicResource CanvasBackgroundBrush}">
-  <Grid x:Name="RootGrid" Opacity="0">
-    <Grid.Transitions>
-      <Transitions>
-        <DoubleTransition Property="Opacity" Duration="0:0:0.18" Easing="CubicEaseOut" />
-      </Transitions>
-    </Grid.Transitions>
+  <Grid x:Name="RootGrid">
     <!-- Full-Bleed OpenGL libmpv Video Surface -->
     <appControls:MpvVideoView x:Name="VideoView"
                               HorizontalAlignment="Stretch"
@@ -233,6 +228,32 @@
         </ScrollViewer>
       </dsControls:GlassSurface>
     </Panel>
+
+    <!-- Transient Chapter / A-B Loop Status Feedback Pill -->
+    <Border x:Name="PlaybackStatusPill"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Bottom"
+            Margin="16,0,16,96"
+            Padding="12,5"
+            Background="{DynamicResource PopupSurfaceBrush}"
+            BorderBrush="{DynamicResource BorderHairlineBrush}"
+            BorderThickness="1"
+            CornerRadius="{StaticResource RadiusPill}"
+            BoxShadow="{StaticResource ElevationPopover}"
+            IsHitTestVisible="False"
+            IsVisible="False"
+            Opacity="0">
+      <Border.Transitions>
+        <Transitions>
+          <DoubleTransition Property="Opacity" Duration="0:0:0.14" Easing="CubicEaseOut" />
+        </Transitions>
+      </Border.Transitions>
+      <TextBlock x:Name="PlaybackStatusPillText"
+                 Classes="tnum"
+                 FontSize="{StaticResource FontSizeXs}"
+                 FontWeight="Medium"
+                 Foreground="{DynamicResource TextPrimaryBrush}" />
+    </Border>
 
     <!-- In-App Monochrome Settings Modal Overlay (Zero secondary Win32 HWND, zero flicker) -->
     <islandControls:AvioSettingsOverlay x:Name="SettingsOverlay" />

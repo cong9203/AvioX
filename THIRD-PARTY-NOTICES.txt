@@ -47,21 +47,14 @@ License: MIT License
 Project: https://github.com/dotnet/runtime
 
 -------------------------------------------------------------------------------
-6. Plus Jakarta Sans (Bundled Display Font)
--------------------------------------------------------------------------------
-Weights: SemiBold, Bold
-License: SIL Open Font License 1.1 (OFL-1.1)
-Project: https://github.com/tokotype/PlusJakartaSans
-
--------------------------------------------------------------------------------
-7. Inter (Bundled UI Font)
+6. Inter (Bundled UI Font)
 -------------------------------------------------------------------------------
 Weights: Regular, Medium, SemiBold, Bold (v4.1)
 License: SIL Open Font License 1.1 (OFL-1.1)
 Project: https://rsms.me/inter / https://github.com/rsms/inter
 
 -------------------------------------------------------------------------------
-8. libmpv (mpv Media Player Library — libmpv-2.dll)
+7. libmpv (mpv Media Player Library — libmpv-2.dll)
 -------------------------------------------------------------------------------
 License: LGPL-2.1-or-later or GPL-2.0-or-later (effective license obligations,
          including GPLv3 when compiled with GPL FFmpeg codecs/filters, depend

@@ -39,6 +39,7 @@ public sealed class MpvOptionBuilderTests
 
         Assert.False(options.ContainsKey("alang"));
         Assert.False(options.ContainsKey("slang"));
+        Assert.False(options.ContainsKey("af"));
     }
 
     [Fact]
@@ -54,7 +55,8 @@ public sealed class MpvOptionBuilderTests
             SubtitleVerticalMarginPercent = 10,
             PreferredAudioLanguages = "jpn,eng",
             PreferredSubtitleLanguages = "vie,eng",
-            MaxVolumePercent = 150
+            MaxVolumePercent = 150,
+            EnableStableVolume = true
         };
 
         IReadOnlyDictionary<string, string> options = MpvOptionBuilder.BuildInitialOptions(settings);
@@ -68,6 +70,7 @@ public sealed class MpvOptionBuilderTests
         Assert.Equal("jpn,eng", options["alang"]);
         Assert.Equal("vie,eng", options["slang"]);
         Assert.Equal("150", options["volume-max"]);
+        Assert.Equal(MpvOptionBuilder.StableVolumeAudioFilter, options["af"]);
     }
 
     [Theory]

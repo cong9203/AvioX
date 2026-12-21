@@ -14,12 +14,13 @@ public sealed record AppSettings
     public EndOfPlaybackAction EndOfPlaybackAction { get; init; } = EndOfPlaybackAction.PlayNext;
     public bool PauseOnMinimize { get; init; } = true;
 
-    // Video & Audio (5)
+    // Video & Audio (6)
     public RenderingBackend RenderingBackend { get; init; } = RenderingBackend.Wgl;
     public HardwareDecodingMode HardwareDecodingMode { get; init; } = HardwareDecodingMode.AutoSafe;
     public HdrToneMapping HdrToneMapping { get; init; } = HdrToneMapping.Bt2390;
     public string PreferredAudioLanguages { get; init; } = string.Empty;
     public int MaxVolumePercent { get; init; } = 100;
+    public bool EnableStableVolume { get; init; }
 
     // Subtitles (5)
     public string PreferredSubtitleLanguages { get; init; } = string.Empty;

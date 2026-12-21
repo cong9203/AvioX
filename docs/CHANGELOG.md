@@ -5,6 +5,20 @@ All notable changes to **AvioX** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Stable Volume:** Added an optional audio normalization toggle (`dynaudnorm` via `libmpv`) in Settings → Audio with live toggling and backward-compatible persistence.
+- **Chapter Navigation & A–B Loop:** Added `PgUp` / `PgDn` chapter jumping and `B` A–B loop cycling (`Off → A → B → Off`) with visual range/endpoint markers on the seekbar, brief status feedback pills, and updated Shortcuts documentation.
+- **Rendering Backend Restart Prompt:** Added an unobtrusive inline prompt in Settings when changing between `WGL` and `ANGLE`, with `Restart Now` and `Later` actions.
+
+### Changed
+- Standardized application typography on bundled **Inter** (`Regular`, `Medium`, `SemiBold`, `Bold`, with `+tnum` tabular numerals), removing `Plus Jakarta Sans`.
+- Polished Settings appearance controls (including reordered theme selector with icons: `System` – `Light` – `Dark`) and minor tooltip/shortcut refinements.
+
+### Fixed
+- Eliminated the brief white startup flash and close-button UI vanish beat using DWM cloaking and immediate atomic teardown while preserving Windows 11 native frame behavior and fast `< 1s` clean exit.
+
 ## [0.1.0] - Unreleased
 
 ### Added

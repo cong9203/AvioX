@@ -28,7 +28,9 @@ public sealed partial class AvioSeekSlider : Control
             PositionSecondsProperty,
             DurationSecondsProperty,
             ChaptersProperty,
-            ShowChapterMarkersProperty);
+            ShowChapterMarkersProperty,
+            LoopPointASecondsProperty,
+            LoopPointBSecondsProperty);
     }
 
     public AvioSeekSlider()
@@ -49,6 +51,12 @@ public sealed partial class AvioSeekSlider : Control
 
     [GeneratedStyledProperty(DefaultValue = true)]
     public partial bool ShowChapterMarkers { get; set; }
+
+    [GeneratedStyledProperty]
+    public partial double? LoopPointASeconds { get; set; }
+
+    [GeneratedStyledProperty]
+    public partial double? LoopPointBSeconds { get; set; }
 
     public bool IsDragging => _isDragging;
 
@@ -94,6 +102,41 @@ public sealed partial class AvioSeekSlider : Control
         {
             Rect fillRect = new(trackLeft, trackTop, fillWidth, trackHeight);
             context.DrawRectangle(fillBrush, null, fillRect, radius, radius);
+        }
+
+        // A-B loop range highlight and endpoint markers
+        double? loopA = LoopPointASeconds;
+        double? loopB = LoopPointBSeconds;
+        if (duration > 0.0 && (loopA.HasValue || loopB.HasValue))
+        {
+            IBrush loopRangeBrush = ResolveBrush("ControlPressedBrush", new SolidColorBrush(Color.Parse("#40FFFFFF")));
+            IBrush loopMarkerBrush = ResolveBrush("TextPrimaryBrush", Brushes.White);
+
+            if (loopA.HasValue && loopB.HasValue && loopB.Value > loopA.Value)
+            {
+                double startFrac = Math.Clamp(loopA.Value / duration, 0.0, 1.0);
+                double endFrac = Math.Clamp(loopB.Value / duration, 0.0, 1.0);
+                double rangeX = trackLeft + (trackWidth * startFrac);
+                double rangeWidth = Math.Max(2.0, trackWidth * (endFrac - startFrac));
+                Rect rangeRect = new(rangeX, trackTop - 2.0, rangeWidth, trackHeight + 4.0);
+                context.DrawRectangle(loopRangeBrush, null, rangeRect, 2.0, 2.0);
+            }
+
+            if (loopA.HasValue)
+            {
+                double aFrac = Math.Clamp(loopA.Value / duration, 0.0, 1.0);
+                double aX = trackLeft + (trackWidth * aFrac) - 1.0;
+                Rect aMarker = new(aX, trackTop - 3.5, 2.0, trackHeight + 7.0);
+                context.DrawRectangle(loopMarkerBrush, null, aMarker, 1.0, 1.0);
+            }
+
+            if (loopB.HasValue)
+            {
+                double bFrac = Math.Clamp(loopB.Value / duration, 0.0, 1.0);
+                double bX = trackLeft + (trackWidth * bFrac) - 1.0;
+                Rect bMarker = new(bX, trackTop - 3.5, 2.0, trackHeight + 7.0);
+                context.DrawRectangle(loopMarkerBrush, null, bMarker, 1.0, 1.0);
+            }
         }
 
         // Chapter marker ticks

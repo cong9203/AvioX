@@ -10,6 +10,8 @@ public static class MpvOptionBuilder
     public const string LocalDemuxerMaxBackBytes = "16MiB";
     public const string StreamDemuxerMaxBytes = "128MiB";
     public const string StreamDemuxerMaxBackBytes = "32MiB";
+    public const string StableVolumeFilterLabel = "@stablevol";
+    public const string StableVolumeAudioFilter = "@stablevol:lavfi=[dynaudnorm=f=150:g=15]";
 
     public static IReadOnlyDictionary<string, string> BuildInitialOptions(AppSettings settings)
     {
@@ -77,6 +79,11 @@ public static class MpvOptionBuilder
             options["slang"] = normalized.PreferredSubtitleLanguages;
         }
 
+        if (normalized.EnableStableVolume)
+        {
+            options["af"] = StableVolumeAudioFilter;
+        }
+
         return options;
     }
 
@@ -115,6 +122,13 @@ public static class MpvOptionBuilder
             ["slang"] = normalized.PreferredSubtitleLanguages,
             ["volume-max"] = normalized.MaxVolumePercent.ToString(CultureInfo.InvariantCulture)
         };
+    }
+
+    public static string[] BuildStableVolumeCommandArgs(bool enableStableVolume)
+    {
+        return enableStableVolume
+            ? ["af", "add", StableVolumeAudioFilter]
+            : ["af", "remove", StableVolumeFilterLabel];
     }
 
     public static IReadOnlyDictionary<string, string> BuildSourceOptions(IMediaSource source)

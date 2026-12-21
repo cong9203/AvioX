@@ -45,5 +45,16 @@ public sealed class MpvOptionBuilderRuntimeTests
         Assert.True(props.ContainsKey("slang"));
         Assert.Equal(string.Empty, props["alang"]);
         Assert.Equal(string.Empty, props["slang"]);
+        Assert.False(props.ContainsKey("af"));
+    }
+
+    [Fact]
+    public void BuildStableVolumeCommandArgsAddsAndRemovesLabeledFilter()
+    {
+        string[] addArgs = MpvOptionBuilder.BuildStableVolumeCommandArgs(enableStableVolume: true);
+        Assert.Equal(["af", "add", MpvOptionBuilder.StableVolumeAudioFilter], addArgs);
+
+        string[] removeArgs = MpvOptionBuilder.BuildStableVolumeCommandArgs(enableStableVolume: false);
+        Assert.Equal(["af", "remove", MpvOptionBuilder.StableVolumeFilterLabel], removeArgs);
     }
 }

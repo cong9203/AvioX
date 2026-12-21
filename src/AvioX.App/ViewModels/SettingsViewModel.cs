@@ -22,6 +22,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private bool _isResetConfirmationVisible;
 
+    [ObservableProperty]
+    private bool _isRestartPromptDismissed;
+
     // Playback (5)
     [ObservableProperty]
     private bool _autoResumeEnabled;
@@ -38,7 +41,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private bool _pauseOnMinimize;
 
-    // Video & Audio (5)
+    // Video & Audio (6)
     [ObservableProperty]
     private RenderingBackend _renderingBackend;
 
@@ -53,6 +56,9 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     private int _maxVolumePercent;
+
+    [ObservableProperty]
+    private bool _enableStableVolume;
 
     // Subtitles (5)
     [ObservableProperty]
@@ -128,8 +134,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         new("Esc", "Close popup, drawer, or exit fullscreen"),
         new("Ctrl + O", "Open video file"),
         new("L", "Toggle Playlist Drawer"),
-        new("Alt + Left / PageUp", "Previous track"),
-        new("Alt + Right / PageDown", "Next track"),
+        new("Alt + Left / Right", "Previous / next track"),
+        new("PageUp / PageDown", "Previous / next chapter"),
+        new("B", "Cycle A–B loop (A → B → Off)"),
         new("Ctrl + ,", "Open / focus Settings")
     ];
 
@@ -159,6 +166,9 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public bool IsBackendWgl => RenderingBackend == RenderingBackend.Wgl;
     public bool IsBackendAngle => RenderingBackend == RenderingBackend.Angle;
+
+    public bool IsRestartPromptVisible =>
+        !IsRestartPromptDismissed && RenderingBackend != App.ActiveRenderingBackend;
 
     public bool IsHwDecAutoSafe => HardwareDecodingMode == HardwareDecodingMode.AutoSafe;
     public bool IsHwDecSoftware => HardwareDecodingMode == HardwareDecodingMode.Software;
@@ -198,6 +208,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             HdrToneMapping = HdrToneMapping,
             PreferredAudioLanguages = PreferredAudioLanguages,
             MaxVolumePercent = MaxVolumePercent,
+            EnableStableVolume = EnableStableVolume,
             PreferredSubtitleLanguages = PreferredSubtitleLanguages,
             ExternalSubtitleAutoLoad = ExternalSubtitleAutoLoad,
             SubtitleFontFamily = SubtitleFontFamily,
@@ -230,6 +241,11 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
 
         await SaveCurrentAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public void DismissRestartPrompt()
+    {
+        IsRestartPromptDismissed = true;
     }
 
     public async Task ResetToDefaultsAsync(CancellationToken cancellationToken = default)
@@ -275,6 +291,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             HdrToneMapping = normalized.HdrToneMapping;
             PreferredAudioLanguages = normalized.PreferredAudioLanguages;
             MaxVolumePercent = normalized.MaxVolumePercent;
+            EnableStableVolume = normalized.EnableStableVolume;
 
             PreferredSubtitleLanguages = normalized.PreferredSubtitleLanguages;
             ExternalSubtitleAutoLoad = normalized.ExternalSubtitleAutoLoad;
@@ -345,10 +362,21 @@ public sealed partial class SettingsViewModel : ObservableObject
         PersistIfInteractive();
     }
 
+    partial void OnIsRestartPromptDismissedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsRestartPromptVisible));
+    }
+
     partial void OnRenderingBackendChanged(RenderingBackend value)
     {
         OnPropertyChanged(nameof(IsBackendWgl));
         OnPropertyChanged(nameof(IsBackendAngle));
+        if (!_isLoading)
+        {
+            IsRestartPromptDismissed = false;
+        }
+
+        OnPropertyChanged(nameof(IsRestartPromptVisible));
         PersistIfInteractive();
     }
 
@@ -386,6 +414,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(IsMaxVolume150));
         PersistIfInteractive();
     }
+
+    partial void OnEnableStableVolumeChanged(bool value) => PersistIfInteractive();
 
     partial void OnExternalSubtitleAutoLoadChanged(ExternalSubtitleAutoLoad value)
     {

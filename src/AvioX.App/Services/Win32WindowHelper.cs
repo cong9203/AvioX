@@ -10,6 +10,7 @@ namespace AvioX.App.Services;
 internal static partial class Win32WindowHelper
 {
     private const int DwmwaTransitionsForceDisabled = 3;
+    private const int DwmwaCloak = 13;
     private const int DwmwaUseImmersiveDarkMode = 20;
     private const int DwmwaWindowCornerPreference = 33;
 
@@ -111,6 +112,38 @@ internal static partial class Win32WindowHelper
         catch (EntryPointNotFoundException)
         {
             // Ignore on legacy Windows builds without DWMWA_WINDOW_CORNER_PREFERENCE.
+        }
+    }
+
+    /// <summary>
+    /// Temporarily cloaks or uncloaks the native HWND via DWMWA_CLOAK so the window stays invisible
+    /// to the user before frame 1 renders or during atomic close teardown.
+    /// </summary>
+    public static void SetCloaked(Window window, bool cloaked)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        IPlatformHandle? handle = window.TryGetPlatformHandle();
+        if (handle is null || handle.Handle == nint.Zero)
+        {
+            return;
+        }
+
+        int value = cloaked ? 1 : 0;
+        try
+        {
+            _ = DwmSetWindowAttribute(handle.Handle, DwmwaCloak, ref value, sizeof(int));
+        }
+        catch (DllNotFoundException)
+        {
+            // Ignore on platforms without dwmapi.dll.
+        }
+        catch (EntryPointNotFoundException)
+        {
+            // Ignore on legacy Windows builds without DWMWA_CLOAK.
         }
     }
 

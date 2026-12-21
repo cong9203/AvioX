@@ -22,6 +22,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly IPlaylistService _playlistService;
     private readonly IResumeStore _resumeStore;
     private readonly AutoHideController _autoHideController;
+    private readonly AbLoopStateMachine _abLoop = new();
 
     private long _loadGeneration;
     private long _lastHandledEndGeneration = -1;
@@ -107,6 +108,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private IReadOnlyList<ChapterInfo> _chapters = Array.Empty<ChapterInfo>();
+
+    [ObservableProperty]
+    private double? _loopPointASeconds;
+
+    [ObservableProperty]
+    private double? _loopPointBSeconds;
 
     [ObservableProperty]
     private IReadOnlyList<MediaTrack> _audioTracks = Array.Empty<MediaTrack>();
@@ -209,6 +216,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     public AutoHideController AutoHide => _autoHideController;
+
+    public string? CurrentLocalFilePath =>
+        _mediaEngine.CurrentSource is LocalFileSource localFile ? localFile.FilePath : null;
 
     public AppSettings CurrentSettings => _settingsStore.Current.Normalize();
 
@@ -512,6 +522,69 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         return SeekToSecondsAsync(PositionSeconds + deltaSeconds);
     }
 
+    public async Task<ChapterInfo?> SeekPreviousChapterAsync()
+    {
+        if (!HasActiveMedia || Chapters.Count == 0)
+        {
+            return null;
+        }
+
+        ChapterInfo? target = ChapterNavigator.GetPreviousChapter(Chapters, TimeSpan.FromSeconds(PositionSeconds));
+        if (target is null)
+        {
+            return null;
+        }
+
+        await SeekToSecondsAsync(target.StartTime.TotalSeconds);
+        return target;
+    }
+
+    public async Task<ChapterInfo?> SeekNextChapterAsync()
+    {
+        if (!HasActiveMedia || Chapters.Count == 0)
+        {
+            return null;
+        }
+
+        ChapterInfo? target = ChapterNavigator.GetNextChapter(Chapters, TimeSpan.FromSeconds(PositionSeconds));
+        if (target is null)
+        {
+            return null;
+        }
+
+        await SeekToSecondsAsync(target.StartTime.TotalSeconds);
+        return target;
+    }
+
+    public async Task<string?> CycleAbLoopAsync()
+    {
+        if (!HasActiveMedia || DurationSeconds <= 0.0)
+        {
+            return null;
+        }
+
+        AbLoopTransition transition = _abLoop.Cycle(PositionSeconds);
+        LoopPointASeconds = transition.PointASeconds;
+        LoopPointBSeconds = transition.PointBSeconds;
+
+        TimeSpan? pointA = transition.PointASeconds.HasValue
+            ? TimeSpan.FromSeconds(transition.PointASeconds.Value)
+            : null;
+        TimeSpan? pointB = transition.PointBSeconds.HasValue
+            ? TimeSpan.FromSeconds(transition.PointBSeconds.Value)
+            : null;
+
+        await _mediaEngine.SetAbLoopAsync(pointA, pointB);
+        return transition.StatusMessage;
+    }
+
+    public void ClearAbLoopState()
+    {
+        _abLoop.Reset();
+        LoopPointASeconds = null;
+        LoopPointBSeconds = null;
+    }
+
     public Task SetVolumeAsync(double volumePercent)
     {
         double clamped = Math.Clamp(volumePercent, 0.0, MaxVolume);
@@ -753,6 +826,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         StatusErrorMessage = null;
+        ClearAbLoopState();
         _ = Interlocked.Increment(ref _loadGeneration);
         _lastResumeSaveUtc = DateTimeOffset.UtcNow;
 
@@ -793,6 +867,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private async Task StopAndResetAsync()
     {
+        ClearAbLoopState();
         _ = Interlocked.Increment(ref _loadGeneration);
         await _mediaEngine.StopAsync();
     }
