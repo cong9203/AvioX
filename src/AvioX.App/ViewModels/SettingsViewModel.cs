@@ -86,6 +86,16 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private WindowResizeBehavior _windowResizeBehavior;
 
+    // Title Bar Badges (3)
+    [ObservableProperty]
+    private bool _showSpeedBadge;
+
+    [ObservableProperty]
+    private bool _showResolutionBadge;
+
+    [ObservableProperty]
+    private bool _showHdrBadge;
+
     public SettingsViewModel(ISettingsStore settingsStore, IMpvRenderHost? renderHost = null)
     {
         ArgumentNullException.ThrowIfNull(settingsStore);
@@ -127,7 +137,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     public bool IsTabGeneral => SelectedTabIndex == 0;
     public bool IsTabVideo => SelectedTabIndex == 1;
     public bool IsTabAudioSubtitles => SelectedTabIndex == 2;
-    public bool IsTabShortcutsAbout => SelectedTabIndex == 3;
+    public bool IsTabShortcuts => SelectedTabIndex == 3;
+    public bool IsTabAbout => SelectedTabIndex == 4;
 
     // Segmented selector active states
     public bool IsThemeDark => AppTheme == AppTheme.Dark;
@@ -196,7 +207,10 @@ public sealed partial class SettingsViewModel : ObservableObject
             EnableLiveBlur = EnableLiveBlur,
             ControlsAutoHideSeconds = ControlsAutoHideSeconds,
             ShowChapterMarkers = ShowChapterMarkers,
-            WindowResizeBehavior = WindowResizeBehavior
+            WindowResizeBehavior = WindowResizeBehavior,
+            ShowSpeedBadge = ShowSpeedBadge,
+            ShowResolutionBadge = ShowResolutionBadge,
+            ShowHdrBadge = ShowHdrBadge
         }.Normalize();
     }
 
@@ -273,6 +287,10 @@ public sealed partial class SettingsViewModel : ObservableObject
             ControlsAutoHideSeconds = normalized.ControlsAutoHideSeconds;
             ShowChapterMarkers = normalized.ShowChapterMarkers;
             WindowResizeBehavior = normalized.WindowResizeBehavior;
+
+            ShowSpeedBadge = normalized.ShowSpeedBadge;
+            ShowResolutionBadge = normalized.ShowResolutionBadge;
+            ShowHdrBadge = normalized.ShowHdrBadge;
         }
         finally
         {
@@ -285,7 +303,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(IsTabGeneral));
         OnPropertyChanged(nameof(IsTabVideo));
         OnPropertyChanged(nameof(IsTabAudioSubtitles));
-        OnPropertyChanged(nameof(IsTabShortcutsAbout));
+        OnPropertyChanged(nameof(IsTabShortcuts));
+        OnPropertyChanged(nameof(IsTabAbout));
     }
 
     partial void OnAppThemeChanged(AppTheme value)
@@ -357,6 +376,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     partial void OnShowChapterMarkersChanged(bool value) => PersistIfInteractive();
+    partial void OnShowSpeedBadgeChanged(bool value) => PersistIfInteractive();
+    partial void OnShowResolutionBadgeChanged(bool value) => PersistIfInteractive();
+    partial void OnShowHdrBadgeChanged(bool value) => PersistIfInteractive();
 
     partial void OnMaxVolumePercentChanged(int value)
     {

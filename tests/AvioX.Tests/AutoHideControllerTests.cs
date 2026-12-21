@@ -106,4 +106,94 @@ public sealed class AutoHideControllerTests
         Assert.True(controller.AreControlsVisible);
         Assert.False(controller.IsCursorHidden);
     }
+
+    [Theory]
+    [InlineData(PlaybackState.Playing)]
+    [InlineData(PlaybackState.Paused)]
+    public void PointerExitHidesControlsAfterDebounceDuringActiveMediaAndRestoresOnReentry(PlaybackState activeState)
+    {
+        DateTimeOffset now = new(2026, 12, 21, 12, 0, 0, TimeSpan.Zero);
+        AutoHideController controller = new(() => now)
+        {
+            AutoHideDelaySeconds = 2.5,
+            PlaybackState = activeState
+        };
+
+        controller.NotifyPointerExited();
+        Assert.False(controller.IsPointerInWindow);
+        Assert.True(controller.AreControlsVisible);
+
+        now = now.AddMilliseconds(100);
+        controller.Evaluate();
+        Assert.True(controller.AreControlsVisible);
+
+        now = now.AddMilliseconds(60);
+        controller.Evaluate();
+        Assert.False(controller.AreControlsVisible);
+        Assert.False(controller.IsCursorHidden);
+
+        controller.NotifyPointerEntered();
+        Assert.True(controller.IsPointerInWindow);
+        Assert.True(controller.AreControlsVisible);
+        Assert.False(controller.IsCursorHidden);
+    }
+
+    [Fact]
+    public void PointerExitKeepsControlsVisibleWhenIdleAndRestoresOnReturnToIdle()
+    {
+        DateTimeOffset now = new(2026, 12, 21, 12, 0, 0, TimeSpan.Zero);
+        AutoHideController controller = new(() => now)
+        {
+            PlaybackState = PlaybackState.Idle
+        };
+
+        controller.NotifyPointerExited();
+        now = now.AddSeconds(1);
+        controller.Evaluate();
+        Assert.True(controller.AreControlsVisible);
+
+        controller.PlaybackState = PlaybackState.Playing;
+        now = now.AddMilliseconds(200);
+        controller.Evaluate();
+        Assert.False(controller.AreControlsVisible);
+
+        controller.PlaybackState = PlaybackState.Idle;
+        Assert.True(controller.AreControlsVisible);
+    }
+
+    [Fact]
+    public void PointerExitRespectsPopupDrawerAndSliderDragHolds()
+    {
+        DateTimeOffset now = new(2026, 12, 21, 12, 0, 0, TimeSpan.Zero);
+        AutoHideController controller = new(() => now)
+        {
+            PlaybackState = PlaybackState.Playing,
+            IsPopupOpen = true
+        };
+
+        controller.NotifyPointerExited();
+        now = now.AddSeconds(1);
+        controller.Evaluate();
+        Assert.True(controller.AreControlsVisible);
+
+        controller.IsPopupOpen = false;
+        controller.IsDrawerOpen = true;
+        now = now.AddSeconds(1);
+        controller.Evaluate();
+        Assert.True(controller.AreControlsVisible);
+
+        controller.IsDrawerOpen = false;
+        controller.IsDraggingSlider = true;
+        now = now.AddSeconds(1);
+        controller.Evaluate();
+        Assert.True(controller.AreControlsVisible);
+
+        controller.IsDraggingSlider = false;
+        controller.Evaluate();
+        Assert.False(controller.AreControlsVisible);
+
+        controller.NotifyUserActivity();
+        Assert.True(controller.IsPointerInWindow);
+        Assert.True(controller.AreControlsVisible);
+    }
 }

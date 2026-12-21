@@ -151,4 +151,19 @@ public static class MpvOptionBuilder
 
         return (int)Math.Round(clamped * 7.2, MidpointRounding.AwayFromZero);
     }
+
+    /// <summary>
+    /// Evaluates libmpv's observed <c>hwdec-current</c> property string to determine whether hardware decoding is active.
+    /// </summary>
+    public static bool IsHardwareDecodingActiveValue(string? hwdecCurrent)
+    {
+        if (string.IsNullOrWhiteSpace(hwdecCurrent))
+        {
+            return false;
+        }
+
+        string trimmed = hwdecCurrent.Trim();
+        return !string.Equals(trimmed, "no", StringComparison.OrdinalIgnoreCase) &&
+               !string.Equals(trimmed, "none", StringComparison.OrdinalIgnoreCase);
+    }
 }

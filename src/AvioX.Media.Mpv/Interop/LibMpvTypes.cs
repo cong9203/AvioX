@@ -56,8 +56,12 @@ internal enum MpvRenderParamType
     Depth = 5,
     IccProfile = 6,
     AmbientLight = 7,
-    BlockForTargetTime = 11,
-    SkipRendering = 12
+    X11Display = 8,
+    WlDisplay = 9,
+    AdvancedControl = 10,
+    NextFrameInfo = 11,
+    BlockForTargetTime = 12,
+    SkipRendering = 13
 }
 
 [Flags]

@@ -69,8 +69,7 @@ public sealed partial class App : Application
         services.AddSingleton<IMpvRenderHost>(sp => sp.GetRequiredService<MpvMediaEngine>());
         services.AddSingleton<MainWindowViewModel>();
         services.AddTransient<SettingsViewModel>();
-        services.AddTransient<SettingsWindow>();
-        services.AddSingleton<Func<SettingsWindow>>(sp => () => sp.GetRequiredService<SettingsWindow>());
+        services.AddSingleton<Func<SettingsViewModel>>(sp => () => sp.GetRequiredService<SettingsViewModel>());
         services.AddTransient<MainWindow>();
     }
 
@@ -90,7 +89,10 @@ public sealed partial class App : Application
         {
             ServiceProvider provider = _serviceProvider;
             _serviceProvider = null;
-            provider.DisposeAsync().AsTask().GetAwaiter().GetResult();
+
+            // Dispose off the UI SynchronizationContext with a bounded timeout to prevent any sync-over-async hang.
+            Task disposeTask = Task.Run(() => provider.DisposeAsync().AsTask());
+            _ = disposeTask.Wait(TimeSpan.FromMilliseconds(900));
         }
     }
 }

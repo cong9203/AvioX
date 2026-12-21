@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Metadata;
+using Avalonia.Controls.Primitives;
 using Avalonia.Media;
 
 namespace AvioX.App.DesignSystem.Controls;
@@ -8,11 +9,25 @@ namespace AvioX.App.DesignSystem.Controls;
 [PseudoClasses(":blur-enabled")]
 public partial class GlassSurface : ContentControl
 {
+    private Border? _backdropLayer;
+
     [GeneratedStyledProperty(DefaultValue = true)]
     public partial bool IsBlurEnabled { get; set; }
 
-    [GeneratedStyledProperty(DefaultValue = 26.0)]
+    [GeneratedStyledProperty(DefaultValue = GlassSurfaceTokens.DarkBlurRadius)]
     public partial double BlurRadius { get; set; }
+
+    protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
+    {
+        if (_backdropLayer is not null)
+        {
+            _backdropLayer.BackdropEffect = null;
+        }
+
+        base.OnApplyTemplate(e);
+        _backdropLayer = e.NameScope.Find<Border>("PART_BackdropLayer");
+        UpdateBackdropEffect();
+    }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
@@ -22,6 +37,11 @@ public partial class GlassSurface : ContentControl
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        if (_backdropLayer is not null)
+        {
+            _backdropLayer.BackdropEffect = null;
+        }
+
         BackdropEffect = null;
         base.OnDetachedFromVisualTree(e);
     }
@@ -41,21 +61,28 @@ public partial class GlassSurface : ContentControl
 
     private void UpdateBackdropEffect()
     {
-        bool shouldBlur = IsBlurEnabled && IsVisible && Opacity > 0.0 && BlurRadius > 0.0;
+        double effectiveRadius = BlurRadius;
+        bool shouldBlur = IsBlurEnabled && IsVisible && Opacity > 0.0 && effectiveRadius > 0.0;
         PseudoClasses.Set(":blur-enabled", shouldBlur);
+
+        if (_backdropLayer is null)
+        {
+            return;
+        }
 
         if (shouldBlur)
         {
-            if (BackdropEffect is BlurEffect existing && Math.Abs(existing.Radius - BlurRadius) < 0.01)
+            if (_backdropLayer.BackdropEffect is BlurEffect existing &&
+                Math.Abs(existing.Radius - effectiveRadius) < 0.01)
             {
                 return;
             }
 
-            BackdropEffect = new BlurEffect { Radius = BlurRadius };
+            _backdropLayer.BackdropEffect = new BlurEffect { Radius = effectiveRadius };
         }
-        else if (BackdropEffect is not null)
+        else if (_backdropLayer.BackdropEffect is not null)
         {
-            BackdropEffect = null;
+            _backdropLayer.BackdropEffect = null;
         }
     }
 }

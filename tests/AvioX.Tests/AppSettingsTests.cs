@@ -6,7 +6,7 @@ namespace AvioX.Tests;
 public sealed class AppSettingsTests
 {
     [Fact]
-    public void DefaultSettingsMatchSpecificationForAllTwentyProperties()
+    public void DefaultSettingsMatchSpecificationForAllTwentyThreeProperties()
     {
         AppSettings settings = AppSettings.Default;
 
@@ -37,6 +37,11 @@ public sealed class AppSettingsTests
         Assert.Equal(2.5, settings.ControlsAutoHideSeconds);
         Assert.True(settings.ShowChapterMarkers);
         Assert.Equal(WindowResizeBehavior.KeepCurrentSize, settings.WindowResizeBehavior);
+
+        // Title Bar Badges (3)
+        Assert.True(settings.ShowSpeedBadge);
+        Assert.True(settings.ShowResolutionBadge);
+        Assert.True(settings.ShowHdrBadge);
     }
 
     [Fact]

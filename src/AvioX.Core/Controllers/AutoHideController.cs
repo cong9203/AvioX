@@ -4,10 +4,15 @@ namespace AvioX.Core.Controllers;
 
 public sealed class AutoHideController
 {
+    public const double DefaultPointerExitDelayMs = 150.0;
+
     private readonly Func<DateTimeOffset> _clock;
     private DateTimeOffset _lastActivityUtc;
+    private DateTimeOffset _pointerExitedUtc;
     private PlaybackState _playbackState = PlaybackState.Idle;
     private double _autoHideDelaySeconds = 2.5;
+    private double _pointerExitDelayMilliseconds = DefaultPointerExitDelayMs;
+    private bool _isPointerInWindow = true;
     private bool _isPointerOverControls;
     private bool _isDraggingSlider;
     private bool _isPopupOpen;
@@ -36,6 +41,20 @@ public sealed class AutoHideController
             Evaluate();
         }
     }
+
+    public double PointerExitDelayMilliseconds
+    {
+        get => _pointerExitDelayMilliseconds;
+        set
+        {
+            _pointerExitDelayMilliseconds = double.IsNaN(value) || double.IsInfinity(value) || value < 0
+                ? 0
+                : value;
+            Evaluate();
+        }
+    }
+
+    public bool IsPointerInWindow => _isPointerInWindow;
 
     public PlaybackState PlaybackState
     {
@@ -141,19 +160,57 @@ public sealed class AutoHideController
 
     public void NotifyUserActivity()
     {
+        _isPointerInWindow = true;
         _lastActivityUtc = _clock();
         SetVisibility(controlsVisible: true, cursorHidden: false);
     }
 
+    public void NotifyPointerEntered()
+    {
+        _isPointerInWindow = true;
+        _lastActivityUtc = _clock();
+        SetVisibility(controlsVisible: true, cursorHidden: false);
+    }
+
+    public void NotifyPointerExited()
+    {
+        if (!_isPointerInWindow)
+        {
+            return;
+        }
+
+        _isPointerInWindow = false;
+        _isPointerOverControls = false;
+        _pointerExitedUtc = _clock();
+        Evaluate();
+    }
+
     public void Evaluate()
     {
+        if (_playbackState == PlaybackState.Idle ||
+            _isDraggingSlider ||
+            _isPopupOpen ||
+            _isDrawerOpen)
+        {
+            SetVisibility(controlsVisible: true, cursorHidden: false);
+            return;
+        }
+
+        if (!_isPointerInWindow)
+        {
+            double exitElapsedMs = (_clock() - _pointerExitedUtc).TotalMilliseconds;
+            if (exitElapsedMs >= _pointerExitDelayMilliseconds)
+            {
+                SetVisibility(controlsVisible: false, cursorHidden: false);
+            }
+
+            return;
+        }
+
         bool shouldHoldVisible =
             _playbackState != PlaybackState.Playing ||
             _autoHideDelaySeconds <= 0 ||
-            _isPointerOverControls ||
-            _isDraggingSlider ||
-            _isPopupOpen ||
-            _isDrawerOpen;
+            _isPointerOverControls;
 
         if (shouldHoldVisible)
         {

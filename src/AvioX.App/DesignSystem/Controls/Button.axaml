@@ -21,6 +21,7 @@
           <ContentPresenter Name="PART_ContentPresenter"
                             Content="{TemplateBinding Content}"
                             ContentTemplate="{TemplateBinding ContentTemplate}"
+                            Foreground="{TemplateBinding Foreground}"
                             HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
                             VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
         </Border>
@@ -42,15 +43,47 @@
     </Style>
 
     <Style Selector="^.chrome-icon">
-      <Setter Property="Width" Value="32" />
-      <Setter Property="Height" Value="32" />
+      <Setter Property="Width" Value="34" />
+      <Setter Property="Height" Value="34" />
       <Setter Property="Padding" Value="0" />
       <Setter Property="CornerRadius" Value="{StaticResource RadiusControl}" />
+      <Setter Property="Foreground" Value="{DynamicResource GlassForegroundBrush}" />
+    </Style>
+
+    <Style Selector="^.pill-icon">
+      <Setter Property="Width" Value="36" />
+      <Setter Property="Height" Value="36" />
+      <Setter Property="MinWidth" Value="36" />
+      <Setter Property="MinHeight" Value="36" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource GlassForegroundBrush}" />
+    </Style>
+
+    <Style Selector="^.pill-play">
+      <Setter Property="Width" Value="36" />
+      <Setter Property="Height" Value="36" />
+      <Setter Property="MinWidth" Value="36" />
+      <Setter Property="MinHeight" Value="36" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource GlassForegroundBrush}" />
     </Style>
 
     <Style Selector="^.chrome-close:pointerover">
       <Setter Property="Background" Value="{DynamicResource CloseHoverBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource CloseForegroundBrush}" />
+    </Style>
+
+    <Style Selector="^.chrome-close:pressed">
+      <Setter Property="Background" Value="{DynamicResource ClosePressedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource CloseForegroundBrush}" />
     </Style>
 
     <Style Selector="^.active">
@@ -62,6 +95,7 @@
       <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
       <Setter Property="Padding" Value="10,4" />
       <Setter Property="Height" Value="28" />
+      <Setter Property="Foreground" Value="{DynamicResource GlassForegroundBrush}" />
     </Style>
 
     <Style Selector="^.menu-item">
@@ -72,9 +106,20 @@
       <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
     </Style>
 
+    <Style Selector="^.menu-item.active">
+      <Setter Property="Background" Value="{DynamicResource ActiveSurfaceBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <Style Selector="^.menu-item.active:pointerover">
+      <Setter Property="Background" Value="{DynamicResource ControlPressedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+
     <Style Selector="^.primary-action">
       <Setter Property="Background" Value="{DynamicResource TextPrimaryBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource CanvasBackgroundBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource InvertedTextBrush}" />
       <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
       <Setter Property="Padding" Value="18,9" />
       <Setter Property="FontWeight" Value="SemiBold" />
@@ -82,25 +127,36 @@
 
     <Style Selector="^.primary-action:pointerover">
       <Setter Property="Background" Value="{DynamicResource TextSecondaryBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource CanvasBackgroundBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource InvertedTextBrush}" />
+    </Style>
+
+    <Style Selector="^.primary-action:pressed">
+      <Setter Property="Background" Value="{DynamicResource TextSecondaryBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource InvertedTextBrush}" />
     </Style>
 
     <Style Selector="^.segment">
-      <Setter Property="CornerRadius" Value="7" />
-      <Setter Property="Padding" Value="10,5" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
+      <Setter Property="Padding" Value="11,5" />
       <Setter Property="FontSize" Value="{StaticResource FontSizeSm}" />
+      <Setter Property="Background" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
     </Style>
 
     <Style Selector="^.segment.active">
-      <Setter Property="Background" Value="{DynamicResource TextPrimaryBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource CanvasBackgroundBrush}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource InvertedTextBrush}" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
 
     <Style Selector="^.segment.active:pointerover">
-      <Setter Property="Background" Value="{DynamicResource TextPrimaryBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource CanvasBackgroundBrush}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource InvertedTextBrush}" />
+    </Style>
+
+    <Style Selector="^.segment.active:pressed">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource InvertedTextBrush}" />
     </Style>
 
     <Style Selector="^.nav-tab">
@@ -116,6 +172,16 @@
       <Setter Property="Background" Value="{DynamicResource ActiveSurfaceBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
       <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <Style Selector="^.nav-tab.active:pointerover">
+      <Setter Property="Background" Value="{DynamicResource ActiveSurfaceBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+
+    <Style Selector="^.nav-tab.active:pressed">
+      <Setter Property="Background" Value="{DynamicResource ControlPressedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
     </Style>
 
     <Style Selector="^.stepper">

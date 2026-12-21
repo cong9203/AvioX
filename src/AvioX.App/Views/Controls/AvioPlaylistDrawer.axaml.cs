@@ -1,7 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using Avalonia.Media;
 using AvioX.Core.Playlist;
+using Material.Icons;
 
 namespace AvioX.App.Views.Controls;
 
@@ -22,12 +22,9 @@ public sealed partial class AvioPlaylistDrawer : UserControl
 
     public void UpdateRepeatIcon(RepeatMode repeatMode)
     {
-        string iconKey = repeatMode == RepeatMode.RepeatOne ? "IconRepeatOne" : "IconRepeat";
-        if (this.TryFindResource(iconKey, ActualThemeVariant, out object? resource) &&
-            resource is StreamGeometry geometry)
-        {
-            RepeatIcon.Data = geometry;
-        }
+        RepeatIcon.Kind = repeatMode == RepeatMode.RepeatOne
+            ? MaterialIconKind.RepeatOnce
+            : MaterialIconKind.Repeat;
     }
 
     private void OnCloseClick(object? sender, RoutedEventArgs e)

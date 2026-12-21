@@ -1,43 +1,88 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="using:AvioX.App.DesignSystem.Controls"
+             xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              xmlns:vm="using:AvioX.App.ViewModels"
              x:Class="AvioX.App.Views.Controls.AvioTitleBarIsland"
-             x:DataType="vm:MainWindowViewModel">
+             x:DataType="vm:MainWindowViewModel"
+             ClipToBounds="False">
   <controls:GlassSurface x:Name="IslandSurface"
-                         Padding="14,6,8,6"
+                         CornerRadius="12"
+                         Padding="12,5,6,5"
                          IsBlurEnabled="{Binding IsTitleBarBlurEnabled}"
                          PointerPressed="OnIslandPointerPressed"
                          DoubleTapped="OnIslandDoubleTapped">
     <Grid ColumnDefinitions="Auto,*,Auto">
-      <!-- Brand logo, active title, backend badge -->
+      <!-- Brand logo, active title, compact monochrome status badges -->
       <StackPanel Grid.Column="0"
                   Orientation="Horizontal"
                   VerticalAlignment="Center"
+                  ClipToBounds="False"
                   Spacing="10">
-        <Image x:Name="TitleBarLogo"
-               Width="18"
-               Height="18"
+        <Image x:Name="TitleBarLogoImage"
+               Width="28"
+               Height="28"
+               Stretch="Uniform"
+               RenderOptions.BitmapInterpolationMode="HighQuality"
                IsVisible="False"
-               VerticalAlignment="Center" />
-        <TextBlock Text="{Binding DisplayTitle}"
+               VerticalAlignment="Center">
+          <Image.Effect>
+            <DropShadowEffect BlurRadius="6"
+                              OffsetX="0"
+                              OffsetY="1"
+                              Opacity="0.35"
+                              Color="#000000" />
+          </Image.Effect>
+        </Image>
+        <TextBlock Classes="display glass-legible"
+                   Text="{Binding DisplayTitle}"
                    FontSize="{StaticResource FontSizeMd}"
                    FontWeight="SemiBold"
                    VerticalAlignment="Center"
-                   MaxWidth="460"
+                   MaxWidth="380"
                    TextTrimming="CharacterEllipsis"
-                   Foreground="{DynamicResource TextPrimaryBrush}" />
-        <Border Background="{DynamicResource BadgeSurfaceBrush}"
-                BorderBrush="{DynamicResource BorderSubtleBrush}"
-                BorderThickness="1"
-                CornerRadius="{StaticResource RadiusPill}"
-                Padding="8,2"
-                VerticalAlignment="Center">
-          <TextBlock Classes="mono"
-                     Text="{Binding ActiveBackendLabel}"
-                     FontSize="{StaticResource FontSizeXs}"
-                     Foreground="{DynamicResource TextSecondaryBrush}" />
-        </Border>
+                   Foreground="{DynamicResource GlassForegroundBrush}" />
+        <StackPanel Orientation="Horizontal"
+                    VerticalAlignment="Center"
+                    IsVisible="{Binding HasActiveMedia}"
+                    Spacing="6">
+          <Border Classes="decoder-badge"
+                  VerticalAlignment="Center"
+                  IsVisible="{Binding IsDecoderBadgeVisible}"
+                  controls:AvioTooltip.Text="Hardware / Software Video Decoding">
+            <TextBlock Classes="tnum"
+                       Text="{Binding HardwareDecodingLabel}"
+                       FontSize="{StaticResource FontSizeXs}"
+                       VerticalAlignment="Center" />
+          </Border>
+          <Border Classes="decoder-badge"
+                  VerticalAlignment="Center"
+                  IsVisible="{Binding IsSpeedBadgeVisible}"
+                  controls:AvioTooltip.Text="Playback Speed">
+            <TextBlock Classes="tnum"
+                       Text="{Binding SpeedBadgeLabel}"
+                       FontSize="{StaticResource FontSizeXs}"
+                       VerticalAlignment="Center" />
+          </Border>
+          <Border Classes="decoder-badge"
+                  VerticalAlignment="Center"
+                  IsVisible="{Binding IsResolutionBadgeVisible}"
+                  controls:AvioTooltip.Text="Video Resolution">
+            <TextBlock Classes="tnum"
+                       Text="{Binding ResolutionBadgeLabel}"
+                       FontSize="{StaticResource FontSizeXs}"
+                       VerticalAlignment="Center" />
+          </Border>
+          <Border Classes="decoder-badge"
+                  VerticalAlignment="Center"
+                  IsVisible="{Binding IsHdrBadgeVisible}"
+                  controls:AvioTooltip.Text="High Dynamic Range (HDR)">
+            <TextBlock Classes="tnum"
+                       Text="HDR"
+                       FontSize="{StaticResource FontSizeXs}"
+                       VerticalAlignment="Center" />
+          </Border>
+        </StackPanel>
       </StackPanel>
 
       <!-- Drag spacer -->
@@ -49,82 +94,76 @@
                   VerticalAlignment="Center"
                   Spacing="4">
         <Button Classes="chrome-icon"
+                Focusable="False"
                 Click="OnOpenFileClick"
-                ToolTip.Tip="Open Video (Ctrl+O)">
-          <Path Width="15"
-                Height="15"
-                Stretch="Uniform"
-                Data="{StaticResource IconFolderOpen}"
-                Fill="{Binding $parent[Button].Foreground}" />
+                controls:AvioTooltip.Text="Open Video (Ctrl+O)">
+          <materialIcons:MaterialIcon Kind="FolderOpenOutline"
+                                      Width="21"
+                                      Height="21" />
         </Button>
 
         <Button Classes="chrome-icon"
                 Classes.active="{Binding IsPinned}"
+                Focusable="False"
                 Click="OnPinClick"
-                ToolTip.Tip="Always on Top">
-          <Path Width="15"
-                Height="15"
-                Stretch="Uniform"
-                Data="{StaticResource IconPin}"
-                Fill="{Binding $parent[Button].Foreground}" />
+                controls:AvioTooltip.Text="Always on Top">
+          <materialIcons:MaterialIcon x:Name="PinIcon"
+                                      Kind="PinOutline"
+                                      Width="21"
+                                      Height="21" />
         </Button>
 
         <Button Classes="chrome-icon"
                 Classes.active="{Binding IsPlaylistDrawerOpen}"
+                Focusable="False"
                 Click="OnPlaylistClick"
-                ToolTip.Tip="Playlist (L)">
-          <Path Width="15"
-                Height="15"
-                Stretch="Uniform"
-                Data="{StaticResource IconPlaylist}"
-                Fill="{Binding $parent[Button].Foreground}" />
+                controls:AvioTooltip.Text="Playlist (L)">
+          <materialIcons:MaterialIcon Kind="FormatListBulletedSquare"
+                                      Width="21"
+                                      Height="21" />
         </Button>
 
         <Button Classes="chrome-icon"
+                Focusable="False"
                 Click="OnSettingsClick"
-                ToolTip.Tip="Settings (Ctrl+,)">
-          <Path Width="15"
-                Height="15"
-                Stretch="Uniform"
-                Data="{StaticResource IconSettings}"
-                Fill="{Binding $parent[Button].Foreground}" />
+                controls:AvioTooltip.Text="Settings (Ctrl+,)">
+          <materialIcons:MaterialIcon Kind="CogOutline"
+                                      Width="21"
+                                      Height="21" />
         </Button>
 
         <Border Width="1"
-                Height="16"
+                Height="18"
                 Margin="4,0"
                 Background="{DynamicResource BorderSubtleBrush}"
                 VerticalAlignment="Center" />
 
         <Button Classes="chrome-icon"
+                Focusable="False"
                 Click="OnMinimizeClick"
-                ToolTip.Tip="Minimize">
-          <Path Width="14"
-                Height="14"
-                Stretch="Uniform"
-                Data="{StaticResource IconMinimize}"
-                Fill="{Binding $parent[Button].Foreground}" />
+                controls:AvioTooltip.Text="Minimize">
+          <materialIcons:MaterialIcon Kind="WindowMinimize"
+                                      Width="19"
+                                      Height="19" />
         </Button>
 
         <Button Classes="chrome-icon"
+                Focusable="False"
                 Click="OnMaximizeRestoreClick"
-                ToolTip.Tip="Maximize / Restore">
-          <Path x:Name="MaximizeRestoreIcon"
-                Width="14"
-                Height="14"
-                Stretch="Uniform"
-                Data="{StaticResource IconMaximize}"
-                Fill="{Binding $parent[Button].Foreground}" />
+                controls:AvioTooltip.Text="Maximize / Restore">
+          <materialIcons:MaterialIcon x:Name="MaximizeRestoreIcon"
+                                      Kind="WindowMaximize"
+                                      Width="19"
+                                      Height="19" />
         </Button>
 
         <Button Classes="chrome-icon chrome-close"
+                Focusable="False"
                 Click="OnCloseClick"
-                ToolTip.Tip="Close">
-          <Path Width="14"
-                Height="14"
-                Stretch="Uniform"
-                Data="{StaticResource IconClose}"
-                Fill="{Binding $parent[Button].Foreground}" />
+                controls:AvioTooltip.Text="Close">
+          <materialIcons:MaterialIcon Kind="WindowClose"
+                                      Width="19"
+                                      Height="19" />
         </Button>
       </StackPanel>
     </Grid>

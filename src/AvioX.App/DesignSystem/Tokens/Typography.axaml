@@ -1,8 +1,8 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <!-- Typography tokens: Inter UI + JetBrains Mono with graceful system fallbacks -->
-  <FontFamily x:Key="FontUi">Inter, Segoe UI, Arial</FontFamily>
-  <FontFamily x:Key="FontMono">JetBrains Mono, Cascadia Mono, Consolas</FontFamily>
+  <!-- Typography tokens: bundled Plus Jakarta Sans (Display) + Inter (UI/tnum) -->
+  <FontFamily x:Key="DisplayFontFamily">avares://AvioX.App/Assets/Fonts#Plus Jakarta Sans</FontFamily>
+  <FontFamily x:Key="UiFontFamily">avares://AvioX.App/Assets/Fonts#Inter</FontFamily>
 
   <x:Double x:Key="FontSizeXs">11</x:Double>
   <x:Double x:Key="FontSizeSm">12</x:Double>

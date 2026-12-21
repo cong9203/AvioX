@@ -12,7 +12,11 @@ public interface IMediaEngine : IAsyncDisposable
     bool IsMuted { get; }
     double Speed { get; }
     (int Width, int Height) VideoSize { get; }
+    int VideoWidth { get; }
+    int VideoHeight { get; }
+    bool IsHdrContent { get; }
     string? MediaTitle { get; }
+    bool IsHardwareDecodingActive { get; }
     IReadOnlyList<MediaTrack> Tracks { get; }
     IReadOnlyList<ChapterInfo> Chapters { get; }
 
@@ -25,7 +29,9 @@ public interface IMediaEngine : IAsyncDisposable
     event EventHandler<IReadOnlyList<MediaTrack>>? TracksChanged;
     event EventHandler<IReadOnlyList<ChapterInfo>>? ChaptersChanged;
     event EventHandler<(int Width, int Height)>? VideoSizeChanged;
+    event EventHandler? VideoInfoChanged;
     event EventHandler<string?>? MediaTitleChanged;
+    event EventHandler<bool>? HardwareDecodingChanged;
     event EventHandler<string>? PlaybackError;
 
     Task LoadAsync(IMediaSource source, TimeSpan? startPosition = null, CancellationToken cancellationToken = default);

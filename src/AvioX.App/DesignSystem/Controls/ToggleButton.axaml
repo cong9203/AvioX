@@ -59,11 +59,33 @@
                     CornerRadius="{StaticResource RadiusPill}"
                     HorizontalAlignment="Left"
                     VerticalAlignment="Center"
-                    Margin="3,0"
-                    Background="{DynamicResource TextSecondaryBrush}" />
+                    Margin="3,0" />
           </Border>
         </ControlTemplate>
       </Setter>
+    </Style>
+
+    <Style Selector="^.switch:not(.no-transitions) /template/ Border#PART_Track">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.16" />
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.16" />
+        </Transitions>
+      </Setter>
+    </Style>
+
+    <Style Selector="^.switch:not(.no-transitions) /template/ Border#PART_Thumb">
+      <Setter Property="Transitions">
+        <Transitions>
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.16" Easing="CubicEaseOut" />
+          <BrushTransition Property="Background" Duration="0:0:0.16" />
+        </Transitions>
+      </Setter>
+    </Style>
+
+    <Style Selector="^.switch /template/ Border#PART_Thumb">
+      <Setter Property="RenderTransform" Value="translateX(0px)" />
+      <Setter Property="Background" Value="{DynamicResource TextSecondaryBrush}" />
     </Style>
 
     <Style Selector="^.switch:pointerover /template/ Border#PART_Track">
@@ -76,8 +98,8 @@
     </Style>
 
     <Style Selector="^.switch:checked /template/ Border#PART_Thumb">
-      <Setter Property="HorizontalAlignment" Value="Right" />
-      <Setter Property="Background" Value="{DynamicResource CanvasBackgroundBrush}" />
+      <Setter Property="RenderTransform" Value="translateX(18px)" />
+      <Setter Property="Background" Value="{DynamicResource InvertedTextBrush}" />
     </Style>
   </ControlTheme>
 </ResourceDictionary>

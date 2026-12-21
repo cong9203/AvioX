@@ -1,216 +1,231 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="using:AvioX.App.DesignSystem.Controls"
+             xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              xmlns:vm="using:AvioX.App.ViewModels"
              x:Class="AvioX.App.Views.Controls.AvioPlaybackIsland"
-             x:DataType="vm:MainWindowViewModel">
-  <controls:GlassSurface x:Name="IslandSurface"
-                         Padding="16,10,16,12"
-                         IsBlurEnabled="{Binding IsPlaybackBlurEnabled}">
-    <Grid RowDefinitions="Auto,Auto" RowSpacing="8">
-      <!-- Seekbar with chapter ticks and hover tooltip -->
-      <controls:AvioSeekSlider x:Name="SeekSlider"
-                               Grid.Row="0"
-                               PositionSeconds="{Binding PositionSeconds}"
-                               DurationSeconds="{Binding DurationSeconds}"
-                               Chapters="{Binding Chapters}"
-                               ShowChapterMarkers="{Binding ShowChapterMarkers}" />
+             x:DataType="vm:MainWindowViewModel"
+             ClipToBounds="False">
+  <Grid RowDefinitions="28,Auto,Auto"
+        RowSpacing="6"
+        ClipToBounds="False">
+    <!-- Row 0: Unclipped Floating Hover Timestamp Pill -->
+    <Canvas x:Name="SeekTooltipCanvas"
+            Grid.Row="0"
+            Height="28"
+            IsHitTestVisible="False"
+            ClipToBounds="False">
+      <Border x:Name="SeekHoverTooltip"
+              IsVisible="False"
+              Background="{DynamicResource PopupSurfaceBrush}"
+              BorderBrush="{DynamicResource BorderHairlineBrush}"
+              BorderThickness="1"
+              CornerRadius="8"
+              BoxShadow="{StaticResource ElevationPopover}"
+              Padding="8,3">
+        <TextBlock x:Name="SeekHoverTooltipText"
+                   Classes="tnum"
+                   FontSize="{StaticResource FontSizeXs}"
+                   FontWeight="Medium"
+                   Foreground="{DynamicResource TextPrimaryBrush}" />
+      </Border>
+    </Canvas>
 
-      <!-- Transport, volume, timestamps, and quick track/speed popups -->
-      <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto">
-        <!-- Left transport & volume cluster -->
-        <StackPanel Grid.Column="0"
-                    Orientation="Horizontal"
-                    VerticalAlignment="Center"
-                    Spacing="6">
-          <Button x:Name="PreviousButton"
-                  Classes="chrome-icon"
-                  IsEnabled="{Binding HasPreviousTrack}"
-                  Click="OnPreviousClick"
-                  ToolTip.Tip="Previous (Alt+Left / PageUp)">
-            <Path Width="16"
-                  Height="16"
-                  Stretch="Uniform"
-                  Data="{StaticResource IconSkipPrevious}"
-                  Fill="{Binding $parent[Button].Foreground}" />
-          </Button>
+    <!-- Row 1: Detached Full-Width Floating Progress Bar -->
+    <controls:AvioSeekSlider x:Name="SeekSlider"
+                             Grid.Row="1"
+                             PositionSeconds="{Binding PositionSeconds}"
+                             DurationSeconds="{Binding DurationSeconds}"
+                             Chapters="{Binding Chapters}"
+                             ShowChapterMarkers="{Binding ShowChapterMarkers}" />
 
-          <Button x:Name="PlayPauseButton"
-                  Classes="chrome-icon"
-                  Click="OnPlayPauseClick"
-                  ToolTip.Tip="Play / Pause (Space)">
-            <Path x:Name="PlayPauseIcon"
-                  Width="18"
-                  Height="18"
-                  Stretch="Uniform"
-                  Data="{StaticResource IconPlay}"
-                  Fill="{Binding $parent[Button].Foreground}" />
-          </Button>
-
-          <Button x:Name="NextButton"
-                  Classes="chrome-icon"
-                  IsEnabled="{Binding HasNextTrack}"
-                  Click="OnNextClick"
-                  ToolTip.Tip="Next (Alt+Right / PageDown)">
-            <Path Width="16"
-                  Height="16"
-                  Stretch="Uniform"
-                  Data="{StaticResource IconSkipNext}"
-                  Fill="{Binding $parent[Button].Foreground}" />
-          </Button>
-
-          <Button x:Name="MuteButton"
-                  Classes="chrome-icon"
-                  Click="OnMuteClick"
-                  ToolTip.Tip="Mute (M)">
-            <Path x:Name="VolumeIcon"
-                  Width="16"
-                  Height="16"
-                  Stretch="Uniform"
-                  Data="{StaticResource IconVolumeHigh}"
-                  Fill="{Binding $parent[Button].Foreground}" />
-          </Button>
-
-          <controls:AvioVolumeSlider x:Name="VolumeSlider"
-                                     Value="{Binding Volume}"
-                                     Maximum="{Binding MaxVolume}"
-                                     VerticalAlignment="Center" />
-
+    <!-- Row 2: Modular Monochrome Cinema Glass Pills (44px height) -->
+    <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto">
+      <!-- Left Cluster (spaced by 8px) -->
+      <StackPanel Grid.Column="0"
+                  Orientation="Horizontal"
+                  VerticalAlignment="Center"
+                  Spacing="8">
+        <!-- Merged [Play/Pause | Prev | Next] Glass Pill -->
+        <controls:GlassSurface Height="44"
+                               MinWidth="44"
+                               CornerRadius="{StaticResource RadiusPill}"
+                               Padding="3,0"
+                               IsBlurEnabled="{Binding IsPlaybackBlurEnabled}">
           <StackPanel Orientation="Horizontal"
                       VerticalAlignment="Center"
-                      Margin="8,0,0,0"
-                      Spacing="4">
-            <TextBlock Classes="mono"
+                      Spacing="2">
+            <Button x:Name="PlayPauseButton"
+                    Classes="pill-play"
+                    Focusable="False"
+                    Click="OnPlayPauseClick"
+                    controls:AvioTooltip.Text="Play / Pause (Space)">
+              <materialIcons:MaterialIcon x:Name="PlayPauseIcon"
+                                          Kind="Play"
+                                          Width="24"
+                                          Height="24" />
+            </Button>
+
+            <Button x:Name="PreviousButton"
+                    Classes="pill-icon"
+                    Focusable="False"
+                    IsVisible="{Binding ShowPrevNextControls}"
+                    IsEnabled="{Binding HasPreviousTrack}"
+                    Click="OnPreviousClick"
+                    controls:AvioTooltip.Text="Previous (Alt+Left / PageUp)">
+              <materialIcons:MaterialIcon Kind="SkipPrevious"
+                                          Width="22"
+                                          Height="22" />
+            </Button>
+
+            <Button x:Name="NextButton"
+                    Classes="pill-icon"
+                    Focusable="False"
+                    IsVisible="{Binding ShowPrevNextControls}"
+                    IsEnabled="{Binding HasNextTrack}"
+                    Click="OnNextClick"
+                    controls:AvioTooltip.Text="Next (Alt+Right / PageDown)">
+              <materialIcons:MaterialIcon Kind="SkipNext"
+                                          Width="22"
+                                          Height="22" />
+            </Button>
+          </StackPanel>
+        </controls:GlassSurface>
+
+        <!-- Hover-Expand [Volume Icon + Sliding Slider] Glass Pill -->
+        <controls:GlassSurface x:Name="VolumePill"
+                               Height="44"
+                               MinWidth="44"
+                               CornerRadius="{StaticResource RadiusPill}"
+                               Padding="3,0"
+                               IsBlurEnabled="{Binding IsPlaybackBlurEnabled}"
+                               PointerEntered="OnVolumePillPointerEntered"
+                               PointerExited="OnVolumePillPointerExited"
+                               PointerWheelChanged="OnVolumePillPointerWheelChanged">
+          <StackPanel Orientation="Horizontal"
+                      VerticalAlignment="Center">
+            <Button x:Name="MuteButton"
+                    Classes="pill-icon"
+                    Width="36"
+                    Height="36"
+                    MinWidth="36"
+                    MinHeight="36"
+                    Padding="0"
+                    Margin="0"
+                    CornerRadius="999"
+                    HorizontalContentAlignment="Center"
+                    VerticalContentAlignment="Center"
+                    Focusable="False"
+                    Click="OnMuteClick"
+                    controls:AvioTooltip.Text="Mute (M)">
+              <materialIcons:MaterialIcon x:Name="VolumeIcon"
+                                          Kind="VolumeHigh"
+                                          Width="21"
+                                          Height="21" />
+            </Button>
+
+            <Border x:Name="VolumeSliderHost"
+                    Width="0"
+                    Opacity="0"
+                    ClipToBounds="True"
+                    VerticalAlignment="Center">
+              <Border.Transitions>
+                <Transitions>
+                  <DoubleTransition Property="Width" Duration="0:0:0.18" Easing="CubicEaseOut" />
+                  <DoubleTransition Property="Opacity" Duration="0:0:0.15" Easing="CubicEaseOut" />
+                </Transitions>
+              </Border.Transitions>
+              <controls:AvioVolumeSlider x:Name="VolumeSlider"
+                                         Width="88"
+                                         Margin="2,0,8,0"
+                                         Value="{Binding Volume}"
+                                         Maximum="{Binding MaxVolume}"
+                                         VerticalAlignment="Center" />
+            </Border>
+          </StackPanel>
+        </controls:GlassSurface>
+
+        <!-- [Timestamp] Glass Pill -->
+        <controls:GlassSurface Height="44"
+                               CornerRadius="{StaticResource RadiusPill}"
+                               Padding="14,0"
+                               IsBlurEnabled="{Binding IsPlaybackBlurEnabled}">
+          <StackPanel Orientation="Horizontal"
+                      VerticalAlignment="Center"
+                      Spacing="5">
+            <TextBlock Classes="tnum glass-legible"
                        Text="{Binding FormattedPosition}"
                        FontSize="{StaticResource FontSizeSm}"
-                       Foreground="{DynamicResource TextPrimaryBrush}" />
-            <TextBlock Classes="mono"
+                       FontWeight="Medium"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource GlassForegroundBrush}" />
+            <TextBlock Classes="tnum glass-legible"
                        Text="/"
                        FontSize="{StaticResource FontSizeSm}"
-                       Foreground="{DynamicResource TextMutedBrush}" />
-            <TextBlock Classes="mono"
+                       FontWeight="Medium"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource GlassSecondaryForegroundBrush}" />
+            <TextBlock Classes="tnum glass-legible"
                        Text="{Binding FormattedDuration}"
                        FontSize="{StaticResource FontSizeSm}"
-                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                       FontWeight="Medium"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource GlassSecondaryForegroundBrush}" />
           </StackPanel>
-        </StackPanel>
+        </controls:GlassSurface>
+      </StackPanel>
 
-        <!-- Center spacer -->
-        <Border Grid.Column="1" Background="Transparent" />
-
-        <!-- Right speed, track switchers & fullscreen -->
-        <StackPanel Grid.Column="2"
-                    Orientation="Horizontal"
+      <!-- Right Cluster: Unified [Speed | Audio | Sub | Fullscreen] Glass Pill -->
+      <controls:GlassSurface Grid.Column="2"
+                             Height="44"
+                             CornerRadius="{StaticResource RadiusPill}"
+                             Padding="3,0"
+                             IsBlurEnabled="{Binding IsPlaybackBlurEnabled}">
+        <StackPanel Orientation="Horizontal"
                     VerticalAlignment="Center"
-                    Spacing="4">
-          <!-- Playback Speed -->
-          <Panel>
-            <Button x:Name="SpeedButton"
-                    Classes="pill"
-                    Click="OnSpeedButtonClick"
-                    ToolTip.Tip="Playback Speed">
-              <TextBlock Classes="mono"
-                         Text="{Binding SpeedLabel}"
-                         FontSize="{StaticResource FontSizeSm}"
-                         Foreground="{Binding $parent[Button].Foreground}" />
-            </Button>
-            <Popup x:Name="SpeedPopup"
-                   PlacementTarget="{Binding #SpeedButton}"
-                   Placement="Top"
-                   VerticalOffset="-10"
-                   IsLightDismissEnabled="True"
-                   Opened="OnPopupOpened"
-                   Closed="OnPopupClosed">
-              <Border Background="{DynamicResource PopupSurfaceBrush}"
-                      BorderBrush="{DynamicResource BorderHairlineBrush}"
-                      BorderThickness="1"
-                      CornerRadius="12"
-                      BoxShadow="{StaticResource ElevationPopover}"
-                      Padding="6"
-                      MinWidth="112">
-                <StackPanel x:Name="SpeedMenuPanel" Spacing="2" />
-              </Border>
-            </Popup>
-          </Panel>
+                    Spacing="2">
+          <Button x:Name="SpeedButton"
+                  Classes="pill-icon"
+                  Focusable="False"
+                  Click="OnSpeedButtonClick"
+                  controls:AvioTooltip.Text="{Binding SpeedTooltip}">
+            <materialIcons:MaterialIcon Kind="PlaySpeed"
+                                        Width="22"
+                                        Height="22" />
+          </Button>
 
-          <!-- Audio Tracks -->
-          <Panel>
-            <Button x:Name="AudioButton"
-                    Classes="chrome-icon"
-                    Click="OnAudioButtonClick"
-                    ToolTip.Tip="Audio Track">
-              <Path Width="16"
-                    Height="16"
-                    Stretch="Uniform"
-                    Data="{StaticResource IconAudioTrack}"
-                    Fill="{Binding $parent[Button].Foreground}" />
-            </Button>
-            <Popup x:Name="AudioPopup"
-                   PlacementTarget="{Binding #AudioButton}"
-                   Placement="Top"
-                   VerticalOffset="-10"
-                   IsLightDismissEnabled="True"
-                   Opened="OnPopupOpened"
-                   Closed="OnPopupClosed">
-              <Border Background="{DynamicResource PopupSurfaceBrush}"
-                      BorderBrush="{DynamicResource BorderHairlineBrush}"
-                      BorderThickness="1"
-                      CornerRadius="12"
-                      BoxShadow="{StaticResource ElevationPopover}"
-                      Padding="6"
-                      MinWidth="200"
-                      MaxWidth="320">
-                <StackPanel x:Name="AudioMenuPanel" Spacing="2" />
-              </Border>
-            </Popup>
-          </Panel>
+          <Button x:Name="AudioButton"
+                  Classes="pill-icon"
+                  Focusable="False"
+                  Click="OnAudioButtonClick"
+                  controls:AvioTooltip.Text="Audio Track">
+            <materialIcons:MaterialIcon Kind="VolumeSource"
+                                        Width="22"
+                                        Height="22" />
+          </Button>
 
-          <!-- Subtitle Tracks -->
-          <Panel>
-            <Button x:Name="SubtitleButton"
-                    Classes="chrome-icon"
-                    Click="OnSubtitleButtonClick"
-                    ToolTip.Tip="Subtitles">
-              <Path Width="16"
-                    Height="16"
-                    Stretch="Uniform"
-                    Data="{StaticResource IconSubtitles}"
-                    Fill="{Binding $parent[Button].Foreground}" />
-            </Button>
-            <Popup x:Name="SubtitlePopup"
-                   PlacementTarget="{Binding #SubtitleButton}"
-                   Placement="Top"
-                   VerticalOffset="-10"
-                   IsLightDismissEnabled="True"
-                   Opened="OnPopupOpened"
-                   Closed="OnPopupClosed">
-              <Border Background="{DynamicResource PopupSurfaceBrush}"
-                      BorderBrush="{DynamicResource BorderHairlineBrush}"
-                      BorderThickness="1"
-                      CornerRadius="12"
-                      BoxShadow="{StaticResource ElevationPopover}"
-                      Padding="6"
-                      MinWidth="220"
-                      MaxWidth="340">
-                <StackPanel x:Name="SubtitleMenuPanel" Spacing="2" />
-              </Border>
-            </Popup>
-          </Panel>
+          <Button x:Name="SubtitleButton"
+                  Classes="pill-icon"
+                  Focusable="False"
+                  Click="OnSubtitleButtonClick"
+                  controls:AvioTooltip.Text="Subtitles">
+            <materialIcons:MaterialIcon Kind="SubtitlesOutline"
+                                        Width="21"
+                                        Height="21" />
+          </Button>
 
-          <!-- Fullscreen -->
           <Button x:Name="FullscreenButton"
-                  Classes="chrome-icon"
+                  Classes="pill-icon"
+                  Focusable="False"
                   Click="OnFullscreenClick"
-                  ToolTip.Tip="Fullscreen (F)">
-            <Path x:Name="FullscreenIcon"
-                  Width="16"
-                  Height="16"
-                  Stretch="Uniform"
-                  Data="{StaticResource IconFullscreen}"
-                  Fill="{Binding $parent[Button].Foreground}" />
+                  controls:AvioTooltip.Text="Fullscreen (F)">
+            <materialIcons:MaterialIcon x:Name="FullscreenIcon"
+                                        Kind="Fullscreen"
+                                        Width="22"
+                                        Height="22" />
           </Button>
         </StackPanel>
-      </Grid>
+      </controls:GlassSurface>
     </Grid>
-  </controls:GlassSurface>
+  </Grid>
 </UserControl>

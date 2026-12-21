@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -8,6 +7,8 @@ using AvioX.Core.Formatting;
 using AvioX.Core.Models;
 
 namespace AvioX.App.DesignSystem.Controls;
+
+public readonly record struct SeekHoverState(bool IsVisible, string Label, double AnchorX);
 
 public sealed partial class AvioSeekSlider : Control
 {
@@ -32,7 +33,7 @@ public sealed partial class AvioSeekSlider : Control
 
     public AvioSeekSlider()
     {
-        Height = 24;
+        Height = 20;
         ClipToBounds = false;
         Cursor = new Cursor(StandardCursorType.Hand);
     }
@@ -54,6 +55,8 @@ public sealed partial class AvioSeekSlider : Control
     public event EventHandler<double>? SeekRequested;
 
     public event EventHandler<bool>? DragStateChanged;
+
+    public event EventHandler<SeekHoverState>? HoverStateChanged;
 
     public override void Render(DrawingContext context)
     {
@@ -118,12 +121,6 @@ public sealed partial class AvioSeekSlider : Control
             Point thumbCenter = new(trackLeft + fillWidth, height / 2.0);
             context.DrawEllipse(fillBrush, null, thumbCenter, thumbRadius, thumbRadius);
         }
-
-        // Floating hover / scrub time tooltip
-        if ((_isHovering || _isDragging) && duration > 0.0)
-        {
-            RenderHoverTooltip(context, width, trackLeft, trackWidth, duration);
-        }
     }
 
     protected override void OnPointerEntered(PointerEventArgs e)
@@ -131,6 +128,7 @@ public sealed partial class AvioSeekSlider : Control
         base.OnPointerEntered(e);
         _isHovering = true;
         UpdateHoverFromPoint(e.GetPosition(this));
+        EmitHoverState();
         InvalidateVisual();
     }
 
@@ -138,6 +136,7 @@ public sealed partial class AvioSeekSlider : Control
     {
         base.OnPointerExited(e);
         _isHovering = false;
+        EmitHoverState();
         InvalidateVisual();
     }
 
@@ -160,6 +159,7 @@ public sealed partial class AvioSeekSlider : Control
         _lastDragSeekTimestamp = Stopwatch.GetTimestamp();
 
         SeekRequested?.Invoke(this, targetSeconds);
+        EmitHoverState();
         InvalidateVisual();
         e.Handled = true;
     }
@@ -185,6 +185,7 @@ public sealed partial class AvioSeekSlider : Control
             }
         }
 
+        EmitHoverState();
         InvalidateVisual();
     }
 
@@ -203,6 +204,7 @@ public sealed partial class AvioSeekSlider : Control
         SetDragging(false);
 
         SeekRequested?.Invoke(this, finalSeconds);
+        EmitHoverState();
         InvalidateVisual();
         e.Handled = true;
     }
@@ -213,6 +215,7 @@ public sealed partial class AvioSeekSlider : Control
         if (_isDragging)
         {
             SetDragging(false);
+            EmitHoverState();
             InvalidateVisual();
         }
     }
@@ -234,6 +237,32 @@ public sealed partial class AvioSeekSlider : Control
         _hoverSeconds = PointToSeconds(point.X);
     }
 
+    private void EmitHoverState()
+    {
+        double duration = DurationSeconds;
+        if ((!_isHovering && !_isDragging) || duration <= 0.0 || Bounds.Width <= HorizontalPadding * 2)
+        {
+            HoverStateChanged?.Invoke(this, new SeekHoverState(false, string.Empty, 0.0));
+            return;
+        }
+
+        double targetSec = _isDragging ? _dragSeconds : _hoverSeconds;
+        bool forceHours = duration >= 3600.0;
+        string timeText = TimeFormatter.FormatTimestamp(targetSec, forceHours);
+        string? chapterTitle = FindChapterTitle(targetSec);
+        string label = string.IsNullOrWhiteSpace(chapterTitle)
+            ? timeText
+            : $"{timeText} · {chapterTitle}";
+
+        double trackLeft = HorizontalPadding;
+        double trackWidth = Bounds.Width - (HorizontalPadding * 2);
+        double anchorX = _isDragging
+            ? trackLeft + (trackWidth * Math.Clamp(_dragSeconds / duration, 0.0, 1.0))
+            : Math.Clamp(_hoverX, trackLeft, trackLeft + trackWidth);
+
+        HoverStateChanged?.Invoke(this, new SeekHoverState(true, label, anchorX));
+    }
+
     private double PointToSeconds(double x)
     {
         double duration = DurationSeconds;
@@ -245,46 +274,6 @@ public sealed partial class AvioSeekSlider : Control
         double trackWidth = Bounds.Width - (HorizontalPadding * 2);
         double fraction = Math.Clamp((x - HorizontalPadding) / trackWidth, 0.0, 1.0);
         return fraction * duration;
-    }
-
-    private void RenderHoverTooltip(DrawingContext context, double controlWidth, double trackLeft, double trackWidth, double duration)
-    {
-        double targetSec = _isDragging ? _dragSeconds : _hoverSeconds;
-        bool forceHours = duration >= 3600.0;
-        string timeText = TimeFormatter.FormatTimestamp(targetSec, forceHours);
-        string? chapterTitle = FindChapterTitle(targetSec);
-        string label = string.IsNullOrWhiteSpace(chapterTitle)
-            ? timeText
-            : $"{timeText} · {chapterTitle}";
-
-        FontFamily fontFamily = ResolveFontFamily("FontMono", new FontFamily("JetBrains Mono, Cascadia Mono, Consolas"));
-        IBrush textBrush = ResolveBrush("TextPrimaryBrush", Brushes.White);
-        IBrush bgBrush = ResolveBrush("PopupSurfaceBrush", new SolidColorBrush(Color.Parse("#F5161618")));
-        IBrush borderBrush = ResolveBrush("BorderHairlineBrush", new SolidColorBrush(Color.Parse("#1FFFFFFF")));
-
-        FormattedText formatted = new(
-            label,
-            CultureInfo.InvariantCulture,
-            FlowDirection.LeftToRight,
-            new Typeface(fontFamily, FontStyle.Normal, FontWeight.Medium),
-            11.0,
-            textBrush);
-
-        double padX = 8.0;
-        double padY = 4.0;
-        double boxWidth = formatted.Width + (padX * 2);
-        double boxHeight = formatted.Height + (padY * 2);
-
-        double anchorX = _isDragging
-            ? trackLeft + (trackWidth * Math.Clamp(_dragSeconds / duration, 0.0, 1.0))
-            : Math.Clamp(_hoverX, trackLeft, trackLeft + trackWidth);
-
-        double boxX = Math.Clamp(anchorX - (boxWidth / 2.0), 0.0, Math.Max(0.0, controlWidth - boxWidth));
-        double boxY = -boxHeight - 8.0;
-
-        Rect boxRect = new(boxX, boxY, boxWidth, boxHeight);
-        context.DrawRectangle(bgBrush, new Pen(borderBrush, 1.0), boxRect, 6.0, 6.0);
-        context.DrawText(formatted, new Point(boxX + padX, boxY + padY));
     }
 
     private string? FindChapterTitle(double seconds)
@@ -315,16 +304,6 @@ public sealed partial class AvioSeekSlider : Control
         if (this.TryFindResource(key, ActualThemeVariant, out object? resource) && resource is IBrush brush)
         {
             return brush;
-        }
-
-        return fallback;
-    }
-
-    private FontFamily ResolveFontFamily(string key, FontFamily fallback)
-    {
-        if (this.TryFindResource(key, ActualThemeVariant, out object? resource) && resource is FontFamily family)
-        {
-            return family;
         }
 
         return fallback;

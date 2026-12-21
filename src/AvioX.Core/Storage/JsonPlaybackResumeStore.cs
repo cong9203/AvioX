@@ -202,27 +202,29 @@ public sealed class JsonPlaybackResumeStore : IResumeStore, IDisposable
         {
             try
             {
-                await using FileStream stream = new(
+                FileStream stream = new(
                     _resumeFilePath,
                     FileMode.Open,
                     FileAccess.Read,
                     FileShare.Read);
-
-                if (stream.Length > 0)
+                await using (stream.ConfigureAwait(false))
                 {
-                    Dictionary<string, ResumeRecord>? parsed =
-                        await JsonSerializer.DeserializeAsync<Dictionary<string, ResumeRecord>>(
-                            stream,
-                            SerializerOptions,
-                            cancellationToken).ConfigureAwait(false);
-
-                    if (parsed is not null)
+                    if (stream.Length > 0)
                     {
-                        foreach (KeyValuePair<string, ResumeRecord> kvp in parsed)
+                        Dictionary<string, ResumeRecord>? parsed =
+                            await JsonSerializer.DeserializeAsync<Dictionary<string, ResumeRecord>>(
+                                stream,
+                                SerializerOptions,
+                                cancellationToken).ConfigureAwait(false);
+
+                        if (parsed is not null)
                         {
-                            if (!string.IsNullOrWhiteSpace(kvp.Key) && kvp.Value is not null)
+                            foreach (KeyValuePair<string, ResumeRecord> kvp in parsed)
                             {
-                                result[NormalizeKey(kvp.Key)] = kvp.Value;
+                                if (!string.IsNullOrWhiteSpace(kvp.Key) && kvp.Value is not null)
+                                {
+                                    result[NormalizeKey(kvp.Key)] = kvp.Value;
+                                }
                             }
                         }
                     }
@@ -258,13 +260,14 @@ public sealed class JsonPlaybackResumeStore : IResumeStore, IDisposable
 
         try
         {
-            await using (FileStream stream = new(
+            FileStream stream = new(
                 tempPath,
                 FileMode.CreateNew,
                 FileAccess.Write,
                 FileShare.None,
                 bufferSize: 4096,
-                useAsync: true))
+                useAsync: true);
+            await using (stream.ConfigureAwait(false))
             {
                 await JsonSerializer.SerializeAsync(
                     stream,

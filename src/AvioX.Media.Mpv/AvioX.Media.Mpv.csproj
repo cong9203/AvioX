@@ -8,5 +8,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\AvioX.Core\AvioX.Core.csproj" />
+    <InternalsVisibleTo Include="AvioX.Tests" />
   </ItemGroup>
 </Project>

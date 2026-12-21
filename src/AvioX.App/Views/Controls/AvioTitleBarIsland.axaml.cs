@@ -6,12 +6,13 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.VisualTree;
+using Material.Icons;
 
 namespace AvioX.App.Views.Controls;
 
 public sealed partial class AvioTitleBarIsland : UserControl, IDisposable
 {
-    private static readonly Uri AppLogoUri = new("avares://AvioX.App/Assets/app.png");
+    private static readonly Uri AppLogoUri = new("avares://AvioX.App/Assets/app-glyph.png");
 
     private Bitmap? _logoBitmap;
 
@@ -32,12 +33,16 @@ public sealed partial class AvioTitleBarIsland : UserControl, IDisposable
 
     public void UpdateMaximizeRestoreIcon(bool isMaximized)
     {
-        string iconKey = isMaximized ? "IconRestore" : "IconMaximize";
-        if (this.TryFindResource(iconKey, ActualThemeVariant, out object? resource) &&
-            resource is StreamGeometry geometry)
-        {
-            MaximizeRestoreIcon.Data = geometry;
-        }
+        MaximizeRestoreIcon.Kind = isMaximized
+            ? MaterialIconKind.WindowRestore
+            : MaterialIconKind.WindowMaximize;
+    }
+
+    public void UpdatePinIcon(bool isPinned)
+    {
+        PinIcon.Kind = isPinned
+            ? MaterialIconKind.Pin
+            : MaterialIconKind.PinOutline;
     }
 
     public void Dispose()
@@ -52,8 +57,8 @@ public sealed partial class AvioTitleBarIsland : UserControl, IDisposable
         {
             using Stream logoStream = AssetLoader.Open(AppLogoUri);
             _logoBitmap = new Bitmap(logoStream);
-            TitleBarLogo.Source = _logoBitmap;
-            TitleBarLogo.IsVisible = true;
+            TitleBarLogoImage.Source = _logoBitmap;
+            TitleBarLogoImage.IsVisible = true;
         }
     }
 

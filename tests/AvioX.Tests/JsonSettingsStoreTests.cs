@@ -27,7 +27,7 @@ public sealed class JsonSettingsStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task SaveAndLoadRoundTripsAllTwentyProperties()
+    public async Task SaveAndLoadRoundTripsAllTwentyThreeProperties()
     {
         string path = Path.Combine(_tempDir, "settings.json");
         JsonSettingsStore store = new(path);
@@ -53,7 +53,10 @@ public sealed class JsonSettingsStoreTests : IDisposable
             EnableLiveBlur = false,
             ControlsAutoHideSeconds = 4.0,
             ShowChapterMarkers = false,
-            WindowResizeBehavior = WindowResizeBehavior.FitVideoAspectRatio
+            WindowResizeBehavior = WindowResizeBehavior.FitVideoAspectRatio,
+            ShowSpeedBadge = false,
+            ShowResolutionBadge = false,
+            ShowHdrBadge = false
         };
 
         AppSettings? changedEventPayload = null;
@@ -73,6 +76,46 @@ public sealed class JsonSettingsStoreTests : IDisposable
         AppSettings reloaded = await reloadedStore.LoadAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(custom, reloaded);
+    }
+
+    [Fact]
+    public async Task LoadAsyncIsBackwardCompatibleWithLegacyTwentyPropertyJson()
+    {
+        string path = Path.Combine(_tempDir, "legacy-settings.json");
+        const string legacyJson = """
+            {
+              "AutoResumeEnabled": false,
+              "AutoLoadFolderToPlaylist": true,
+              "SeekStepSeconds": 10,
+              "EndOfPlaybackAction": "Pause",
+              "PauseOnMinimize": false,
+              "RenderingBackend": "Angle",
+              "HardwareDecodingMode": "Software",
+              "HdrToneMapping": "Spline",
+              "PreferredAudioLanguages": "jpn",
+              "MaxVolumePercent": 150,
+              "PreferredSubtitleLanguages": "eng",
+              "ExternalSubtitleAutoLoad": "Exact",
+              "SubtitleFontFamily": "Inter",
+              "SubtitleFontScalePercent": 110,
+              "SubtitleVerticalMarginPercent": 8,
+              "AppTheme": "Light",
+              "EnableLiveBlur": false,
+              "ControlsAutoHideSeconds": 4.0,
+              "ShowChapterMarkers": false,
+              "WindowResizeBehavior": "FitVideoAspectRatio"
+            }
+            """;
+        await File.WriteAllTextAsync(path, legacyJson, TestContext.Current.CancellationToken);
+
+        JsonSettingsStore store = new(path);
+        AppSettings loaded = await store.LoadAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(RenderingBackend.Angle, loaded.RenderingBackend);
+        Assert.Equal(AppTheme.Light, loaded.AppTheme);
+        Assert.True(loaded.ShowSpeedBadge);
+        Assert.True(loaded.ShowResolutionBadge);
+        Assert.True(loaded.ShowHdrBadge);
     }
 
     [Fact]

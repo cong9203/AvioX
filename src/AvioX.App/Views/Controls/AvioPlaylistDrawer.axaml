@@ -1,10 +1,12 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="using:AvioX.App.DesignSystem.Controls"
+             xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              xmlns:vm="using:AvioX.App.ViewModels"
              x:Class="AvioX.App.Views.Controls.AvioPlaylistDrawer"
              x:DataType="vm:MainWindowViewModel"
-             Width="320">
+             Width="320"
+             ClipToBounds="False">
   <controls:GlassSurface x:Name="DrawerSurface"
                          Padding="12"
                          IsBlurEnabled="{Binding IsPlaylistDrawerBlurEnabled}">
@@ -15,7 +17,8 @@
                     Orientation="Horizontal"
                     VerticalAlignment="Center"
                     Spacing="8">
-          <TextBlock Text="Playlist"
+          <TextBlock Classes="display"
+                     Text="Playlist"
                      FontSize="{StaticResource FontSizeMd}"
                      FontWeight="SemiBold"
                      VerticalAlignment="Center"
@@ -26,22 +29,22 @@
                   CornerRadius="{StaticResource RadiusPill}"
                   Padding="8,2"
                   VerticalAlignment="Center">
-            <TextBlock Classes="mono"
+            <TextBlock Classes="tnum"
                        Text="{Binding PlaylistCountLabel}"
                        FontSize="{StaticResource FontSizeXs}"
+                       FontWeight="Medium"
                        Foreground="{DynamicResource TextSecondaryBrush}" />
           </Border>
         </StackPanel>
 
         <Button Grid.Column="1"
                 Classes="chrome-icon"
+                Focusable="False"
                 Click="OnCloseClick"
-                ToolTip.Tip="Close Playlist (L)">
-          <Path Width="14"
-                Height="14"
-                Stretch="Uniform"
-                Data="{StaticResource IconClose}"
-                Fill="{Binding $parent[Button].Foreground}" />
+                controls:AvioTooltip.Text="Close Playlist (L)">
+          <materialIcons:MaterialIcon Kind="Close"
+                                      Width="16"
+                                      Height="16" />
         </Button>
       </Grid>
 
@@ -52,26 +55,24 @@
                     Spacing="4">
           <Button Classes="chrome-icon"
                   Classes.active="{Binding IsShuffleEnabled}"
+                  Focusable="False"
                   Click="OnShuffleClick"
-                  ToolTip.Tip="Shuffle">
-            <Path Width="15"
-                  Height="15"
-                  Stretch="Uniform"
-                  Data="{StaticResource IconShuffle}"
-                  Fill="{Binding $parent[Button].Foreground}" />
+                  controls:AvioTooltip.Text="Shuffle">
+            <materialIcons:MaterialIcon Kind="ShuffleVariant"
+                                        Width="18"
+                                        Height="18" />
           </Button>
 
           <Button x:Name="RepeatButton"
                   Classes="chrome-icon"
                   Classes.active="{Binding IsRepeatActive}"
+                  Focusable="False"
                   Click="OnRepeatClick"
-                  ToolTip.Tip="{Binding RepeatModeTooltip}">
-            <Path x:Name="RepeatIcon"
-                  Width="15"
-                  Height="15"
-                  Stretch="Uniform"
-                  Data="{StaticResource IconRepeat}"
-                  Fill="{Binding $parent[Button].Foreground}" />
+                  controls:AvioTooltip.Text="{Binding RepeatModeTooltip}">
+            <materialIcons:MaterialIcon x:Name="RepeatIcon"
+                                        Kind="Repeat"
+                                        Width="18"
+                                        Height="18" />
           </Button>
         </StackPanel>
 
@@ -79,24 +80,22 @@
                     Orientation="Horizontal"
                     Spacing="4">
           <Button Classes="chrome-icon"
+                  Focusable="False"
                   Click="OnAddFilesClick"
-                  ToolTip.Tip="Add Video Files">
-            <Path Width="16"
-                  Height="16"
-                  Stretch="Uniform"
-                  Data="{StaticResource IconAdd}"
-                  Fill="{Binding $parent[Button].Foreground}" />
+                  controls:AvioTooltip.Text="Add Video Files">
+            <materialIcons:MaterialIcon Kind="Plus"
+                                        Width="18"
+                                        Height="18" />
           </Button>
 
           <Button Classes="chrome-icon"
+                  Focusable="False"
                   Click="OnClearClick"
                   IsEnabled="{Binding HasPlaylistItems}"
-                  ToolTip.Tip="Clear Playlist">
-            <Path Width="16"
-                  Height="16"
-                  Stretch="Uniform"
-                  Data="{StaticResource IconClearAll}"
-                  Fill="{Binding $parent[Button].Foreground}" />
+                  controls:AvioTooltip.Text="Clear Playlist">
+            <materialIcons:MaterialIcon Kind="TrashCanOutline"
+                                        Width="18"
+                                        Height="18" />
           </Button>
         </StackPanel>
       </Grid>
@@ -116,6 +115,7 @@
                   <Button Grid.Column="0"
                           Classes="menu-item"
                           Classes.active="{Binding IsActive}"
+                          Focusable="False"
                           Tag="{Binding Index}"
                           Click="OnItemClick"
                           Padding="8,7">
@@ -128,9 +128,10 @@
                               Background="{DynamicResource SliderFillBrush}"
                               IsVisible="{Binding IsActive}" />
                       <TextBlock Grid.Column="1"
-                                 Classes="mono"
+                                 Classes="tnum"
                                  Text="{Binding IndexLabel}"
                                  FontSize="{StaticResource FontSizeXs}"
+                                 FontWeight="Medium"
                                  VerticalAlignment="Center"
                                  Foreground="{DynamicResource TextMutedBrush}" />
                       <TextBlock Grid.Column="2"
@@ -144,16 +145,15 @@
 
                   <Button Grid.Column="1"
                           Classes="chrome-icon"
+                          Focusable="False"
                           Width="26"
                           Height="26"
                           Tag="{Binding Index}"
                           Click="OnItemRemoveClick"
-                          ToolTip.Tip="Remove">
-                    <Path Width="10"
-                          Height="10"
-                          Stretch="Uniform"
-                          Data="{StaticResource IconClose}"
-                          Fill="{Binding $parent[Button].Foreground}" />
+                          controls:AvioTooltip.Text="Remove">
+                    <materialIcons:MaterialIcon Kind="Close"
+                                                Width="14"
+                                                Height="14" />
                   </Button>
                 </Grid>
               </DataTemplate>

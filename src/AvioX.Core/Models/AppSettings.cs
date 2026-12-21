@@ -35,6 +35,11 @@ public sealed record AppSettings
     public bool ShowChapterMarkers { get; init; } = true;
     public WindowResizeBehavior WindowResizeBehavior { get; init; } = WindowResizeBehavior.KeepCurrentSize;
 
+    // Title Bar Badges (3)
+    public bool ShowSpeedBadge { get; init; } = true;
+    public bool ShowResolutionBadge { get; init; } = true;
+    public bool ShowHdrBadge { get; init; } = true;
+
     public static AppSettings Default => new();
 
     public AppSettings Normalize()

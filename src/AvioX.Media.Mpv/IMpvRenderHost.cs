@@ -15,5 +15,7 @@ public interface IMpvRenderHost : IAsyncDisposable
 
     void RequestRedraw();
 
+    void BeginShutdown();
+
     void Deinitialize();
 }

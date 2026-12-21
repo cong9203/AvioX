@@ -8,12 +8,12 @@ namespace AvioX.Tests;
 public sealed class SettingsViewModelTests
 {
     [Fact]
-    public async Task AllTwentyPropertiesLoadEditAndPersistCleanly()
+    public async Task AllTwentyThreePropertiesLoadEditAndPersistCleanly()
     {
         InMemorySettingsStore store = new();
         SettingsViewModel vm = new(store);
 
-        // Edit all 20 locked AppSettings properties
+        // Edit all 23 AppSettings properties
         vm.AutoResumeEnabled = false;
         vm.AutoLoadFolderToPlaylist = false;
         vm.SeekStepSeconds = 15;
@@ -37,6 +37,10 @@ public sealed class SettingsViewModelTests
         vm.ControlsAutoHideSeconds = 4.0;
         vm.ShowChapterMarkers = false;
         vm.WindowResizeBehavior = WindowResizeBehavior.FitVideoAspectRatio;
+
+        vm.ShowSpeedBadge = false;
+        vm.ShowResolutionBadge = false;
+        vm.ShowHdrBadge = false;
 
         await vm.CommitTextSettingsAsync(TestContext.Current.CancellationToken);
 
@@ -64,6 +68,10 @@ public sealed class SettingsViewModelTests
         Assert.Equal(4.0, saved.ControlsAutoHideSeconds);
         Assert.False(saved.ShowChapterMarkers);
         Assert.Equal(WindowResizeBehavior.FitVideoAspectRatio, saved.WindowResizeBehavior);
+
+        Assert.False(saved.ShowSpeedBadge);
+        Assert.False(saved.ShowResolutionBadge);
+        Assert.False(saved.ShowHdrBadge);
     }
 
     [Fact]
@@ -86,6 +94,9 @@ public sealed class SettingsViewModelTests
 
         vm.AppTheme = AppTheme.Light;
         vm.MaxVolumePercent = 150;
+        vm.ShowSpeedBadge = false;
+        vm.ShowResolutionBadge = false;
+        vm.ShowHdrBadge = false;
         await vm.ResetToDefaultsAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(AppSettings.Default, store.Current);
@@ -93,7 +104,52 @@ public sealed class SettingsViewModelTests
         Assert.Equal(100, vm.MaxVolumePercent);
         Assert.Equal(100, vm.SubtitleFontScalePercent);
         Assert.Equal(5, vm.SubtitleVerticalMarginPercent);
+        Assert.True(vm.ShowSpeedBadge);
+        Assert.True(vm.ShowResolutionBadge);
+        Assert.True(vm.ShowHdrBadge);
         Assert.False(vm.IsResetConfirmationVisible);
+    }
+
+    [Fact]
+    public void ShortcutsListIsPopulatedWithNonEmptyKeyAndActionEntries()
+    {
+        InMemorySettingsStore store = new();
+        SettingsViewModel vm = new(store);
+
+        Assert.NotEmpty(vm.Shortcuts);
+        Assert.True(vm.Shortcuts.Count >= 10);
+        Assert.All(vm.Shortcuts, entry =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(entry.Keys));
+            Assert.False(string.IsNullOrWhiteSpace(entry.Action));
+        });
+    }
+
+    [Theory]
+    [InlineData(0, true, false, false, false, false)]
+    [InlineData(1, false, true, false, false, false)]
+    [InlineData(2, false, false, true, false, false)]
+    [InlineData(3, false, false, false, true, false)]
+    [InlineData(4, false, false, false, false, true)]
+    public void FiveSidebarTabsToggleMutuallyExclusively(
+        int tabIndex,
+        bool expectedGeneral,
+        bool expectedVideo,
+        bool expectedAudioSubtitles,
+        bool expectedShortcuts,
+        bool expectedAbout)
+    {
+        InMemorySettingsStore store = new();
+        SettingsViewModel vm = new(store)
+        {
+            SelectedTabIndex = tabIndex
+        };
+
+        Assert.Equal(expectedGeneral, vm.IsTabGeneral);
+        Assert.Equal(expectedVideo, vm.IsTabVideo);
+        Assert.Equal(expectedAudioSubtitles, vm.IsTabAudioSubtitles);
+        Assert.Equal(expectedShortcuts, vm.IsTabShortcuts);
+        Assert.Equal(expectedAbout, vm.IsTabAbout);
     }
 
     private sealed class InMemorySettingsStore : ISettingsStore

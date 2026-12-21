@@ -3,6 +3,7 @@
         xmlns:appControls="using:AvioX.App.Controls"
         xmlns:dsControls="using:AvioX.App.DesignSystem.Controls"
         xmlns:islandControls="using:AvioX.App.Views.Controls"
+        xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
         xmlns:vm="using:AvioX.App.ViewModels"
         x:Class="AvioX.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
@@ -12,12 +13,20 @@
         MinWidth="640"
         MinHeight="360"
         WindowStartupLocation="CenterScreen"
-        WindowDecorations="BorderOnly"
+        WindowDecorations="Full"
         ExtendClientAreaToDecorationsHint="True"
         ExtendClientAreaTitleBarHeightHint="-1"
+        UseLayoutRounding="True"
+        TextOptions.TextRenderingMode="Antialias"
+        TextOptions.TextHintingMode="Strong"
         DragDrop.AllowDrop="True"
         Background="{DynamicResource CanvasBackgroundBrush}">
-  <Grid x:Name="RootGrid">
+  <Grid x:Name="RootGrid" Opacity="0">
+    <Grid.Transitions>
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="0:0:0.18" Easing="CubicEaseOut" />
+      </Transitions>
+    </Grid.Transitions>
     <!-- Full-Bleed OpenGL libmpv Video Surface -->
     <appControls:MpvVideoView x:Name="VideoView"
                               HorizontalAlignment="Stretch"
@@ -34,15 +43,29 @@
     <StackPanel HorizontalAlignment="Center"
                 VerticalAlignment="Center"
                 Spacing="12"
+                ClipToBounds="False"
+                TextOptions.TextRenderingMode="SubpixelAntialias"
+                TextOptions.TextHintingMode="Strong"
                 IsVisible="{Binding IsIdleOverlayVisible}">
-      <Image x:Name="IdleBrandLogo"
-             Width="48"
-             Height="48"
-             Opacity="0.88"
+      <Image x:Name="IdleBrandLogoImage"
+             Width="56"
+             Height="56"
+             Stretch="Uniform"
+             RenderOptions.BitmapInterpolationMode="HighQuality"
+             Opacity="0.94"
              IsVisible="False"
              HorizontalAlignment="Center"
-             Margin="0,0,0,4" />
-      <TextBlock Text="{Binding IdleHeadline}"
+             Margin="0,0,0,4">
+        <Image.Effect>
+          <DropShadowEffect BlurRadius="10"
+                            OffsetX="0"
+                            OffsetY="2"
+                            Opacity="0.35"
+                            Color="#000000" />
+        </Image.Effect>
+      </Image>
+      <TextBlock Classes="display"
+                 Text="{Binding IdleHeadline}"
                  FontSize="{StaticResource FontSizeXl}"
                  FontWeight="SemiBold"
                  LetterSpacing="1.5"
@@ -53,6 +76,7 @@
                  HorizontalAlignment="Center"
                  Foreground="{DynamicResource TextMutedBrush}" />
       <Button Classes="primary-action"
+              Focusable="False"
               HorizontalAlignment="Center"
               Margin="0,8,0,0"
               Click="OnIdleOpenVideoClick"
@@ -68,12 +92,12 @@
                              IsBlurEnabled="False">
       <StackPanel Spacing="12">
         <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-          <Path Width="18"
-                Height="18"
-                Stretch="Uniform"
-                Data="{StaticResource IconWarning}"
-                Fill="{DynamicResource TextPrimaryBrush}" />
-          <TextBlock Text="Native Media Engine Missing"
+          <materialIcons:MaterialIcon Kind="AlertOutline"
+                                      Width="18"
+                                      Height="18"
+                                      Foreground="{DynamicResource TextPrimaryBrush}" />
+          <TextBlock Classes="display"
+                     Text="Native Media Engine Missing"
                      FontSize="{StaticResource FontSizeLg}"
                      FontWeight="SemiBold"
                      Foreground="{DynamicResource TextPrimaryBrush}" />
@@ -89,12 +113,12 @@
                 CornerRadius="{StaticResource RadiusControl}"
                 Padding="12,10">
           <StackPanel Spacing="4">
-            <TextBlock Classes="mono"
+            <TextBlock Classes="tnum"
                        FontSize="{StaticResource FontSizeSm}"
+                       FontWeight="Medium"
                        Foreground="{DynamicResource TextPrimaryBrush}"
                        Text="native/win-x64/libmpv-2.dll" />
-            <TextBlock Classes="mono"
-                       FontSize="{StaticResource FontSizeSm}"
+            <TextBlock FontSize="{StaticResource FontSizeSm}"
                        Foreground="{DynamicResource TextSecondaryBrush}"
                        Text="or place libmpv-2.dll next to AvioX.App.exe" />
           </StackPanel>
@@ -124,7 +148,8 @@
             BorderThickness="2"
             CornerRadius="{StaticResource RadiusIsland}"
             Margin="16">
-      <TextBlock Text="Drop video or subtitle file"
+      <TextBlock Classes="display"
+                 Text="Drop video or subtitle file"
                  HorizontalAlignment="Center"
                  VerticalAlignment="Center"
                  FontSize="{StaticResource FontSizeLg}"
@@ -132,10 +157,10 @@
                  Foreground="{DynamicResource TextPrimaryBrush}" />
     </Border>
 
-    <!-- Floating Monochrome Glass Title Bar Island -->
+    <!-- Floating Monochrome Glass Title Bar Island (8px outer margins) -->
     <islandControls:AvioTitleBarIsland x:Name="TitleBarIsland"
                                        VerticalAlignment="Top"
-                                       Margin="12"
+                                       Margin="8,8,8,0"
                                        PointerEntered="OnIslandPointerEntered"
                                        PointerExited="OnIslandPointerExited">
       <islandControls:AvioTitleBarIsland.Transitions>
@@ -145,12 +170,11 @@
       </islandControls:AvioTitleBarIsland.Transitions>
     </islandControls:AvioTitleBarIsland>
 
-    <!-- Floating Monochrome Glass Playback Control Island -->
+    <!-- Floating Monochrome Glass Playback Control Island (full-width, 8px outer margins) -->
     <islandControls:AvioPlaybackIsland x:Name="PlaybackIsland"
                                        VerticalAlignment="Bottom"
                                        HorizontalAlignment="Stretch"
-                                       MaxWidth="960"
-                                       Margin="16,0,16,16"
+                                       Margin="8,0,8,8"
                                        IsVisible="{Binding IsPlaybackIslandVisible}"
                                        PointerEntered="OnIslandPointerEntered"
                                        PointerExited="OnIslandPointerExited">
@@ -161,20 +185,83 @@
       </islandControls:AvioPlaybackIsland.Transitions>
     </islandControls:AvioPlaybackIsland>
 
-    <!-- Slide-out Monochrome Cinema Playlist Drawer -->
+    <!-- Slide-out Monochrome Cinema Playlist Drawer (docked strictly between TitleBar and PlaybackIsland) -->
     <islandControls:AvioPlaylistDrawer x:Name="PlaylistDrawer"
                                        HorizontalAlignment="Right"
                                        VerticalAlignment="Stretch"
-                                       Margin="0,68,12,16"
+                                       Margin="0,62,8,88"
+                                       Opacity="0"
+                                       RenderTransform="translateX(16px)"
                                        IsVisible="{Binding IsPlaylistDrawerOpen}"
                                        IsHitTestVisible="{Binding IsPlaylistDrawerOpen}"
                                        PointerEntered="OnIslandPointerEntered"
                                        PointerExited="OnIslandPointerExited">
       <islandControls:AvioPlaylistDrawer.Transitions>
         <Transitions>
-          <DoubleTransition Property="Opacity" Duration="0:0:0.18" />
+          <DoubleTransition Property="Opacity" Duration="0:0:0.18" Easing="CubicEaseOut" />
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18" Easing="CubicEaseOut" />
         </Transitions>
       </islandControls:AvioPlaylistDrawer.Transitions>
     </islandControls:AvioPlaylistDrawer>
+
+    <!-- In-Window Blurred Glass Overlay Menu Layer (Speed / Audio / Subtitles) -->
+    <Panel x:Name="OverlayMenuLayer"
+           IsVisible="{Binding IsOverlayMenuOpen}">
+      <Border x:Name="OverlayMenuBackdrop"
+              Background="Transparent"
+              PointerPressed="OnOverlayMenuBackdropPressed" />
+
+      <dsControls:GlassSurface x:Name="OverlayMenuSurface"
+                               HorizontalAlignment="Right"
+                               VerticalAlignment="Bottom"
+                               CornerRadius="12"
+                               Padding="6"
+                               Opacity="0"
+                               RenderTransform="translateY(8px)"
+                               IsBlurEnabled="{Binding IsOverlayMenuBlurEnabled}"
+                               PointerEntered="OnIslandPointerEntered"
+                               PointerExited="OnIslandPointerExited">
+        <dsControls:GlassSurface.Transitions>
+          <Transitions>
+            <DoubleTransition Property="Opacity" Duration="0:0:0.15" Easing="CubicEaseOut" />
+            <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.16" Easing="CubicEaseOut" />
+          </Transitions>
+        </dsControls:GlassSurface.Transitions>
+        <ScrollViewer MaxHeight="300"
+                      HorizontalScrollBarVisibility="Disabled">
+          <StackPanel x:Name="OverlayMenuItemsPanel" Spacing="2" />
+        </ScrollViewer>
+      </dsControls:GlassSurface>
+    </Panel>
+
+    <!-- In-App Monochrome Settings Modal Overlay (Zero secondary Win32 HWND, zero flicker) -->
+    <islandControls:AvioSettingsOverlay x:Name="SettingsOverlay" />
+
+    <!-- In-Window Clamped Monochrome Tooltip Overlay (Zero Win32 HWND flicker/overflow) -->
+    <Canvas x:Name="TooltipOverlayCanvas"
+            IsHitTestVisible="False"
+            ClipToBounds="True">
+      <Border x:Name="InWindowTooltip"
+              IsVisible="False"
+              Opacity="0"
+              Background="{DynamicResource PopupSurfaceBrush}"
+              BorderBrush="{DynamicResource BorderHairlineBrush}"
+              BorderThickness="1"
+              CornerRadius="8"
+              BoxShadow="{StaticResource ElevationPopover}"
+              Padding="8,4">
+        <Border.Transitions>
+          <Transitions>
+            <DoubleTransition Property="Opacity" Duration="0:0:0.14" Easing="CubicEaseOut" />
+          </Transitions>
+        </Border.Transitions>
+        <TextBlock x:Name="InWindowTooltipText"
+                   Classes="tnum"
+                   FontSize="{StaticResource FontSizeXs}"
+                   TextOptions.TextRenderingMode="Antialias"
+                   TextOptions.TextHintingMode="Strong"
+                   Foreground="{DynamicResource TextPrimaryBrush}" />
+      </Border>
+    </Canvas>
   </Grid>
 </Window>

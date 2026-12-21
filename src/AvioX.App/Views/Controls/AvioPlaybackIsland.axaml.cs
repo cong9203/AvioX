@@ -1,18 +1,26 @@
-using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Shapes;
+using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Layout;
-using Avalonia.Media;
-using AvioX.App.ViewModels;
-using AvioX.Core.Models;
+using AvioX.App.DesignSystem.Controls;
+using Material.Icons;
 
 namespace AvioX.App.Views.Controls;
 
+public enum PlaybackOverlayMenuKind
+{
+    Speed,
+    Audio,
+    Subtitle
+}
+
+public sealed record OverlayMenuRequest(PlaybackOverlayMenuKind Kind, Control Anchor);
+
 public sealed partial class AvioPlaybackIsland : UserControl
 {
-    private static readonly double[] SpeedPresets = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+    private const double ExpandedVolumeHostWidth = 98.0;
+
+    private bool _isVolumePillHovered;
 
     public AvioPlaybackIsland()
     {
@@ -20,12 +28,11 @@ public sealed partial class AvioPlaybackIsland : UserControl
 
         SeekSlider.SeekRequested += (_, seconds) => SeekRequested?.Invoke(this, seconds);
         SeekSlider.DragStateChanged += (_, dragging) => SliderDragStateChanged?.Invoke(this, dragging);
+        SeekSlider.HoverStateChanged += OnSeekHoverStateChanged;
 
         VolumeSlider.VolumeChanged += (_, volume) => VolumeChangeRequested?.Invoke(this, volume);
-        VolumeSlider.DragStateChanged += (_, dragging) => SliderDragStateChanged?.Invoke(this, dragging);
+        VolumeSlider.DragStateChanged += OnVolumeDragStateChanged;
     }
-
-    public bool IsAnyPopupOpen => SpeedPopup.IsOpen || AudioPopup.IsOpen || SubtitlePopup.IsOpen;
 
     public event EventHandler? PreviousTrackRequested;
     public event EventHandler? PlayPauseRequested;
@@ -33,48 +40,86 @@ public sealed partial class AvioPlaybackIsland : UserControl
     public event EventHandler? MuteToggleRequested;
     public event EventHandler<double>? SeekRequested;
     public event EventHandler<double>? VolumeChangeRequested;
-    public event EventHandler<double>? SpeedSelected;
-    public event EventHandler<int?>? AudioTrackSelected;
-    public event EventHandler<int?>? SubtitleTrackSelected;
-    public event EventHandler? LoadExternalSubtitleRequested;
+    public event EventHandler<OverlayMenuRequest>? OverlayMenuRequested;
     public event EventHandler? FullscreenToggleRequested;
     public event EventHandler<bool>? SliderDragStateChanged;
-    public event EventHandler<bool>? PopupOpenStateChanged;
 
-    public bool CloseAllPopups()
+    public double? GetSeekBarTopIn(Visual relativeTo)
     {
-        bool closedAny = false;
-        if (SpeedPopup.IsOpen)
-        {
-            SpeedPopup.IsOpen = false;
-            closedAny = true;
-        }
-
-        if (AudioPopup.IsOpen)
-        {
-            AudioPopup.IsOpen = false;
-            closedAny = true;
-        }
-
-        if (SubtitlePopup.IsOpen)
-        {
-            SubtitlePopup.IsOpen = false;
-            closedAny = true;
-        }
-
-        return closedAny;
+        return SeekSlider.TranslatePoint(new Point(0, 0), relativeTo)?.Y;
     }
 
     public void UpdateTransportIcons(bool isPlaying, bool isMuted, double volume, bool isFullscreen)
     {
-        SetPathIcon(PlayPauseIcon, isPlaying ? "IconPause" : "IconPlay");
+        PlayPauseIcon.Kind = isPlaying ? MaterialIconKind.Pause : MaterialIconKind.Play;
 
-        string volumeKey = isMuted || volume <= 0.1
-            ? "IconVolumeMute"
-            : volume < 50.0 ? "IconVolumeLow" : "IconVolumeHigh";
-        SetPathIcon(VolumeIcon, volumeKey);
+        VolumeIcon.Kind = isMuted || volume <= 0.1
+            ? MaterialIconKind.VolumeOff
+            : volume < 50.0 ? MaterialIconKind.VolumeMedium : MaterialIconKind.VolumeHigh;
 
-        SetPathIcon(FullscreenIcon, isFullscreen ? "IconFullscreenExit" : "IconFullscreen");
+        FullscreenIcon.Kind = isFullscreen ? MaterialIconKind.FullscreenExit : MaterialIconKind.Fullscreen;
+    }
+
+    public void SetActiveOverlayMenu(PlaybackOverlayMenuKind? activeKind)
+    {
+        SpeedButton.Classes.Set("active", activeKind == PlaybackOverlayMenuKind.Speed);
+        AudioButton.Classes.Set("active", activeKind == PlaybackOverlayMenuKind.Audio);
+        SubtitleButton.Classes.Set("active", activeKind == PlaybackOverlayMenuKind.Subtitle);
+    }
+
+    private void OnSeekHoverStateChanged(object? sender, SeekHoverState state)
+    {
+        if (!state.IsVisible || string.IsNullOrEmpty(state.Label))
+        {
+            SeekHoverTooltip.IsVisible = false;
+            return;
+        }
+
+        SeekHoverTooltipText.Text = state.Label;
+        SeekHoverTooltip.IsVisible = true;
+        SeekHoverTooltip.Measure(Size.Infinity);
+
+        double tooltipWidth = SeekHoverTooltip.DesiredSize.Width;
+        double sliderWidth = SeekSlider.Bounds.Width;
+        double maxLeft = Math.Max(0.0, sliderWidth - tooltipWidth);
+        double left = Math.Clamp(state.AnchorX - (tooltipWidth / 2.0), 0.0, maxLeft);
+
+        Canvas.SetLeft(SeekHoverTooltip, left);
+        Canvas.SetBottom(SeekHoverTooltip, 2.0);
+    }
+
+    private void OnVolumePillPointerEntered(object? sender, PointerEventArgs e)
+    {
+        _isVolumePillHovered = true;
+        UpdateVolumeSliderExpansion();
+    }
+
+    private void OnVolumePillPointerExited(object? sender, PointerEventArgs e)
+    {
+        _isVolumePillHovered = false;
+        UpdateVolumeSliderExpansion();
+    }
+
+    private void OnVolumePillPointerWheelChanged(object? sender, PointerWheelEventArgs e)
+    {
+        double delta = e.Delta.Y > 0 ? 5.0 : -5.0;
+        double max = VolumeSlider.Maximum > 0 ? VolumeSlider.Maximum : 100.0;
+        double next = Math.Clamp(VolumeSlider.Value + delta, 0.0, max);
+        VolumeChangeRequested?.Invoke(this, next);
+        e.Handled = true;
+    }
+
+    private void OnVolumeDragStateChanged(object? sender, bool dragging)
+    {
+        SliderDragStateChanged?.Invoke(this, dragging);
+        UpdateVolumeSliderExpansion();
+    }
+
+    private void UpdateVolumeSliderExpansion()
+    {
+        bool expanded = _isVolumePillHovered || VolumeSlider.IsDragging;
+        VolumeSliderHost.Width = expanded ? ExpandedVolumeHostWidth : 0.0;
+        VolumeSliderHost.Opacity = expanded ? 1.0 : 0.0;
     }
 
     private void OnPreviousClick(object? sender, RoutedEventArgs e)
@@ -104,277 +149,16 @@ public sealed partial class AvioPlaybackIsland : UserControl
 
     private void OnSpeedButtonClick(object? sender, RoutedEventArgs e)
     {
-        if (SpeedPopup.IsOpen)
-        {
-            SpeedPopup.IsOpen = false;
-            return;
-        }
-
-        AudioPopup.IsOpen = false;
-        SubtitlePopup.IsOpen = false;
-        BuildSpeedMenu();
-        SpeedPopup.IsOpen = true;
+        OverlayMenuRequested?.Invoke(this, new OverlayMenuRequest(PlaybackOverlayMenuKind.Speed, SpeedButton));
     }
 
     private void OnAudioButtonClick(object? sender, RoutedEventArgs e)
     {
-        if (AudioPopup.IsOpen)
-        {
-            AudioPopup.IsOpen = false;
-            return;
-        }
-
-        SpeedPopup.IsOpen = false;
-        SubtitlePopup.IsOpen = false;
-        BuildAudioMenu();
-        AudioPopup.IsOpen = true;
+        OverlayMenuRequested?.Invoke(this, new OverlayMenuRequest(PlaybackOverlayMenuKind.Audio, AudioButton));
     }
 
     private void OnSubtitleButtonClick(object? sender, RoutedEventArgs e)
     {
-        if (SubtitlePopup.IsOpen)
-        {
-            SubtitlePopup.IsOpen = false;
-            return;
-        }
-
-        SpeedPopup.IsOpen = false;
-        AudioPopup.IsOpen = false;
-        BuildSubtitleMenu();
-        SubtitlePopup.IsOpen = true;
-    }
-
-    private void OnPopupOpened(object? sender, EventArgs e)
-    {
-        PopupOpenStateChanged?.Invoke(this, true);
-    }
-
-    private void OnPopupClosed(object? sender, EventArgs e)
-    {
-        PopupOpenStateChanged?.Invoke(this, IsAnyPopupOpen);
-    }
-
-    private void BuildSpeedMenu()
-    {
-        SpeedMenuPanel.Children.Clear();
-        double currentSpeed = DataContext is MainWindowViewModel vm ? vm.Speed : 1.0;
-
-        foreach (double preset in SpeedPresets)
-        {
-            bool isSelected = Math.Abs(currentSpeed - preset) < 0.01;
-            string label = string.Create(CultureInfo.InvariantCulture, $"{preset:0.##}x");
-            Button item = CreateMenuItem(label, isSelected, useMonoFont: true, () =>
-            {
-                SpeedPopup.IsOpen = false;
-                SpeedSelected?.Invoke(this, preset);
-            });
-            SpeedMenuPanel.Children.Add(item);
-        }
-    }
-
-    private void BuildAudioMenu()
-    {
-        AudioMenuPanel.Children.Clear();
-        IReadOnlyList<MediaTrack> tracks = DataContext is MainWindowViewModel vm
-            ? vm.AudioTracks
-            : Array.Empty<MediaTrack>();
-
-        if (tracks.Count == 0)
-        {
-            AudioMenuPanel.Children.Add(CreateEmptyMenuLabel("No audio tracks"));
-            return;
-        }
-
-        bool anySelected = false;
-        foreach (MediaTrack track in tracks)
-        {
-            if (track.IsSelected)
-            {
-                anySelected = true;
-                break;
-            }
-        }
-
-        AudioMenuPanel.Children.Add(CreateMenuItem("Off", !anySelected, useMonoFont: false, () =>
-        {
-            AudioPopup.IsOpen = false;
-            AudioTrackSelected?.Invoke(this, null);
-        }));
-
-        foreach (MediaTrack track in tracks)
-        {
-            int trackId = track.Id;
-            AudioMenuPanel.Children.Add(CreateMenuItem(FormatTrackLabel(track, "Audio"), track.IsSelected, useMonoFont: false, () =>
-            {
-                AudioPopup.IsOpen = false;
-                AudioTrackSelected?.Invoke(this, trackId);
-            }));
-        }
-    }
-
-    private void BuildSubtitleMenu()
-    {
-        SubtitleMenuPanel.Children.Clear();
-        IReadOnlyList<MediaTrack> tracks = DataContext is MainWindowViewModel vm
-            ? vm.SubtitleTracks
-            : Array.Empty<MediaTrack>();
-
-        bool anySelected = false;
-        foreach (MediaTrack track in tracks)
-        {
-            if (track.IsSelected)
-            {
-                anySelected = true;
-                break;
-            }
-        }
-
-        SubtitleMenuPanel.Children.Add(CreateMenuItem("Off", !anySelected, useMonoFont: false, () =>
-        {
-            SubtitlePopup.IsOpen = false;
-            SubtitleTrackSelected?.Invoke(this, null);
-        }));
-
-        foreach (MediaTrack track in tracks)
-        {
-            int trackId = track.Id;
-            SubtitleMenuPanel.Children.Add(CreateMenuItem(FormatTrackLabel(track, "Subtitle"), track.IsSelected, useMonoFont: false, () =>
-            {
-                SubtitlePopup.IsOpen = false;
-                SubtitleTrackSelected?.Invoke(this, trackId);
-            }));
-        }
-
-        SubtitleMenuPanel.Children.Add(new Border
-        {
-            Height = 1,
-            Margin = new Thickness(4, 4),
-            Background = ResolveBrush("BorderSubtleBrush")
-        });
-
-        SubtitleMenuPanel.Children.Add(CreateMenuItem("Load External Subtitle...", isSelected: false, useMonoFont: false, () =>
-        {
-            SubtitlePopup.IsOpen = false;
-            LoadExternalSubtitleRequested?.Invoke(this, EventArgs.Empty);
-        }));
-    }
-
-    private Button CreateMenuItem(string text, bool isSelected, bool useMonoFont, Action onClick)
-    {
-        Grid grid = new()
-        {
-            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
-            ColumnSpacing = 12
-        };
-
-        TextBlock label = new()
-        {
-            Text = text,
-            VerticalAlignment = VerticalAlignment.Center,
-            TextTrimming = TextTrimming.CharacterEllipsis
-        };
-
-        if (useMonoFont)
-        {
-            label.Classes.Add("mono");
-        }
-
-        Grid.SetColumn(label, 0);
-        grid.Children.Add(label);
-
-        if (isSelected &&
-            this.TryFindResource("IconCheck", ActualThemeVariant, out object? iconResource) &&
-            iconResource is StreamGeometry checkGeometry)
-        {
-            Avalonia.Controls.Shapes.Path checkIcon = new()
-            {
-                Width = 14,
-                Height = 14,
-                Stretch = Stretch.Uniform,
-                Data = checkGeometry,
-                Fill = ResolveBrush("TextPrimaryBrush"),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            Grid.SetColumn(checkIcon, 1);
-            grid.Children.Add(checkIcon);
-        }
-
-        Button button = new()
-        {
-            Content = grid
-        };
-        button.Classes.Add("menu-item");
-        if (isSelected)
-        {
-            button.Classes.Add("active");
-        }
-
-        button.Click += (_, _) => onClick();
-        return button;
-    }
-
-    private TextBlock CreateEmptyMenuLabel(string text)
-    {
-        return new TextBlock
-        {
-            Text = text,
-            Margin = new Thickness(10, 6),
-            Foreground = ResolveBrush("TextMutedBrush")
-        };
-    }
-
-    private static string FormatTrackLabel(MediaTrack track, string fallbackPrefix)
-    {
-        List<string> parts = [];
-
-        if (!string.IsNullOrWhiteSpace(track.Title))
-        {
-            parts.Add(track.Title);
-        }
-
-        if (!string.IsNullOrWhiteSpace(track.Language))
-        {
-            string lang = track.Language.ToUpperInvariant();
-            if (parts.Count == 0 || !parts[0].Contains(lang, StringComparison.OrdinalIgnoreCase))
-            {
-                parts.Add(parts.Count == 0 ? lang : $"[{lang}]");
-            }
-        }
-
-        if (parts.Count == 0)
-        {
-            parts.Add($"{fallbackPrefix} #{track.Id}");
-        }
-
-        if (!string.IsNullOrWhiteSpace(track.Codec))
-        {
-            parts.Add($"({track.Codec})");
-        }
-
-        if (track.IsExternal)
-        {
-            parts.Add("External");
-        }
-
-        return string.Join(' ', parts);
-    }
-
-    private void SetPathIcon(Avalonia.Controls.Shapes.Path target, string resourceKey)
-    {
-        if (this.TryFindResource(resourceKey, ActualThemeVariant, out object? resource) &&
-            resource is StreamGeometry geometry)
-        {
-            target.Data = geometry;
-        }
-    }
-
-    private IBrush ResolveBrush(string key)
-    {
-        if (this.TryFindResource(key, ActualThemeVariant, out object? resource) && resource is IBrush brush)
-        {
-            return brush;
-        }
-
-        return Brushes.White;
+        OverlayMenuRequested?.Invoke(this, new OverlayMenuRequest(PlaybackOverlayMenuKind.Subtitle, SubtitleButton));
     }
 }

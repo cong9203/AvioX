@@ -1,12 +1,13 @@
 <Styles xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:AvioX.App.DesignSystem.Controls"
+        xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia">
   <Styles.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
         <ResourceInclude Source="avares://AvioX.App/DesignSystem/Tokens/Colors.axaml" />
         <ResourceInclude Source="avares://AvioX.App/DesignSystem/Tokens/Typography.axaml" />
         <ResourceInclude Source="avares://AvioX.App/DesignSystem/Tokens/Spacing.axaml" />
-        <ResourceInclude Source="avares://AvioX.App/DesignSystem/Tokens/Icons.axaml" />
         <ResourceInclude Source="avares://AvioX.App/DesignSystem/Controls/Window.axaml" />
         <ResourceInclude Source="avares://AvioX.App/DesignSystem/Controls/Button.axaml" />
         <ResourceInclude Source="avares://AvioX.App/DesignSystem/Controls/ToggleButton.axaml" />
@@ -17,15 +18,55 @@
     </ResourceDictionary>
   </Styles.Resources>
 
-  <!-- Global Monochrome Cinema defaults -->
+  <!-- Global Monochrome Cinema defaults (Foreground inherits naturally from Window/Button/Controls) -->
   <Style Selector="TextBlock">
-    <Setter Property="FontFamily" Value="{StaticResource FontUi}" />
+    <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}" />
     <Setter Property="FontSize" Value="{StaticResource FontSizeMd}" />
-    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
   </Style>
 
-  <Style Selector="TextBlock.mono">
-    <Setter Property="FontFamily" Value="{StaticResource FontMono}" />
-    <Setter Property="FontFeatures" Value="tnum" />
+  <Style Selector="TextBlock.display">
+    <Setter Property="FontFamily" Value="{StaticResource DisplayFontFamily}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <Style Selector="TextBlock.tnum">
+    <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}" />
+    <Setter Property="FontFeatures" Value="+tnum" />
+  </Style>
+
+  <!-- Dead-center alignment for Material.Icons.Avalonia icons -->
+  <Style Selector="materialIcons|MaterialIcon">
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+  </Style>
+
+  <!-- Subtle contrast halo on floating glass pill vector icons when Live Blur is active
+       (TextBlocks rasterize directly in the main pass without offscreen DropShadowEffect softening) -->
+  <Style Selector="controls|GlassSurface:blur-enabled materialIcons|MaterialIcon">
+    <Setter Property="Effect">
+      <DropShadowEffect BlurRadius="3"
+                        OffsetX="0"
+                        OffsetY="1"
+                        Opacity="0.45"
+                        Color="{DynamicResource GlassHaloShadowColor}" />
+    </Setter>
+  </Style>
+
+  <!-- Neutral monochrome status pills (HW/SW, speed, resolution, HDR) -->
+  <Style Selector="Border.decoder-badge">
+    <Setter Property="Background" Value="{DynamicResource DecoderBadgeBackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DecoderBadgeBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
+    <Setter Property="Padding" Value="8,2" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Border.decoder-badge TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource DecoderBadgeForegroundBrush}" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="LineHeight" Value="14" />
   </Style>
 </Styles>

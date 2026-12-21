@@ -10,7 +10,10 @@ namespace AvioX.App.Controls;
 public sealed class MpvVideoView : OpenGlControlBase
 {
     private IMpvRenderHost? _renderHost;
+    private TopLevel? _attachedTopLevel;
+    private double _cachedRenderScaling = 1.0;
     private int _frameRequested;
+    private volatile bool _isDeinitialized;
 
     public IMpvRenderHost? RenderHost
     {
@@ -35,10 +38,37 @@ public sealed class MpvVideoView : OpenGlControlBase
 
     public event EventHandler<string>? RenderInitializationFailed;
 
+    /// <summary>
+    /// Synchronizes cached DPI scaling and requests an immediate + next-render-pass frame so
+    /// fullscreen/bounds transitions never display a stale cropped or stretched video frame.
+    /// </summary>
+    public void RequestImmediateRedraw()
+    {
+        if (_isDeinitialized || _renderHost?.IsInitialized != true)
+        {
+            return;
+        }
+
+        if (_attachedTopLevel is not null && _attachedTopLevel.RenderScaling > 0.0)
+        {
+            _cachedRenderScaling = _attachedTopLevel.RenderScaling;
+        }
+
+        RequestNextFrameRendering();
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!_isDeinitialized && _renderHost?.IsInitialized == true)
+            {
+                RequestNextFrameRendering();
+            }
+        }, DispatcherPriority.Render);
+    }
+
     protected override void OnOpenGlInit(GlInterface gl)
     {
         base.OnOpenGlInit(gl);
 
+        _isDeinitialized = false;
         IMpvRenderHost? host = _renderHost;
         if (host is null)
         {
@@ -65,6 +95,18 @@ public sealed class MpvVideoView : OpenGlControlBase
         }
     }
 
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        AttachTopLevelScaling();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        DetachTopLevelScaling();
+        base.OnDetachedFromVisualTree(e);
+    }
+
     protected override void OnOpenGlRender(GlInterface gl, int fb)
     {
         Interlocked.Exchange(ref _frameRequested, 0);
@@ -75,7 +117,12 @@ public sealed class MpvVideoView : OpenGlControlBase
             return;
         }
 
-        double scaling = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1.0;
+        if (_attachedTopLevel is not null && _attachedTopLevel.RenderScaling > 0.0)
+        {
+            _cachedRenderScaling = _attachedTopLevel.RenderScaling;
+        }
+
+        double scaling = _cachedRenderScaling > 0.0 ? _cachedRenderScaling : 1.0;
         int pixelWidth = (int)Math.Round(Bounds.Width * scaling);
         int pixelHeight = (int)Math.Round(Bounds.Height * scaling);
 
@@ -84,11 +131,13 @@ public sealed class MpvVideoView : OpenGlControlBase
             return;
         }
 
+        gl.Viewport(0, 0, pixelWidth, pixelHeight);
         host.Render(fb, pixelWidth, pixelHeight);
     }
 
     protected override void OnOpenGlDeinit(GlInterface gl)
     {
+        _isDeinitialized = true;
         IMpvRenderHost? host = _renderHost;
         if (host is not null)
         {
@@ -111,9 +160,43 @@ public sealed class MpvVideoView : OpenGlControlBase
 
     private void OnFrameReady(object? sender, EventArgs e)
     {
+        if (_isDeinitialized)
+        {
+            return;
+        }
+
         if (Interlocked.Exchange(ref _frameRequested, 1) == 0)
         {
-            Dispatcher.UIThread.Post(RequestNextFrameRendering, DispatcherPriority.Render);
+            Dispatcher.UIThread.Post(RequestNextFrameRendering, DispatcherPriority.Normal);
+        }
+    }
+
+    private void AttachTopLevelScaling()
+    {
+        DetachTopLevelScaling();
+        _attachedTopLevel = TopLevel.GetTopLevel(this);
+        if (_attachedTopLevel is not null)
+        {
+            _cachedRenderScaling = _attachedTopLevel.RenderScaling;
+            _attachedTopLevel.ScalingChanged += OnTopLevelScalingChanged;
+        }
+    }
+
+    private void DetachTopLevelScaling()
+    {
+        if (_attachedTopLevel is not null)
+        {
+            _attachedTopLevel.ScalingChanged -= OnTopLevelScalingChanged;
+            _attachedTopLevel = null;
+        }
+    }
+
+    private void OnTopLevelScalingChanged(object? sender, EventArgs e)
+    {
+        if (_attachedTopLevel is not null)
+        {
+            _cachedRenderScaling = _attachedTopLevel.RenderScaling;
+            RequestImmediateRedraw();
         }
     }
 }

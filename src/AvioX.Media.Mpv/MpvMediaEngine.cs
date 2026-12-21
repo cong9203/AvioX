@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using AvioX.Core.Abstractions;
+using AvioX.Core.Formatting;
 using AvioX.Core.Models;
 using AvioX.Media.Mpv.Interop;
 
@@ -25,6 +26,7 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
     private MpvRenderUpdateCallbackDelegate? _nativeRenderUpdateDelegate;
 
     private volatile bool _isInitialized;
+    private volatile bool _shuttingDown;
     private volatile bool _disposing;
     private volatile bool _disposed;
     private volatile bool _nativeLibraryMissing;
@@ -37,7 +39,12 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
     private bool _isMuted;
     private double _speed = 1.0;
     private (int Width, int Height) _videoSize = (0, 0);
+    private string? _videoGamma;
+    private string? _videoPrimaries;
+    private double _videoSigPeak;
+    private bool _isHdrContent;
     private string? _mediaTitle;
+    private bool _isHardwareDecodingActive;
     private IReadOnlyList<MediaTrack> _tracks = Array.Empty<MediaTrack>();
     private IReadOnlyList<ChapterInfo> _chapters = Array.Empty<ChapterInfo>();
 
@@ -73,7 +80,15 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
 
     public (int Width, int Height) VideoSize => _videoSize;
 
+    public int VideoWidth => _videoSize.Width;
+
+    public int VideoHeight => _videoSize.Height;
+
+    public bool IsHdrContent => _isHdrContent;
+
     public string? MediaTitle => _mediaTitle;
+
+    public bool IsHardwareDecodingActive => _isHardwareDecodingActive;
 
     public IReadOnlyList<MediaTrack> Tracks => _tracks;
 
@@ -89,14 +104,16 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
     public event EventHandler<IReadOnlyList<MediaTrack>>? TracksChanged;
     public event EventHandler<IReadOnlyList<ChapterInfo>>? ChaptersChanged;
     public event EventHandler<(int Width, int Height)>? VideoSizeChanged;
+    public event EventHandler? VideoInfoChanged;
     public event EventHandler<string?>? MediaTitleChanged;
+    public event EventHandler<bool>? HardwareDecodingChanged;
     public event EventHandler<string>? PlaybackError;
 
     public void Initialize(Func<string, nint> getProcAddress)
     {
         ArgumentNullException.ThrowIfNull(getProcAddress);
 
-        if (_disposed || _disposing)
+        if (_disposed || _disposing || _shuttingDown)
         {
             return;
         }
@@ -167,7 +184,7 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
 
     public void Render(int framebufferId, int width, int height)
     {
-        if (!_isInitialized || _disposing || width <= 0 || height <= 0)
+        if (!_isInitialized || _disposing || _shuttingDown || width <= 0 || height <= 0)
         {
             return;
         }
@@ -216,14 +233,41 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
             };
 
             _ = LibMpvNative.RenderContextRender(ctx, renderParams);
+            LibMpvNative.RenderContextReportSwap(ctx);
         }
     }
 
     public void RequestRedraw()
     {
-        if (_isInitialized && !_disposing)
+        if (_isInitialized && !_disposing && !_shuttingDown)
         {
             FrameReady?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    public void BeginShutdown()
+    {
+        if (_shuttingDown)
+        {
+            return;
+        }
+
+        _shuttingDown = true;
+
+        MpvHandle? mpv = _mpvHandle;
+        if (mpv is not null && !mpv.IsInvalid && !mpv.IsClosed)
+        {
+            nint ctx = mpv.DangerousGetHandle();
+            try
+            {
+                _ = LibMpvNative.CommandAsync(ctx, 0, ["stop"]);
+                _ = LibMpvNative.CommandAsync(ctx, 0, ["quit"]);
+                LibMpvNative.Wakeup(ctx);
+            }
+            catch (DllNotFoundException)
+            {
+                // Ignore during shutdown if native library was never available.
+            }
         }
     }
 
@@ -258,6 +302,7 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
         _hasActiveFile = true;
         _mpvEofReached = false;
         _lastEmittedPositionSeconds = double.NaN;
+        ResetVideoMetadata();
         UpdateState(PlaybackState.Loading);
 
         IReadOnlyDictionary<string, string> sourceOptions = MpvOptionBuilder.BuildSourceOptions(source);
@@ -330,6 +375,7 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
         _hasActiveFile = false;
         _isLoadingFile = false;
         _currentSource = null;
+        ResetVideoMetadata();
         _ = LibMpvNative.CommandAsync(ctx, 0, ["stop"]);
         UpdateState(PlaybackState.Idle);
         return Task.CompletedTask;
@@ -483,6 +529,7 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
             return ValueTask.CompletedTask;
         }
 
+        _shuttingDown = true;
         _disposing = true;
         _disposed = true;
 
@@ -499,9 +546,11 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
 
         if (handleToDispose is not null && !handleToDispose.IsInvalid && !handleToDispose.IsClosed)
         {
+            nint ctx = handleToDispose.DangerousGetHandle();
             try
             {
-                LibMpvNative.Wakeup(handleToDispose.DangerousGetHandle());
+                _ = LibMpvNative.CommandAsync(ctx, 0, ["quit"]);
+                LibMpvNative.Wakeup(ctx);
             }
             catch (DllNotFoundException)
             {
@@ -517,8 +566,9 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
         // Ensure render context is released if Deinitialize was not already called on the GL thread.
         Deinitialize();
 
-        handleToDispose?.Dispose();
-        return ValueTask.CompletedTask;
+        return handleToDispose is not null
+            ? new ValueTask(MpvTeardownHelper.DisposeHandleBoundedAsync(handleToDispose))
+            : ValueTask.CompletedTask;
     }
 
     private void EnsureEngineCreated()
@@ -617,6 +667,10 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
         _ = LibMpvNative.ObserveProperty(ctx, 11, "video-params/w", MpvFormat.Int64);
         _ = LibMpvNative.ObserveProperty(ctx, 12, "video-params/h", MpvFormat.Int64);
         _ = LibMpvNative.ObserveProperty(ctx, 13, "media-title", MpvFormat.String);
+        _ = LibMpvNative.ObserveProperty(ctx, 14, "hwdec-current", MpvFormat.String);
+        _ = LibMpvNative.ObserveProperty(ctx, 15, "video-params/gamma", MpvFormat.String);
+        _ = LibMpvNative.ObserveProperty(ctx, 16, "video-params/primaries", MpvFormat.String);
+        _ = LibMpvNative.ObserveProperty(ctx, 17, "video-params/sig-peak", MpvFormat.Double);
     }
 
     private void EventLoop(object? state)
@@ -628,10 +682,10 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
 
         nint ctx = handle.DangerousGetHandle();
 
-        while (!_disposing)
+        while (!_disposing && !_shuttingDown)
         {
             nint eventPtr = LibMpvNative.WaitEvent(ctx, timeoutSeconds: 0.25);
-            if (eventPtr == nint.Zero || _disposing)
+            if (eventPtr == nint.Zero || _disposing || _shuttingDown)
             {
                 continue;
             }
@@ -696,6 +750,7 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
                 _hasActiveFile = false;
                 _position = TimeSpan.Zero;
                 _duration = TimeSpan.Zero;
+                ResetVideoMetadata();
                 PositionChanged?.Invoke(this, TimeSpan.Zero);
                 DurationChanged?.Invoke(this, TimeSpan.Zero);
                 UpdateState(PlaybackState.Idle);
@@ -796,14 +851,39 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
                 ChaptersChanged?.Invoke(this, chapters);
                 break;
 
-            case "video-params/w" when prop.Format == MpvFormat.Int64 && prop.Data != nint.Zero:
-                int newWidth = (int)*(long*)prop.Data;
+            case "video-params/w":
+                int newWidth = prop.Format == MpvFormat.Int64 && prop.Data != nint.Zero
+                    ? (int)*(long*)prop.Data
+                    : 0;
                 UpdateVideoSize(newWidth, _videoSize.Height);
                 break;
 
-            case "video-params/h" when prop.Format == MpvFormat.Int64 && prop.Data != nint.Zero:
-                int newHeight = (int)*(long*)prop.Data;
+            case "video-params/h":
+                int newHeight = prop.Format == MpvFormat.Int64 && prop.Data != nint.Zero
+                    ? (int)*(long*)prop.Data
+                    : 0;
                 UpdateVideoSize(_videoSize.Width, newHeight);
+                break;
+
+            case "video-params/gamma":
+                string? gamma = prop.Format == MpvFormat.String && prop.Data != nint.Zero
+                    ? Marshal.PtrToStringUTF8(*(nint*)prop.Data)
+                    : null;
+                UpdateVideoHdrMetadata(gamma, _videoPrimaries, _videoSigPeak);
+                break;
+
+            case "video-params/primaries":
+                string? primaries = prop.Format == MpvFormat.String && prop.Data != nint.Zero
+                    ? Marshal.PtrToStringUTF8(*(nint*)prop.Data)
+                    : null;
+                UpdateVideoHdrMetadata(_videoGamma, primaries, _videoSigPeak);
+                break;
+
+            case "video-params/sig-peak":
+                double sigPeak = prop.Format == MpvFormat.Double && prop.Data != nint.Zero
+                    ? *(double*)prop.Data
+                    : 0.0;
+                UpdateVideoHdrMetadata(_videoGamma, _videoPrimaries, sigPeak);
                 break;
 
             case "media-title" when prop.Format == MpvFormat.String && prop.Data != nint.Zero:
@@ -811,6 +891,18 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
                 string? title = strPtr != nint.Zero ? Marshal.PtrToStringUTF8(strPtr) : null;
                 _mediaTitle = string.IsNullOrWhiteSpace(title) ? null : title.Trim();
                 MediaTitleChanged?.Invoke(this, _mediaTitle);
+                break;
+
+            case "hwdec-current":
+                string? hwdecCurrent = prop.Format == MpvFormat.String && prop.Data != nint.Zero
+                    ? Marshal.PtrToStringUTF8(*(nint*)prop.Data)
+                    : null;
+                bool hwActive = MpvOptionBuilder.IsHardwareDecodingActiveValue(hwdecCurrent);
+                if (_isHardwareDecodingActive != hwActive)
+                {
+                    _isHardwareDecodingActive = hwActive;
+                    HardwareDecodingChanged?.Invoke(this, hwActive);
+                }
                 break;
         }
     }
@@ -846,9 +938,48 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
         }
 
         _videoSize = (width, height);
-        if (width > 0 && height > 0)
+        if (!_shuttingDown && !_disposing)
         {
-            VideoSizeChanged?.Invoke(this, _videoSize);
+            if (width > 0 && height > 0)
+            {
+                VideoSizeChanged?.Invoke(this, _videoSize);
+            }
+
+            VideoInfoChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private void UpdateVideoHdrMetadata(string? gamma, string? primaries, double sigPeak)
+    {
+        _videoGamma = gamma;
+        _videoPrimaries = primaries;
+        _videoSigPeak = sigPeak;
+
+        bool nextIsHdr = VideoBadgeFormatter.IsHdrVideo(gamma, primaries, sigPeak);
+        if (_isHdrContent == nextIsHdr)
+        {
+            return;
+        }
+
+        _isHdrContent = nextIsHdr;
+        if (!_shuttingDown && !_disposing)
+        {
+            VideoInfoChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private void ResetVideoMetadata()
+    {
+        bool changed = _videoSize.Width != 0 || _videoSize.Height != 0 || _isHdrContent;
+        _videoSize = (0, 0);
+        _videoGamma = null;
+        _videoPrimaries = null;
+        _videoSigPeak = 0.0;
+        _isHdrContent = false;
+
+        if (changed && !_shuttingDown && !_disposing)
+        {
+            VideoInfoChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 
@@ -908,7 +1039,7 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
 
     private void OnRenderUpdateCallback(nint ctx)
     {
-        if (!_disposing && _isInitialized)
+        if (!_disposing && !_shuttingDown && _isInitialized)
         {
             FrameReady?.Invoke(this, EventArgs.Empty);
         }
@@ -917,7 +1048,7 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
     private bool TryGetNativeHandle(out nint handle)
     {
         MpvHandle? mpv = _mpvHandle;
-        if (mpv is not null && !mpv.IsInvalid && !mpv.IsClosed && !_disposing)
+        if (mpv is not null && !mpv.IsInvalid && !mpv.IsClosed && !_disposing && !_shuttingDown)
         {
             handle = mpv.DangerousGetHandle();
             return true;
@@ -946,5 +1077,22 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
     private static void SetDoublePropertyAsync(nint ctx, string propertyName, double value)
     {
         _ = LibMpvNative.SetPropertyAsync(ctx, 0, propertyName, MpvFormat.Double, (nint)(&value));
+    }
+}
+
+file static class MpvTeardownHelper
+{
+    public static async Task DisposeHandleBoundedAsync(MpvHandle handle)
+    {
+        try
+        {
+            await Task.Run(handle.Dispose)
+                .WaitAsync(TimeSpan.FromMilliseconds(600))
+                .ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            // Bounded teardown wait guarantees clean <1s process exit even if audio/demuxer stalls.
+        }
     }
 }
