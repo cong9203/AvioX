@@ -1,0 +1,73 @@
+AvioX — Third-Party Software & Asset Notices
+=============================================
+
+AvioX is licensed under the GNU General Public License v3.0 (GPL-3.0).
+See the accompanying LICENSE file for full license terms.
+
+This distribution bundles or depends on the following third-party open-source
+libraries, fonts, icons, and native media components:
+
+-------------------------------------------------------------------------------
+1. Avalonia UI (Avalonia, Avalonia.Desktop)
+-------------------------------------------------------------------------------
+Version: 12.2.2
+License: MIT License
+Project: https://avaloniaui.net / https://github.com/AvaloniaUI/Avalonia
+Notes:   Includes SkiaSharp and HarfBuzzSharp rendering/shaping dependencies
+         (MIT / BSD-3-Clause / Skia License).
+
+-------------------------------------------------------------------------------
+2. Material.Icons.Avalonia & Material Design Icons
+-------------------------------------------------------------------------------
+Version: 3.0.3-nightly.3
+License: MIT License (Material.Icons.Avalonia)
+         Apache License 2.0 / Pictogrammers Free License (Material Design Icons)
+Project: https://github.com/SKProCH/Material.Icons
+         https://pictogrammers.com/library/mdi/
+
+-------------------------------------------------------------------------------
+3. CommunityToolkit.Mvvm
+-------------------------------------------------------------------------------
+Version: 8.4.2
+License: MIT License
+Project: https://github.com/CommunityToolkit/dotnet
+
+-------------------------------------------------------------------------------
+4. Microsoft.Extensions.DependencyInjection
+-------------------------------------------------------------------------------
+Version: 10.0.0
+License: MIT License
+Project: https://github.com/dotnet/runtime
+
+-------------------------------------------------------------------------------
+5. .NET Runtime (bundled in self-contained win-x64 releases)
+-------------------------------------------------------------------------------
+Version: .NET 10
+License: MIT License
+Project: https://github.com/dotnet/runtime
+
+-------------------------------------------------------------------------------
+6. Plus Jakarta Sans (Bundled Display Font)
+-------------------------------------------------------------------------------
+Weights: SemiBold, Bold
+License: SIL Open Font License 1.1 (OFL-1.1)
+Project: https://github.com/tokotype/PlusJakartaSans
+
+-------------------------------------------------------------------------------
+7. Inter (Bundled UI Font)
+-------------------------------------------------------------------------------
+Weights: Regular, Medium, SemiBold, Bold (v4.1)
+License: SIL Open Font License 1.1 (OFL-1.1)
+Project: https://rsms.me/inter / https://github.com/rsms/inter
+
+-------------------------------------------------------------------------------
+8. libmpv (mpv Media Player Library — libmpv-2.dll)
+-------------------------------------------------------------------------------
+License: LGPL-2.1-or-later or GPL-2.0-or-later (effective license obligations,
+         including GPLv3 when compiled with GPL FFmpeg codecs/filters, depend
+         on the specific libmpv-2.dll build bundled in a given release package).
+Project: https://mpv.io / https://github.com/mpv-player/mpv
+Notes:   AvioX loads libmpv-2.dll dynamically at runtime via P/Invoke.
+         Corresponding source code and build information for the bundled
+         libmpv binary are provided alongside official release builds in
+         accordance with the applicable LGPL/GPL terms.

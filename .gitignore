@@ -3,6 +3,7 @@ bin/
 obj/
 out/
 .vs/
+.vscode/
 .idea/
 *.user
 *.suo
@@ -56,3 +57,9 @@ logs/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+## Release packaging & local native staging
+publish/
+dist/
+packaging/Output/
+native/win-x64/*.dll

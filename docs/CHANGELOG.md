@@ -5,7 +5,7 @@ All notable changes to **AvioX** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.0-alpha.1] - Unreleased
+## [0.1.0] - Unreleased
 
 ### Added
 - Initialized 4-project `.NET 10` solution (`AvioX.Core`, `AvioX.Media.Mpv`, `AvioX.App`, `AvioX.Tests`) with Central Package Management (`Directory.Packages.props`).
@@ -88,3 +88,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Upgraded typography to bundled **Plus Jakarta Sans** (`SemiBold`, `Bold`) + **Inter** (`Regular`, `Medium`, `SemiBold`, `Bold`, with `FontFeatures="+tnum"` tabular numerals on timestamps, hover tooltips, badges, and numeric readouts), verified full Vietnamese diacritics, and removed all unused `JetBrains Mono` / `FontUi` / `FontMono` references.
 - Split dual app icon assets: preserved `Assets/app.png` and `Assets/app.ico` for `.exe`/Taskbar/`MainWindow.Icon`, switched TitleBar (`28×28`), Settings → About (`44×44`), and Idle Canvas (`56×56`) to transparent `Assets/app-glyph.png`, and generated multi-size transparent `Assets/app-file.ico` (`16, 24, 32, 48, 64, 128, 256 px` PNG frames) for Windows Explorer file associations.
 - Expanded xUnit v3 test suite to 151 passing tests (`AppAssetsTests`).
+- Promoted release version to `0.1.0` in `Directory.Build.props` (dropping `-alpha.1`) and added `.gitignore` entries for `publish/`, `dist/`, `packaging/Output/`, `native/win-x64/*.dll`, and `.vscode/`.
+- Added standalone release scripts: `scripts/clean.ps1` (preserves `src/AvioX.App/Assets/`, supports `-WhatIf`/`-NoPause`) and `scripts/publish-release.ps1` (quality gates, self-contained `win-x64` publish, `.pdb` stripping, asset/`libmpv-2.dll` staging, non-colliding `ZipFile` Portable ZIP, and Inno Setup 7 `ISCC.exe` compilation).
+- Added Inno Setup 7 installer script (`packaging/AvioX.iss`) with per-user/all-users support, `app.ico` Setup/shortcut icons, and opt-in Windows Explorer video file associations (`.mp4`, `.mkv`, `.avi`, `.mov`, `.webm`, `.wmv`, `.m4v`, `.flv`, `.ts`, `.m2ts`) using transparent `app-file.ico` with clean uninstall registry removal.
+- Added `THIRD-PARTY-NOTICES.txt` and `docs/RELEASING.md`.

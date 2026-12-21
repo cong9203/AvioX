@@ -103,7 +103,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         string? version = Assembly.GetExecutingAssembly()
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-        AppVersion = string.IsNullOrWhiteSpace(version) ? "0.1.0-alpha.1" : version.Split('+')[0];
+        AppVersion = string.IsNullOrWhiteSpace(version) ? "0.1.0" : version.Split('+')[0];
         ActiveBackendLabel = App.ActiveRenderingBackend == RenderingBackend.Angle ? "ANGLE" : "WGL";
         MpvStatusLabel = renderHost?.IsInitialized == true ? "Loaded (OpenGL)" : "Not Loaded";
 
