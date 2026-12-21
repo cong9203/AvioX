@@ -47,9 +47,9 @@ License: MIT License
 Project: https://github.com/dotnet/runtime
 
 -------------------------------------------------------------------------------
-6. Inter (Bundled UI Font)
+6. Inter (via Avalonia.Fonts.Inter NuGet package)
 -------------------------------------------------------------------------------
-Weights: Regular, Medium, SemiBold, Bold (v4.1)
+Version: 12.2.2 (weights: Thin, Light, Regular, Medium, SemiBold, Bold)
 License: SIL Open Font License 1.1 (OFL-1.1)
 Project: https://rsms.me/inter / https://github.com/rsms/inter
 

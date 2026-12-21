@@ -7,13 +7,6 @@ public sealed class AppAssetsTests
 {
     private static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
     private static readonly int[] ExpectedFileIconSizes = [16, 24, 32, 48, 64, 128, 256];
-    private static readonly string[] ExpectedFontFiles =
-    [
-        "Inter-Regular.ttf",
-        "Inter-Medium.ttf",
-        "Inter-SemiBold.ttf",
-        "Inter-Bold.ttf"
-    ];
 
     [Fact]
     public void DualAppIconAssetsExistAndAreNonEmpty()
@@ -76,52 +69,50 @@ public sealed class AppAssetsTests
     }
 
     [Fact]
-    public void BundledStaticFontsExistAndHaveValidSfntHeaders()
+    public void BundledFontsDirectoryIsRemovedInFavorOfAvaloniaFontsInter()
     {
-        string fontsDir = Path.Combine(ResolveAssetsDirectory(), "Fonts");
+        string assetsDir = ResolveAssetsDirectory();
+        string fontsDir = Path.Combine(assetsDir, "Fonts");
+        Assert.False(
+            Directory.Exists(fontsDir) && Directory.GetFiles(fontsDir, "*.ttf").Length > 0,
+            $"Expected no manually bundled .ttf files in '{fontsDir}' when using Avalonia.Fonts.Inter.");
+    }
 
-        foreach (string fontFile in ExpectedFontFiles)
+    [Fact]
+    public void NoLegacyFontReferencesRemainInSourceOrTests()
+    {
+        string assetsDir = ResolveAssetsDirectory();
+        string repoRoot = Path.GetFullPath(Path.Combine(assetsDir, "..", "..", ".."));
+        string legacyFontName = "jak" + "arta";
+        string legacyDisplayKey = "Display" + "FontFamily";
+
+        foreach (string folder in new[] { "src", "tests" })
         {
-            string fullPath = Path.Combine(fontsDir, fontFile);
-            Assert.True(File.Exists(fullPath), $"Expected bundled font file to exist: {fullPath}");
+            string root = Path.Combine(repoRoot, folder);
+            foreach (string file in Directory.EnumerateFiles(root, "*.*", SearchOption.AllDirectories))
+            {
+                string ext = Path.GetExtension(file);
+                if (!ext.Equals(".cs", StringComparison.OrdinalIgnoreCase) &&
+                    !ext.Equals(".axaml", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
 
-            byte[] header = new byte[4];
-            using FileStream stream = File.OpenRead(fullPath);
-            int read = stream.Read(header, 0, header.Length);
-            Assert.Equal(4, read);
-
-            bool isTrueType = header[0] == 0x00 && header[1] == 0x01 && header[2] == 0x00 && header[3] == 0x00;
-            bool isOpenType = header[0] == 'O' && header[1] == 'T' && header[2] == 'T' && header[3] == 'O';
-            Assert.True(isTrueType || isOpenType, $"Font file '{fontFile}' does not have a valid TrueType/OpenType header.");
+                string content = File.ReadAllText(file);
+                Assert.DoesNotContain(legacyFontName, content, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain(legacyDisplayKey, content, StringComparison.OrdinalIgnoreCase);
+            }
         }
     }
 
     [Fact]
-    public void PlusJakartaSansFontFilesAndReferencesAreRemoved()
+    public void AvaloniaFontsInterAssemblyProvidesInterFontResources()
     {
-        string assetsDir = ResolveAssetsDirectory();
-        string fontsDir = Path.Combine(assetsDir, "Fonts");
-        string repoRoot = Path.GetFullPath(Path.Combine(assetsDir, "..", "..", ".."));
+        string? interPath = Directory.GetFiles(AppContext.BaseDirectory, "Avalonia.Fonts.Inter.dll").FirstOrDefault();
+        Assert.False(string.IsNullOrEmpty(interPath), "Expected Avalonia.Fonts.Inter.dll in test output directory.");
 
-        string[] allFonts = Directory.GetFiles(fontsDir, "*.ttf");
-        Assert.DoesNotContain(allFonts, f => Path.GetFileName(f).Contains("PlusJakartaSans", StringComparison.OrdinalIgnoreCase));
-        Assert.Equal(ExpectedFontFiles.Length, allFonts.Length);
-
-        string srcRoot = Path.Combine(repoRoot, "src");
-        foreach (string file in Directory.EnumerateFiles(srcRoot, "*.*", SearchOption.AllDirectories))
-        {
-            string ext = Path.GetExtension(file);
-            if (!ext.Equals(".cs", StringComparison.OrdinalIgnoreCase) &&
-                !ext.Equals(".axaml", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            string content = File.ReadAllText(file);
-            Assert.DoesNotContain("PlusJakartaSans", content, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("Plus Jakarta Sans", content, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("DisplayFontFamily", content, StringComparison.Ordinal);
-        }
+        System.Reflection.Assembly loadedInter = System.Reflection.Assembly.LoadFrom(interPath);
+        Assert.Contains("!AvaloniaResources", loadedInter.GetManifestResourceNames());
     }
 
     [Fact]

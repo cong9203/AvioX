@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Rendering Backend Restart Prompt:** Added an unobtrusive inline prompt in Settings when changing between `WGL` and `ANGLE`, with `Restart Now` and `Later` actions.
 
 ### Changed
-- Standardized application typography on bundled **Inter** (`Regular`, `Medium`, `SemiBold`, `Bold`, with `+tnum` tabular numerals), removing `Plus Jakarta Sans`.
+- Standardized application typography on the official **`Avalonia.Fonts.Inter`** NuGet package (`12.2.2`, with `+tnum` tabular numerals), removing all manually bundled font files and `Plus Jakarta Sans`.
 - Polished Settings appearance controls (including reordered theme selector with icons: `System` – `Light` – `Dark`) and minor tooltip/shortcut refinements.
 
 ### Fixed
