@@ -9,13 +9,12 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/cong9203/AvioX/releases/latest">
-    <img src="https://img.shields.io/github/v/release/cong9203/AvioX?style=flat-square&label=release&color=18181b" alt="Latest Release" />
-  </a>
-  <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-27272a?style=flat-square" alt="Windows x64" />
-  <a href="LICENSE">
-    <img src="https://img.shields.io/badge/license-GPL--3.0-3f3f46?style=flat-square" alt="GPL-3.0 License" />
-  </a>
+  <a href="https://github.com/cong9203/AvioX/releases/latest"><img src="https://img.shields.io/github/v/release/cong9203/AvioX?style=for-the-badge&logo=github&logoColor=white&label=Release&color=2563EB" alt="Latest Release" /></a>
+  <img src="https://img.shields.io/badge/Windows-10%2F11%20x64-0078D4?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZiI%2BPHBhdGggZD0iTTIgMmg5LjV2OS41SDJ6bTEwLjUgMEgyMnY5LjVoLTkuNXpNMiAxMi41aDkuNVYyMkgyem0xMC41IDBIMjJWMjJoLTkuNXoiLz48L3N2Zz4%3D" alt="Windows 10/11 x64" />
+  <img src="https://img.shields.io/badge/C%23-14-68217A?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZiI%2BPHBhdGggZD0iTTEyIDJMMyA3djEwbDkgNSA5LTVWN2wtOS01em0tMS4yIDE0LjJhNC4yIDQuMiAwIDEgMSAwLTguNGMxLjMgMCAyLjQuNiAzLjIgMS41bC0xLjUgMS4yYTIuMiAyLjIgMCAxIDAgMCAzbDEuNSAxLjJjLS44LjktMS45IDEuNS0zLjIgMS41em02LjctMy40aC0xLjJ2MS4yaC0xLjF2LTEuMkgxNHYtMWgxLjJ2LTEuMmgxLjF2MS4yaDEuMnYxeiIvPjwvc3ZnPg%3D%3D" alt="C# 14" />
+  <img src="https://img.shields.io/badge/.NET-10-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET 10" />
+  <img src="https://img.shields.io/badge/Avalonia%20UI-12.2-8B44AC?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZiI%2BPHBhdGggZD0iTTEyIDJMMi41IDIxaDQuMWwyLjEtNC41aDYuNmwyLjEgNC41aDQuMUwxMiAyem0tMS42IDExLjJMMTIgOS40bDEuNiAzLjhoLTMuMnoiLz48L3N2Zz4%3D" alt="Avalonia UI 12.2" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-16A34A?style=for-the-badge&logo=gnu&logoColor=white" alt="GPL-3.0 License" /></a>
 </p>
 
 ---
@@ -50,6 +49,13 @@ Most media players clutter the screen with toolbars, bright colors, and confusin
 2. Run the installer — AvioX installs cleanly for your user account with no admin prompt required.
 3. Want AvioX to open `.mp4` / `.mkv` files when double-clicked? Toggle **Video File Associations** anytime in **Settings → General**.
 4. **Automatic Updates:** AvioX quietly checks for updates in the background and shows a subtle dot on the Settings button when a new version is ready. You can also check manually in **Settings → About**.
+
+> [!NOTE]
+> **Windows SmartScreen notice:** Because AvioX is an independent open-source app without a paid code-signing certificate, Windows may show a **"Windows protected your PC"** prompt the first time you run the installer.
+> 1. Click **More info**.
+> 2. Click **Run anyway**.
+>
+> You can also verify the installer checksum against `SHA256SUMS.txt` on the [Releases](https://github.com/cong9203/AvioX/releases/latest) page.
 
 ## Keyboard Shortcuts
 

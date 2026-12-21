@@ -28,6 +28,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
+          fetch-depth: 0
 
       - name: Setup .NET 10 SDK
         uses: actions/setup-dotnet@v4
@@ -152,11 +153,81 @@ jobs:
           }
           [System.IO.File]::WriteAllLines($checksumFile, $lines, (New-Object System.Text.UTF8Encoding($false)))
 
+      - name: Extract release notes from docs/CHANGELOG.md
+        shell: pwsh
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          $tag = '${{ steps.version.outputs.tag }}'
+          $changelogPath = 'docs/CHANGELOG.md'
+          if (-not (Test-Path -LiteralPath $changelogPath)) {
+            throw "Changelog not found at '$changelogPath'."
+          }
+
+          $lines = Get-Content -LiteralPath $changelogPath -Encoding utf8
+          $headerPattern = "^## \[$([regex]::Escape($version))\](?:\s|$)"
+          $startIndex = -1
+          for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match $headerPattern) {
+              $startIndex = $i + 1
+              break
+            }
+          }
+
+          if ($startIndex -lt 0) {
+            throw "Could not find section '## [$version]' in '$changelogPath'."
+          }
+
+          $endIndex = $lines.Count
+          for ($i = $startIndex; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match '^## \[') {
+              $endIndex = $i
+              break
+            }
+          }
+
+          $sectionLines = if ($endIndex -gt $startIndex) {
+            $lines[$startIndex..($endIndex - 1)]
+          } else {
+            @()
+          }
+          $sectionBody = ($sectionLines -join "`n").Trim()
+          if ([string]::IsNullOrWhiteSpace($sectionBody)) {
+            throw "Section '## [$version]' in '$changelogPath' is empty."
+          }
+
+          $notes = @(
+            $sectionBody,
+            '',
+            '### Installation & Verification',
+            '- Download `AvioX-win-Setup.exe` (Windows 10/11 x64, per-user install with no admin prompt required).',
+            '- Verify file integrity against `SHA256SUMS.txt` attached below.'
+          )
+
+          $prevTag = $null
+          try {
+            $prevTag = (git describe --tags --abbrev=0 "$tag^" 2>$null | Select-Object -First 1)
+          }
+          catch {
+            $prevTag = $null
+          }
+
+          if (-not [string]::IsNullOrWhiteSpace($prevTag)) {
+            $prevTag = $prevTag.Trim()
+            $notes += ''
+            $notes += "**Full Changelog**: https://github.com/${{ github.repository }}/compare/$prevTag...$tag"
+          }
+
+          New-Item -ItemType Directory -Force -Path 'dist' | Out-Null
+          $notesPath = 'dist/release-notes.md'
+          [System.IO.File]::WriteAllText($notesPath, ($notes -join "`n") + "`n", (New-Object System.Text.UTF8Encoding($false)))
+          Write-Host "Wrote release notes to $notesPath ($($sectionBody.Length) chars from docs/CHANGELOG.md)."
+
       - name: Upload release assets to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
-          generate_release_notes: true
+          body_path: dist/release-notes.md
+          generate_release_notes: false
           files: |
             dist/*Setup.exe
             dist/*.nupkg
