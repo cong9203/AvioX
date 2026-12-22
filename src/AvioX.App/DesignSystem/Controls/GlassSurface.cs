@@ -10,12 +10,18 @@ namespace AvioX.App.DesignSystem.Controls;
 public partial class GlassSurface : ContentControl
 {
     private Border? _backdropLayer;
+    private LiquidGlassEffectLayer? _liquidEffectLayer;
 
     [GeneratedStyledProperty(DefaultValue = true)]
     public partial bool IsBlurEnabled { get; set; }
 
     [GeneratedStyledProperty(DefaultValue = GlassSurfaceTokens.DarkBlurRadius)]
     public partial double BlurRadius { get; set; }
+
+    public GlassSurface()
+    {
+        ActualThemeVariantChanged += (_, _) => _liquidEffectLayer?.InvalidateVisual();
+    }
 
     protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
     {
@@ -26,6 +32,7 @@ public partial class GlassSurface : ContentControl
 
         base.OnApplyTemplate(e);
         _backdropLayer = e.NameScope.Find<Border>("PART_BackdropLayer");
+        _liquidEffectLayer = e.NameScope.Find<LiquidGlassEffectLayer>("PART_LiquidEffectLayer");
         UpdateBackdropEffect();
     }
 
@@ -40,6 +47,11 @@ public partial class GlassSurface : ContentControl
         if (_backdropLayer is not null)
         {
             _backdropLayer.BackdropEffect = null;
+        }
+
+        if (_liquidEffectLayer is not null)
+        {
+            _liquidEffectLayer.IsEffectActive = false;
         }
 
         BackdropEffect = null;
@@ -64,6 +76,11 @@ public partial class GlassSurface : ContentControl
         double effectiveRadius = BlurRadius;
         bool shouldBlur = IsBlurEnabled && IsVisible && Opacity > 0.0 && effectiveRadius > 0.0;
         PseudoClasses.Set(":blur-enabled", shouldBlur);
+
+        if (_liquidEffectLayer is not null)
+        {
+            _liquidEffectLayer.IsEffectActive = shouldBlur;
+        }
 
         if (_backdropLayer is null)
         {

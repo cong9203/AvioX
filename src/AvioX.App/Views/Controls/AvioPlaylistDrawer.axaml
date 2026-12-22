@@ -6,6 +6,7 @@
              x:Class="AvioX.App.Views.Controls.AvioPlaylistDrawer"
              x:DataType="vm:MainWindowViewModel"
              Width="320"
+             UseLayoutRounding="True"
              ClipToBounds="False">
   <controls:GlassSurface x:Name="DrawerSurface"
                          Padding="12"

@@ -44,7 +44,7 @@ internal static partial class Win32WindowHelper
         else
         {
             window.Background = new SolidColorBrush(theme == ThemeVariant.Light
-                ? Color.FromRgb(0xF4, 0xF4, 0xF5)
+                ? Color.FromRgb(0xF4, 0xF4, 0xF6)
                 : Color.FromRgb(0x0B, 0x0B, 0x0C));
         }
     }

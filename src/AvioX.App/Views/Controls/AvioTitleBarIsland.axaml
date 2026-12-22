@@ -5,6 +5,7 @@
              xmlns:vm="using:AvioX.App.ViewModels"
              x:Class="AvioX.App.Views.Controls.AvioTitleBarIsland"
              x:DataType="vm:MainWindowViewModel"
+             UseLayoutRounding="True"
              ClipToBounds="False">
   <controls:GlassSurface x:Name="IslandSurface"
                          CornerRadius="12"

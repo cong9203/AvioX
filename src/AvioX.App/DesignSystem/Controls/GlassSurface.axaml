@@ -9,29 +9,52 @@
     <Setter Property="CornerRadius" Value="{StaticResource RadiusIsland}" />
     <Setter Property="Padding" Value="12,8" />
     <Setter Property="ClipToBounds" Value="False" />
+    <Setter Property="UseLayoutRounding" Value="True" />
     <Setter Property="Template">
       <ControlTemplate>
-        <Panel TextOptions.TextRenderingMode="Antialias"
-               TextOptions.TextHintingMode="Strong">
+        <Panel Name="PART_RootPanel"
+               TextOptions.TextRenderingMode="Antialias"
+               TextOptions.TextHintingMode="None">
           <!-- Parent Border pushes a native RoundedRect clip BEFORE PART_BackdropLayer's BackdropEffect runs,
                eliminating rectangular bottom-corner bleed and per-frame RectangleGeometry allocations. -->
           <Border Name="PART_BackdropClipHost"
                   CornerRadius="{TemplateBinding CornerRadius}"
                   ClipToBounds="True"
                   IsHitTestVisible="False">
-            <Border Name="PART_BackdropLayer"
-                    Background="{TemplateBinding Background}"
-                    CornerRadius="{TemplateBinding CornerRadius}"
-                    IsHitTestVisible="False" />
+            <Panel>
+              <!-- 1. Pure Backdrop Blur (transparent fill so LiquidGlassEffectLayer lifts/refracts raw blurred video) -->
+              <Border Name="PART_BackdropLayer"
+                      Background="Transparent"
+                      CornerRadius="{TemplateBinding CornerRadius}"
+                      IsHitTestVisible="False" />
+
+              <!-- 2. Liquid Glass Skia vibrancy + brightness lift + optical edge refraction (active when :blur-enabled) -->
+              <controls:LiquidGlassEffectLayer Name="PART_LiquidEffectLayer"
+                                               CornerRadius="{TemplateBinding CornerRadius}"
+                                               IsHitTestVisible="False" />
+
+              <!-- 3. Translucent SurfaceOpacity tint layer painted ABOVE LiquidGlassEffectLayer -->
+              <Border Name="PART_TintLayer"
+                      Background="{TemplateBinding Background}"
+                      CornerRadius="{TemplateBinding CornerRadius}"
+                      IsHitTestVisible="False" />
+
+              <!-- 4. Upper-surface liquid sheen overlay -->
+              <Border Name="PART_SheenLayer"
+                      Background="{DynamicResource GlassSheenBrush}"
+                      Opacity="{DynamicResource GlassSheenOpacity}"
+                      CornerRadius="{TemplateBinding CornerRadius}"
+                      IsHitTestVisible="False" />
+            </Panel>
           </Border>
 
-          <!-- Unclipped chrome layer: rounded drop shadow + specular hairline border + content -->
+          <!-- Unclipped chrome layer: two-layer drop shadow + directional specular rim border + content -->
           <Border Name="PART_ChromeBorder"
                   Background="Transparent"
                   BorderBrush="{TemplateBinding BorderBrush}"
                   BorderThickness="{TemplateBinding BorderThickness}"
                   CornerRadius="{TemplateBinding CornerRadius}"
-                  BoxShadow="{StaticResource ElevationIsland}"
+                  BoxShadow="{DynamicResource GlassShadow}"
                   Padding="{TemplateBinding Padding}">
             <ContentPresenter Name="PART_ContentPresenter"
                               Content="{TemplateBinding Content}"
@@ -46,6 +69,7 @@
     <Style Selector="^:blur-enabled">
       <Setter Property="Background" Value="{DynamicResource GlassSurfaceBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource GlassBorderBrush}" />
+      <Setter Property="BlurRadius" Value="{DynamicResource GlassBlurRadius}" />
     </Style>
   </ControlTheme>
 </ResourceDictionary>

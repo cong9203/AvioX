@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" Condition="Exists('Assets\app.ico') Or Exists('Assets\app.png')" Exclude="Assets\.gitkeep" />
+    <EmbeddedResource Include="..\..\THIRD-PARTY-NOTICES.txt" LogicalName="AvioX.App.Resources.THIRD-PARTY-NOTICES.txt" />
   </ItemGroup>
 
   <ItemGroup Condition="Exists('..\..\native\win-x64\libmpv-2.dll')">
@@ -21,7 +22,6 @@
   <ItemGroup>
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Desktop" />
-    <PackageReference Include="Avalonia.Fonts.Inter" />
     <PackageReference Include="Material.Icons.Avalonia" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />

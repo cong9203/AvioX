@@ -5,6 +5,7 @@
              xmlns:vm="using:AvioX.App.ViewModels"
              x:Class="AvioX.App.Views.Controls.AvioPlaybackIsland"
              x:DataType="vm:MainWindowViewModel"
+             UseLayoutRounding="True"
              ClipToBounds="False">
   <Grid RowDefinitions="28,Auto,Auto"
         RowSpacing="6"
@@ -48,30 +49,37 @@
                   Orientation="Horizontal"
                   VerticalAlignment="Center"
                   Spacing="8">
-        <!-- Merged [Play/Pause | Prev | Next] Glass Pill -->
+        <!-- Standalone Circular [Play/Pause] Glass Pill -->
         <controls:GlassSurface Height="44"
                                MinWidth="44"
                                CornerRadius="{StaticResource RadiusPill}"
                                Padding="3,0"
                                IsBlurEnabled="{Binding IsPlaybackBlurEnabled}">
+          <Button x:Name="PlayPauseButton"
+                  Classes="pill-play"
+                  Focusable="False"
+                  Click="OnPlayPauseClick"
+                  controls:AvioTooltip.Text="Play / Pause (Space)">
+            <materialIcons:MaterialIcon x:Name="PlayPauseIcon"
+                                        Kind="Play"
+                                        Width="24"
+                                        Height="24" />
+          </Button>
+        </controls:GlassSurface>
+
+        <!-- Standalone [Prev | Next] Glass Pill (auto-hides when playlist has <= 1 item) -->
+        <controls:GlassSurface x:Name="PrevNextPill"
+                               Height="44"
+                               CornerRadius="{StaticResource RadiusPill}"
+                               Padding="3,0"
+                               IsBlurEnabled="{Binding IsPlaybackBlurEnabled}"
+                               IsVisible="{Binding ShowPrevNextControls}">
           <StackPanel Orientation="Horizontal"
                       VerticalAlignment="Center"
                       Spacing="2">
-            <Button x:Name="PlayPauseButton"
-                    Classes="pill-play"
-                    Focusable="False"
-                    Click="OnPlayPauseClick"
-                    controls:AvioTooltip.Text="Play / Pause (Space)">
-              <materialIcons:MaterialIcon x:Name="PlayPauseIcon"
-                                          Kind="Play"
-                                          Width="24"
-                                          Height="24" />
-            </Button>
-
             <Button x:Name="PreviousButton"
                     Classes="pill-icon"
                     Focusable="False"
-                    IsVisible="{Binding ShowPrevNextControls}"
                     IsEnabled="{Binding HasPreviousTrack}"
                     Click="OnPreviousClick"
                     controls:AvioTooltip.Text="Previous (Alt+Left)">
@@ -83,7 +91,6 @@
             <Button x:Name="NextButton"
                     Classes="pill-icon"
                     Focusable="False"
-                    IsVisible="{Binding ShowPrevNextControls}"
                     IsEnabled="{Binding HasNextTrack}"
                     Click="OnNextClick"
                     controls:AvioTooltip.Text="Next (Alt+Right)">

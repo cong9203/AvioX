@@ -1,6 +1,6 @@
-# AvioX Architecture (`v0.2.0`)
+# AvioX Architecture (`v0.2.5`)
 
-This document describes the architecture of **AvioX**, a minimalist Windows x64 video player built on **.NET 10**, **Avalonia 12.2.2 (Zero-Theme Base)**, **libmpv**, and **Velopack**.
+This document describes the architecture of **AvioX**, a minimalist Windows x64 video player built on **.NET 11 (C# 15)**, **Avalonia 12.2.2 (Zero-Theme Base)**, **libmpv**, and **Velopack**.
 
 ---
 
@@ -8,15 +8,15 @@ This document describes the architecture of **AvioX**, a minimalist Windows x64 
 
 AvioX is designed around three core engineering principles:
 
-1. **Strict Layer Isolation:** Pure `.NET 10` domain logic (`AvioX.Core`) has zero UI, Win32, Velopack, or `libmpv` dependencies.
-2. **CI Purity:** The entire xUnit v3 test suite (**168 tests**) runs cleanly on Windows CI without `libmpv-2.dll`, network access, or live Windows Registry writes.
+1. **Strict Layer Isolation:** Pure `.NET 11` domain logic (`AvioX.Core`) has zero UI, Win32, Velopack, or `libmpv` dependencies.
+2. **CI Purity:** The entire xUnit v3 test suite (**179 tests**) runs cleanly on Windows CI without `libmpv-2.dll`, network access, or live Windows Registry writes.
 3. **Deterministic `< 1s` Lifecycle:** Startup avoids single-frame white flashes via DWM cloaking, and close/restart paths deterministically flush settings, tear down `libmpv`, and release single-instance IPC before exit.
 
 ```mermaid
 flowchart TD
     App["AvioX.App<br/>(Avalonia 12.2.2 UI, DI Root, Win32/DWM, Velopack)"]
     Mpv["AvioX.Media.Mpv<br/>(libmpv P/Invoke, OpenGL Render Host)"]
-    Core["AvioX.Core<br/>(Pure .NET 10 Domain, State Machines, Storage)"]
+    Core["AvioX.Core<br/>(Pure .NET 11 Domain, State Machines, Storage)"]
     Tests["AvioX.Tests<br/>(xUnit v3 on Microsoft.Testing.Platform)"]
 
     App --> Mpv
@@ -27,7 +27,7 @@ flowchart TD
     Tests --> Core
 ```
 
-> **Boundary rule:** `AvioX.Core` MUST remain 100% pure `.NET 10` (no Avalonia, Win32, `libmpv`, or Velopack references). `AvioX.Media.Mpv` never references `AvioX.App`.
+> **Boundary rule:** `AvioX.Core` MUST remain 100% pure `.NET 11` (no Avalonia, Win32, `libmpv`, or Velopack references). `AvioX.Media.Mpv` never references `AvioX.App`.
 
 ---
 
@@ -35,7 +35,7 @@ flowchart TD
 
 | Project | Path | Responsibilities |
 | :--- | :--- | :--- |
-| **AvioX.Core** | `src/AvioX.Core` | Pure `.NET 10` abstractions (`IMediaEngine`, `IMediaSource`, `IPlaylistService`, `IResumeStore`, `ISettingsStore`, `IUpdateService`, `IFileAssociationService`), models (`AppSettings`, `ChapterInfo`, `MediaTrack`, `PlaybackState`, `PlaylistItem`, `ResumeEntry`, `TrackType`), state machines/controllers (`AutoHideController`, `ChapterNavigator`, `AbLoopStateMachine`, `PlaylistController`), formatters (`TimeFormatter`, `VideoBadgeFormatter`, `MediaFileFormats`), `FileAssociationSpec`, and atomic JSON stores (`JsonSettingsStore`, `JsonPlaybackResumeStore`). |
+| **AvioX.Core** | `src/AvioX.Core` | Pure `.NET 11` abstractions (`IMediaEngine`, `IMediaSource`, `IPlaylistService`, `IResumeStore`, `ISettingsStore`, `IUpdateService`, `IFileAssociationService`), models (`AppSettings`, `ChapterInfo`, `MediaTrack`, `PlaybackState`, `PlaylistItem`, `ResumeEntry`, `TrackType`), state machines/controllers (`AutoHideController`, `ChapterNavigator`, `AbLoopStateMachine`, `PlaylistController`), formatters (`TimeFormatter`, `VideoBadgeFormatter`, `MediaFileFormats`), `FileAssociationSpec`, and atomic JSON stores (`JsonSettingsStore`, `JsonPlaybackResumeStore`). |
 | **AvioX.Media.Mpv** | `src/AvioX.Media.Mpv` | Source-generated `[LibraryImport]` P/Invoke bindings to `libmpv-2.dll` (`LibMpvNative`, `LibMpvTypes`, `MpvHandle`, `MpvRenderContextHandle`), `MpvMediaEngine`, `MpvOptionBuilder`, `MpvNodeParser`, `IMpvRenderHost`, and graceful `MpvLibraryNotFoundException` handling. |
 | **AvioX.App** | `src/AvioX.App` | Avalonia `12.2.2` Zero-Theme Base desktop shell (`MainWindow`, floating islands, `AvioSettingsOverlay`), Monochrome Cinema design system (`src/AvioX.App/DesignSystem/`), `MpvVideoView` OpenGL control, DI composition root (`Microsoft.Extensions.DependencyInjection 10.0.0`), `Win32WindowHelper`, `SingleInstanceIpcService`, `AppUpdateService` (`Velopack 1.2.161`), and `FileAssociationService`. |
 | **AvioX.Tests** | `tests/AvioX.Tests` | xUnit v3 (`3.2.2`) test suite on `Microsoft.Testing.Platform` covering settings normalization/backward compatibility, `MpvOptionBuilder` initial/runtime options and audio filters, shutdown safety, `AutoHideController`, `ChapterNavigator`, `AbLoopStateMachine`, `PlaylistController`, `SingleInstanceIpcService`, `FileAssociationSpec`, `SettingsViewModel` update states, and app/icon/font asset integrity. |
@@ -48,7 +48,7 @@ flowchart TD
 1. **Velopack Lifecycle Hooks First:** `VelopackApp.Build()` runs before IPC, Avalonia, or `libmpv` initialization. On Windows, it wires `try/catch`-guarded `OnAfterUpdateFastCallback` (`FileAssociationService.RefreshIfRegisteredSafe`) and `OnBeforeUninstallFastCallback` (`FileAssociationService.UnregisterSafe`).
 2. **Single-Instance Named Pipe IPC (`SingleInstanceIpcService`):** Unless `--new-instance` is passed, AvioX attempts to forward CLI file paths (UTF-8 JSON over a `PipeOptions.CurrentUserOnly` Named Pipe) to an existing primary instance and exits with `0` if forwarded. Otherwise, it starts listening as the primary instance.
 3. **Settings & Rendering Backend Resolution:** `JsonSettingsStore.LoadSync()` reads `%APPDATA%\AvioX\settings.json` synchronously and resolves `RenderingBackend` (`WGL` default, overridable via `--backend=wgl|angle`).
-4. **Avalonia Bootstrap:** Configures `AppBuilder` with `.UsePlatformDetect()`, `.WithInterFont()`, and ordered `Win32PlatformOptions.RenderingMode`:
+4. **Avalonia Bootstrap:** Configures `AppBuilder` with `.UsePlatformDetect()` and ordered `Win32PlatformOptions.RenderingMode`:
    - `WGL` (default): `[Wgl, AngleEgl, Software]`
    - `ANGLE`: `[AngleEgl, Wgl, Software]`
 
@@ -77,7 +77,8 @@ flowchart TD
 
 ## 5. UI Architecture & Windows 11 Framing
 
-- **Zero-Theme Base & Monochrome Cinema (`src/AvioX.App/DesignSystem/`):** No Avalonia `Fluent`, `Fluent2`, `Simple`, or third-party theme kits. All tokens (`Colors.axaml`, `Typography.axaml`, `Spacing.axaml`) and control themes live in `DesignSystem/`. Typography uses the official **`Avalonia.Fonts.Inter` (`12.2.2`)** package (`fonts:Inter#Inter`) with `FontFeatures="+tnum"` tabular numerals on timestamps, badges, and progress readouts; icons use **`Material.Icons.Avalonia` (`3.0.3-nightly.3`)**.
+- **Zero-Theme Base & Monochrome Cinema (`src/AvioX.App/DesignSystem/`):** No Avalonia `Fluent`, `Fluent2`, `Simple`, or third-party theme kits. All tokens (`Colors.axaml`, `Typography.axaml`, `Spacing.axaml`) and control themes live in `DesignSystem/`. Typography uses bundled external static **Inter v4.1** TrueType (`.ttf`) fonts (`avares://AvioX.App/Assets/Fonts#Inter`) with `UseLayoutRounding="True"`, `TextHintingMode="None"`, `TextRenderingMode="SubpixelAntialias"` on opaque surfaces (`Antialias` on translucent `GlassSurface` pills over video), and `FontFeatures="+tnum"` on timestamps, badges, and progress readouts; icons use **`Material.Icons.Avalonia` (`3.0.3-nightly.3`)**.
+- **Liquid Glass Pipeline (`GlassSurface` & `LiquidGlassEffectLayer`):** All floating glass pills use a finalized Dark/Light Liquid Glass pipeline: pure backdrop blur (`r=20`) → Skia `ISkiaSharpApiLeaseFeature` backdrop vibrancy/brightness lift and cached SkSL `SKRuntimeEffect` optical edge-refraction displacement shader (strictly inward normals, zero per-frame allocations, automatic fallback) → translucent `0.30` surface tint → sheen overlay and specular rim border.
 - **Floating Islands & Controls (`src/AvioX.App/Views/Controls/`):**
   - `AvioTitleBarIsland`: App glyph, title, live `HW`/`SW`, speed, resolution, and `HDR` badges (hidden when idle), window chrome, and a subtle monochrome update-available dot on the Settings button.
   - `AvioPlaybackIsland` & `AvioSeekSlider`: Full-width detached seekbar rendering chapter tick markers, hover timestamp + chapter tooltips, and A–B loop range/endpoint highlights, above modular `GlassSurface` transport/volume/menu pills.
@@ -95,7 +96,7 @@ flowchart TD
 ## 6. Storage, Auto-Updates & Explorer Integration
 
 - **Isolated User Data:**
-  - `%APPDATA%\AvioX\settings.json`: Atomic temp-file-and-replace persistence via `JsonSettingsStore` with corrupted-file recovery and backward-compatible schema deserialization (24 properties in `0.2.0`).
+  - `%APPDATA%\AvioX\settings.json`: Atomic temp-file-and-replace persistence via `JsonSettingsStore` with corrupted-file recovery and backward-compatible schema deserialization (24 properties in `0.2.5`, safely ignoring unknown/legacy properties).
   - `%LOCALAPPDATA%\AvioX\resume.json`: Atomic 200-entry LRU persistence via `JsonPlaybackResumeStore` (`< 5s` and `>= 95%` smart thresholds).
 - **Velopack Auto-Updates (`src/AvioX.App/Services/AppUpdateService.cs`):**
   - Queries public GitHub Releases (`https://github.com/cong9203/AvioX`) via `GithubSource` with zero embedded tokens.
@@ -109,7 +110,7 @@ flowchart TD
 
 ## 7. Build, Packaging & CI/CD
 
-- **Continuous Integration (`.github/workflows/ci.yml`):** Runs on `push` and `pull_request` to `main` (`windows-latest`, `.NET 10`): `dotnet restore`, `dotnet format AvioX.sln --verify-no-changes`, `dotnet build AvioX.sln -c Release`, and `dotnet test --solution AvioX.sln -c Release` — zero `libmpv-2.dll` required.
+- **Continuous Integration (`.github/workflows/ci.yml`):** Runs on `push` and `pull_request` to `main` (`windows-latest`, `.NET 11`): `dotnet restore`, `dotnet format AvioX.sln --verify-no-changes`, `dotnet build AvioX.sln -c Release`, and `dotnet test --solution AvioX.sln -c Release` — zero `libmpv-2.dll` required.
 - **Tag Release Pipeline (`.github/workflows/release.yml`):** Triggered on `v*.*.*` tags (or manual `workflow_dispatch`):
   1. Validates tag version matches `<Version>` in `Directory.Build.props`.
   2. Runs format, Release build, and full xUnit v3 test suite.

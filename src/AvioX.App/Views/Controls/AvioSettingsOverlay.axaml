@@ -5,6 +5,7 @@
              xmlns:vm="using:AvioX.App.ViewModels"
              x:Class="AvioX.App.Views.Controls.AvioSettingsOverlay"
              x:DataType="vm:SettingsViewModel"
+             UseLayoutRounding="True"
              IsVisible="False"
              IsHitTestVisible="False"
              Opacity="0">
@@ -30,8 +31,9 @@
             ClipToBounds="True"
             UseLayoutRounding="True"
             TextOptions.TextRenderingMode="SubpixelAntialias"
-            TextOptions.TextHintingMode="Strong"
+            TextOptions.TextHintingMode="None"
             PointerPressed="OnCardPointerPressed">
+      <Panel>
       <Grid RowDefinitions="Auto,*">
         <!-- Modal Header -->
         <Border Grid.Row="0"
@@ -66,8 +68,7 @@
                   BorderBrush="{DynamicResource BorderSubtleBrush}"
                   BorderThickness="0,0,1,0"
                   Padding="12,16">
-            <Grid RowDefinitions="*,Auto">
-              <StackPanel Grid.Row="0" Spacing="4">
+            <StackPanel Spacing="4">
                 <Button Classes="nav-tab"
                         Classes.active="{Binding IsTabGeneral}"
                         Tag="0"
@@ -122,20 +123,7 @@
                             IsVisible="{Binding IsUpdateAvailable}" />
                   </Grid>
                 </Button>
-              </StackPanel>
-
-              <StackPanel Grid.Row="1" Spacing="2" Margin="8,0,0,0">
-                <TextBlock Classes="display"
-                           Text="AvioX"
-                           FontSize="{StaticResource FontSizeSm}"
-                           FontWeight="SemiBold"
-                           Foreground="{DynamicResource TextSecondaryBrush}" />
-                <TextBlock Classes="tnum"
-                           Text="{Binding AppVersion}"
-                           FontSize="{StaticResource FontSizeXs}"
-                           Foreground="{DynamicResource TextMutedBrush}" />
-              </StackPanel>
-            </Grid>
+            </StackPanel>
           </Border>
 
           <!-- Right Scrollable Pane -->
@@ -738,49 +726,80 @@
                                             Color="#000000" />
                         </Image.Effect>
                       </Image>
-                      <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="0">
+                        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                           <TextBlock Classes="display"
                                      Text="AvioX"
-                                     FontSize="{StaticResource FontSizeLg}"
+                                     FontSize="18"
                                      FontWeight="Bold"
-                                     Foreground="{DynamicResource TextPrimaryBrush}" />
-                          <TextBlock Classes="tnum"
-                                     Text="{Binding AppVersion}"
-                                     FontSize="{StaticResource FontSizeXs}"
                                      VerticalAlignment="Center"
-                                     Foreground="{DynamicResource TextMutedBrush}" />
+                                     Foreground="{DynamicResource TextPrimaryBrush}" />
+                          <!-- Brand-matched primary blue (#286DEC from app-glyph.png) per Brief #17 -->
+                          <Border Background="#FF286DEC"
+                                  CornerRadius="{StaticResource RadiusPill}"
+                                  Padding="10,3"
+                                  VerticalAlignment="Center">
+                            <TextBlock Classes="tnum"
+                                       Text="{Binding AppVersion}"
+                                       FontSize="{StaticResource FontSizeMd}"
+                                       FontWeight="SemiBold"
+                                       Foreground="#FFFFFFFF"
+                                       VerticalAlignment="Center" />
+                          </Border>
                         </StackPanel>
-                        <TextBlock Text="{Binding RuntimeLabel}"
-                                   FontSize="{StaticResource FontSizeXs}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}" />
                       </StackPanel>
                     </Grid>
 
-                    <StackPanel Orientation="Horizontal" Spacing="8">
+                    <WrapPanel Orientation="Horizontal">
                       <Border Background="{DynamicResource BadgeSurfaceBrush}"
                               BorderBrush="{DynamicResource BorderSubtleBrush}"
                               BorderThickness="1"
                               CornerRadius="{StaticResource RadiusPill}"
-                              Padding="10,3">
+                              Padding="10,3"
+                              Margin="0,0,8,6">
                         <TextBlock Classes="tnum"
                                    FontSize="{StaticResource FontSizeXs}"
                                    FontWeight="Medium"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
-                                   Text="{Binding ActiveBackendLabel, StringFormat='GL: {0}'}" />
+                                   Text="{Binding LibMpvBadgeLabel}" />
                       </Border>
                       <Border Background="{DynamicResource BadgeSurfaceBrush}"
                               BorderBrush="{DynamicResource BorderSubtleBrush}"
                               BorderThickness="1"
                               CornerRadius="{StaticResource RadiusPill}"
-                              Padding="10,3">
+                              Padding="10,3"
+                              Margin="0,0,8,6">
                         <TextBlock Classes="tnum"
                                    FontSize="{StaticResource FontSizeXs}"
                                    FontWeight="Medium"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
-                                   Text="{Binding MpvStatusLabel, StringFormat='libmpv: {0}'}" />
+                                   Text="{Binding DotNetBadgeLabel}" />
                       </Border>
-                    </StackPanel>
+                      <Border Background="{DynamicResource BadgeSurfaceBrush}"
+                              BorderBrush="{DynamicResource BorderSubtleBrush}"
+                              BorderThickness="1"
+                              CornerRadius="{StaticResource RadiusPill}"
+                              Padding="10,3"
+                              Margin="0,0,8,6">
+                        <TextBlock Classes="tnum"
+                                   FontSize="{StaticResource FontSizeXs}"
+                                   FontWeight="Medium"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   Text="{Binding CSharpBadgeLabel}" />
+                      </Border>
+                      <Border Background="{DynamicResource BadgeSurfaceBrush}"
+                              BorderBrush="{DynamicResource BorderSubtleBrush}"
+                              BorderThickness="1"
+                              CornerRadius="{StaticResource RadiusPill}"
+                              Padding="10,3"
+                              Margin="0,0,8,6">
+                        <TextBlock Classes="tnum"
+                                   FontSize="{StaticResource FontSizeXs}"
+                                   FontWeight="Medium"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   Text="{Binding AvaloniaBadgeLabel}" />
+                      </Border>
+                    </WrapPanel>
 
                     <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" />
 
@@ -803,6 +822,7 @@
                         </StackPanel>
                         <TextBlock Classes="tnum"
                                    Text="{Binding UpdateStatusMessage}"
+                                   IsVisible="{Binding HasUpdateStatusMessage}"
                                    TextWrapping="Wrap"
                                    FontSize="{StaticResource FontSizeXs}"
                                    Foreground="{DynamicResource TextMutedBrush}" />
@@ -868,11 +888,143 @@
                     </Grid>
                   </StackPanel>
                 </Border>
+
+                <!-- Resources & Legal Links Card -->
+                <Border Background="{DynamicResource SurfaceElevatedBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource RadiusIsland}"
+                        Padding="8">
+                  <StackPanel Spacing="2">
+                    <Button Classes="menu-item"
+                            Focusable="False"
+                            Padding="10,9"
+                            Click="OnGitHubRepoClick">
+                      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                        <materialIcons:MaterialIcon Grid.Column="0"
+                                                    Kind="Github"
+                                                    Width="17"
+                                                    Height="17"
+                                                    Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Grid.Column="1"
+                                   Text="GitHub Repo"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <materialIcons:MaterialIcon Grid.Column="2"
+                                                    Kind="OpenInNew"
+                                                    Width="15"
+                                                    Height="15"
+                                                    Foreground="{DynamicResource TextMutedBrush}" />
+                      </Grid>
+                    </Button>
+
+                    <Button Classes="menu-item"
+                            Focusable="False"
+                            Padding="10,9"
+                            Click="OnReleaseNotesClick">
+                      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                        <materialIcons:MaterialIcon Grid.Column="0"
+                                                    Kind="TagOutline"
+                                                    Width="17"
+                                                    Height="17"
+                                                    Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Grid.Column="1"
+                                   Text="Release Notes"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <materialIcons:MaterialIcon Grid.Column="2"
+                                                    Kind="OpenInNew"
+                                                    Width="15"
+                                                    Height="15"
+                                                    Foreground="{DynamicResource TextMutedBrush}" />
+                      </Grid>
+                    </Button>
+
+                    <Button Classes="menu-item"
+                            Focusable="False"
+                            Padding="10,9"
+                            Click="OnOpenLicensesClick">
+                      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                        <materialIcons:MaterialIcon Grid.Column="0"
+                                                    Kind="ScaleBalance"
+                                                    Width="17"
+                                                    Height="17"
+                                                    Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Grid.Column="1"
+                                   Text="Third-Party Licenses"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <materialIcons:MaterialIcon Grid.Column="2"
+                                                    Kind="ChevronRight"
+                                                    Width="17"
+                                                    Height="17"
+                                                    Foreground="{DynamicResource TextMutedBrush}" />
+                      </Grid>
+                    </Button>
+                  </StackPanel>
+                </Border>
               </StackPanel>
             </Panel>
           </ScrollViewer>
         </Grid>
       </Grid>
+
+      <!-- In-App Scrollable Third-Party Licenses Sub-Panel -->
+      <Grid x:Name="LicensesViewerPanel"
+            RowDefinitions="Auto,*"
+            Background="{DynamicResource CanvasBackgroundBrush}"
+            IsVisible="{Binding IsLicensesViewerOpen}">
+        <Border Grid.Row="0"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="12,10,10,10"
+                Background="Transparent">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+            <Button Grid.Column="0"
+                    Classes="chrome-icon"
+                    Focusable="False"
+                    Click="OnCloseLicensesClick"
+                    controls:AvioTooltip.Text="Back to About (Esc)">
+              <materialIcons:MaterialIcon Kind="ArrowLeft"
+                                          Width="18"
+                                          Height="18" />
+            </Button>
+            <TextBlock Grid.Column="1"
+                       Classes="display"
+                       Text="Third-Party Licenses"
+                       FontSize="{StaticResource FontSizeLg}"
+                       FontWeight="SemiBold"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource TextPrimaryBrush}" />
+            <Button Grid.Column="2"
+                    Classes="chrome-icon"
+                    Focusable="False"
+                    Click="OnCloseClick"
+                    controls:AvioTooltip.Text="Close Settings">
+              <materialIcons:MaterialIcon Kind="Close"
+                                          Width="18"
+                                          Height="18" />
+            </Button>
+          </Grid>
+        </Border>
+
+        <ScrollViewer Grid.Row="1"
+                      Padding="20,16"
+                      HorizontalScrollBarVisibility="Disabled">
+          <Border Background="{DynamicResource SurfaceElevatedBrush}"
+                  BorderBrush="{DynamicResource BorderSubtleBrush}"
+                  BorderThickness="1"
+                  CornerRadius="{StaticResource RadiusIsland}"
+                  Padding="18,16">
+            <SelectableTextBlock Text="{Binding ThirdPartyNoticesText}"
+                                 TextWrapping="Wrap"
+                                 FontSize="{StaticResource FontSizeSm}"
+                                 LineHeight="20"
+                                 Foreground="{DynamicResource TextSecondaryBrush}" />
+          </Border>
+        </ScrollViewer>
+      </Grid>
+      </Panel>
     </Border>
   </Grid>
 </UserControl>

@@ -2,7 +2,9 @@ using System.Globalization;
 using System.Reflection;
 using Avalonia;
 using Avalonia.Threading;
+using AvioX.App.Services;
 using AvioX.Core.Abstractions;
+using AvioX.Core.Formatting;
 using AvioX.Core.Models;
 using AvioX.Media.Mpv;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -14,8 +16,10 @@ public sealed record ShortcutEntry(string Keys, string Action);
 public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 {
     private readonly ISettingsStore _settingsStore;
+    private readonly IMediaEngine? _mediaEngine;
     private readonly IUpdateService? _updateService;
     private readonly IFileAssociationService? _fileAssociationService;
+    private readonly Lazy<string> _thirdPartyNotices = new(ThirdPartyNoticesLoader.Load);
     private bool _isLoading;
     private bool _hasPendingTextEdits;
     private bool _disposed;
@@ -23,6 +27,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     // Navigation & UI state
     [ObservableProperty]
     private int _selectedTabIndex;
+
+    [ObservableProperty]
+    private bool _isLicensesViewerOpen;
+
+    [ObservableProperty]
+    private string _libMpvBadgeLabel = "libmpv: unavailable";
 
     [ObservableProperty]
     private bool _isResetConfirmationVisible;
@@ -37,7 +47,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private UpdateState _updateState = UpdateState.Idle;
 
     [ObservableProperty]
-    private string _updateStatusMessage = "Check GitHub for the latest version of AvioX.";
+    private string _updateStatusMessage = string.Empty;
 
     [ObservableProperty]
     private string? _updateTargetVersion;
@@ -126,20 +136,26 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         ISettingsStore settingsStore,
         IMpvRenderHost? renderHost = null,
         IUpdateService? updateService = null,
-        IFileAssociationService? fileAssociationService = null)
+        IFileAssociationService? fileAssociationService = null,
+        IMediaEngine? mediaEngine = null)
     {
         ArgumentNullException.ThrowIfNull(settingsStore);
         _settingsStore = settingsStore;
+        _mediaEngine = mediaEngine ?? renderHost as IMediaEngine;
         _updateService = updateService;
         _fileAssociationService = fileAssociationService;
 
         string? version = Assembly.GetExecutingAssembly()
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-        AppVersion = string.IsNullOrWhiteSpace(version) ? "0.2.0" : version.Split('+')[0];
-        ActiveBackendLabel = App.ActiveRenderingBackend == RenderingBackend.Angle ? "ANGLE" : "WGL";
-        MpvStatusLabel = renderHost?.IsInitialized == true ? "Loaded (OpenGL)" : "Not Loaded";
+        AppVersion = string.IsNullOrWhiteSpace(version) ? "0.2.5" : version.Split('+')[0];
+
+        Version? avaloniaVersion = typeof(Application).Assembly.GetName().Version;
+        AvaloniaBadgeLabel = avaloniaVersion is not null
+            ? $"Avalonia {avaloniaVersion.Major}.{avaloniaVersion.Minor}"
+            : "Avalonia 12.2";
 
         LoadFromSettings(_settingsStore.Current);
+        RefreshRuntimeInfo();
 
         if (_fileAssociationService is not null)
         {
@@ -163,11 +179,19 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public string AppVersion { get; }
 
-    public string RuntimeLabel { get; } = ".NET 10 · Avalonia 12.2.2";
+    public string DotNetBadgeLabel { get; } = ".NET 11";
 
-    public string ActiveBackendLabel { get; }
+    public string CSharpBadgeLabel { get; } = "C# 15";
 
-    public string MpvStatusLabel { get; }
+    public string AvaloniaBadgeLabel { get; }
+
+    public string GitHubRepoUrl { get; } = "https://github.com/cong9203/AvioX";
+
+    public string ReleaseNotesUrl => $"https://github.com/cong9203/AvioX/releases/tag/v{AppVersion}";
+
+    public string ThirdPartyNoticesText => _thirdPartyNotices.Value;
+
+    public bool HasUpdateStatusMessage => !string.IsNullOrWhiteSpace(UpdateStatusMessage);
 
     public IReadOnlyList<ShortcutEntry> Shortcuts { get; } =
     [
@@ -301,6 +325,21 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         await SaveCurrentAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    public void RefreshRuntimeInfo()
+    {
+        LibMpvBadgeLabel = MpvVersionFormatter.FormatBadgeLabel(_mediaEngine?.EngineVersion);
+    }
+
+    public void OpenLicensesViewer()
+    {
+        IsLicensesViewerOpen = true;
+    }
+
+    public void CloseLicensesViewer()
+    {
+        IsLicensesViewerOpen = false;
+    }
+
     public void DismissRestartPrompt()
     {
         IsRestartPromptDismissed = true;
@@ -410,10 +449,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         {
             _isLoading = false;
         }
+
+        RefreshRuntimeInfo();
     }
 
     partial void OnSelectedTabIndexChanged(int value)
     {
+        IsLicensesViewerOpen = false;
         OnPropertyChanged(nameof(IsTabGeneral));
         OnPropertyChanged(nameof(IsTabVideo));
         OnPropertyChanged(nameof(IsTabAudioSubtitles));
@@ -427,6 +469,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsThemeLight));
         OnPropertyChanged(nameof(IsThemeSystem));
         PersistIfInteractive();
+    }
+
+    partial void OnUpdateStatusMessageChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasUpdateStatusMessage));
     }
 
     partial void OnEnableLiveBlurChanged(bool value) => PersistIfInteractive();
@@ -581,7 +628,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                 UpdateState.ReadyToRestart => $"AvioX v{snapshot.TargetVersion} is ready. Restart to finish updating.",
                 UpdateState.NotInstalled => "Auto-update is available in installed builds.",
                 UpdateState.Error => "Could not check for updates.",
-                _ => "Check GitHub for the latest version of AvioX."
+                _ => string.Empty
             };
     }
 

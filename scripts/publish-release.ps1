@@ -162,7 +162,7 @@ try {
         $probeList.Add($LibMpvPath)
     }
     $probeList.Add((Join-Path $repoRoot 'native\win-x64\libmpv-2.dll'))
-    $probeList.Add((Join-Path $repoRoot 'src\AvioX.App\bin\Release\net10.0\libmpv-2.dll'))
+    $probeList.Add((Join-Path $repoRoot 'src\AvioX.App\bin\Release\net11.0\libmpv-2.dll'))
     $probeList.Add((Join-Path $publishDir 'libmpv-2.dll'))
 
     foreach ($candidate in $probeList) {
@@ -184,7 +184,7 @@ try {
         Write-Host "==> Staged libmpv-2.dll from: $resolvedLibMpv" -ForegroundColor Cyan
 
         if (-not $mpvSourceDir.Equals([System.IO.Path]::GetFullPath($publishDir), [System.StringComparison]::OrdinalIgnoreCase) -and
-            -not $mpvSourceDir.Equals([System.IO.Path]::GetFullPath((Join-Path $repoRoot 'src\AvioX.App\bin\Release\net10.0')), [System.StringComparison]::OrdinalIgnoreCase)) {
+            -not $mpvSourceDir.Equals([System.IO.Path]::GetFullPath((Join-Path $repoRoot 'src\AvioX.App\bin\Release\net11.0')), [System.StringComparison]::OrdinalIgnoreCase)) {
             $companionDlls = @(Get-ChildItem -LiteralPath $mpvSourceDir -Filter '*.dll' -File -ErrorAction SilentlyContinue |
                 Where-Object { $_.Name -ine 'libmpv-2.dll' })
             foreach ($dll in $companionDlls) {

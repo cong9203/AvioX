@@ -1,4 +1,6 @@
 using Avalonia.Media;
+using AvioX.App.Services;
+using SkiaSharp;
 using Xunit;
 
 namespace AvioX.Tests;
@@ -69,54 +71,86 @@ public sealed class AppAssetsTests
     }
 
     [Fact]
-    public void BundledFontsDirectoryIsRemovedInFavorOfAvaloniaFontsInter()
+    public void BundledStaticInterV41FontsExistWithDistinctWeightsVietnameseGlyphsAndTnum()
     {
         string assetsDir = ResolveAssetsDirectory();
         string fontsDir = Path.Combine(assetsDir, "Fonts");
-        Assert.False(
-            Directory.Exists(fontsDir) && Directory.GetFiles(fontsDir, "*.ttf").Length > 0,
-            $"Expected no manually bundled .ttf files in '{fontsDir}' when using Avalonia.Fonts.Inter.");
+        Assert.True(Directory.Exists(fontsDir), $"Expected bundled fonts directory to exist: {fontsDir}");
+
+        (string FileName, int ExpectedWeight)[] expectedWeights =
+        [
+            ("Inter-Regular.ttf", 400),
+            ("Inter-Medium.ttf", 500),
+            ("Inter-SemiBold.ttf", 600),
+            ("Inter-Bold.ttf", 700)
+        ];
+
+        // Ensure legacy CFF .otf weights are removed so only static TrueType .ttf files are bundled.
+        Assert.Empty(Directory.GetFiles(fontsDir, "Inter-*.otf"));
+
+        string vietnameseSample = "ệươắđỆƯƠẮĐ";
+        HashSet<int> observedWeights = [];
+
+        foreach ((string fileName, int expectedWeight) in expectedWeights)
+        {
+            string fullPath = Path.Combine(fontsDir, fileName);
+            Assert.True(File.Exists(fullPath), $"Expected Inter font file: {fullPath}");
+            Assert.True(new FileInfo(fullPath).Length > 100_000, $"Inter font file unexpectedly small: {fullPath}");
+
+            using SKTypeface? typeface = SKTypeface.FromFile(fullPath);
+            Assert.NotNull(typeface);
+            Assert.Equal("Inter", typeface.FamilyName);
+            Assert.Equal(expectedWeight, typeface.FontWeight);
+            observedWeights.Add(typeface.FontWeight);
+
+            // Verify TrueType 'glyf' table is present (confirming static TrueType .ttf, not CFF .otf).
+            byte[]? glyf = typeface.GetTableData(0x676C7966); // 'glyf'
+            Assert.NotNull(glyf);
+            Assert.True(glyf.Length > 0);
+
+            foreach (char ch in vietnameseSample)
+            {
+                ushort glyph = typeface.GetGlyph(ch);
+                Assert.True(glyph != 0, $"Missing Vietnamese glyph '{ch}' in {fileName}.");
+            }
+
+            // Verify GSUB table exists and contains OpenType 'tnum' tag
+            byte[]? gsub = typeface.GetTableData(0x47535542); // 'GSUB'
+            Assert.NotNull(gsub);
+            string gsubAscii = System.Text.Encoding.ASCII.GetString(gsub);
+            Assert.Contains("tnum", gsubAscii, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(4, observedWeights.Count);
     }
 
     [Fact]
-    public void NoLegacyFontReferencesRemainInSourceOrTests()
+    public void AvaloniaFontsInterPackageIsRemovedFromBuildAndOutput()
     {
         string assetsDir = ResolveAssetsDirectory();
         string repoRoot = Path.GetFullPath(Path.Combine(assetsDir, "..", "..", ".."));
-        string legacyFontName = "jak" + "arta";
-        string legacyDisplayKey = "Display" + "FontFamily";
 
-        foreach (string folder in new[] { "src", "tests" })
-        {
-            string root = Path.Combine(repoRoot, folder);
-            foreach (string file in Directory.EnumerateFiles(root, "*.*", SearchOption.AllDirectories))
-            {
-                string ext = Path.GetExtension(file);
-                if (!ext.Equals(".cs", StringComparison.OrdinalIgnoreCase) &&
-                    !ext.Equals(".axaml", StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
+        string packagesProps = File.ReadAllText(Path.Combine(repoRoot, "Directory.Packages.props"));
+        string appCsproj = File.ReadAllText(Path.Combine(repoRoot, "src", "AvioX.App", "AvioX.App.csproj"));
 
-                string content = File.ReadAllText(file);
-                Assert.DoesNotContain(legacyFontName, content, StringComparison.OrdinalIgnoreCase);
-                Assert.DoesNotContain(legacyDisplayKey, content, StringComparison.OrdinalIgnoreCase);
-            }
-        }
+        Assert.DoesNotContain("Avalonia.Fonts.Inter", packagesProps, StringComparison.Ordinal);
+        Assert.DoesNotContain("Avalonia.Fonts.Inter", appCsproj, StringComparison.Ordinal);
+        Assert.Empty(Directory.GetFiles(AppContext.BaseDirectory, "Avalonia.Fonts.Inter.dll"));
     }
 
     [Fact]
-    public void AvaloniaFontsInterAssemblyProvidesInterFontResources()
+    public void ThirdPartyNoticesAreEmbeddedAndReadable()
     {
-        string? interPath = Directory.GetFiles(AppContext.BaseDirectory, "Avalonia.Fonts.Inter.dll").FirstOrDefault();
-        Assert.False(string.IsNullOrEmpty(interPath), "Expected Avalonia.Fonts.Inter.dll in test output directory.");
-
-        System.Reflection.Assembly loadedInter = System.Reflection.Assembly.LoadFrom(interPath);
-        Assert.Contains("!AvaloniaResources", loadedInter.GetManifestResourceNames());
+        string text = ThirdPartyNoticesLoader.Load();
+        Assert.False(string.IsNullOrWhiteSpace(text));
+        Assert.Contains("Inter", text, StringComparison.Ordinal);
+        Assert.Contains("SIL Open Font License", text, StringComparison.Ordinal);
+        Assert.Contains("libmpv", text, StringComparison.Ordinal);
+        Assert.Contains("Velopack", text, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void LegacyInnoSetupScriptIsRemovedAndVersionIs020()
+    public void LegacyInnoSetupScriptIsRemovedAndVersionIs025()
     {
         string assetsDir = ResolveAssetsDirectory();
         string repoRoot = Path.GetFullPath(Path.Combine(assetsDir, "..", "..", ".."));
@@ -125,7 +159,7 @@ public sealed class AppAssetsTests
 
         string propsPath = Path.Combine(repoRoot, "Directory.Build.props");
         string propsText = File.ReadAllText(propsPath);
-        Assert.Contains("<Version>0.2.0</Version>", propsText, StringComparison.Ordinal);
+        Assert.Contains("<Version>0.2.5</Version>", propsText, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -22,7 +22,7 @@ public sealed class AppUpdateService : IUpdateService, IDisposable
     {
         string? infoVersion = Assembly.GetExecutingAssembly()
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-        _currentVersion = string.IsNullOrWhiteSpace(infoVersion) ? "0.2.0" : infoVersion.Split('+')[0];
+        _currentVersion = string.IsNullOrWhiteSpace(infoVersion) ? "0.2.5" : infoVersion.Split('+')[0];
 
         GithubSource source = new(GitHubRepoUrl, accessToken: null, prerelease: false);
         _updateManager = new UpdateManager(source);

@@ -142,6 +142,7 @@ public sealed class JsonSettingsStoreTests : IDisposable
               "SubtitleFontScalePercent": 100,
               "SubtitleVerticalMarginPercent": 5,
               "AppTheme": "Dark",
+              "GlassStyle": "Liquid",
               "EnableLiveBlur": true,
               "ControlsAutoHideSeconds": 2.5,
               "ShowChapterMarkers": true,
@@ -157,6 +158,7 @@ public sealed class JsonSettingsStoreTests : IDisposable
         AppSettings loaded = await store.LoadAsync(TestContext.Current.CancellationToken);
 
         Assert.False(loaded.EnableStableVolume);
+        Assert.Equal(AppTheme.Dark, loaded.AppTheme);
         Assert.False(loaded.ShowSpeedBadge);
         Assert.True(loaded.ShowResolutionBadge);
         Assert.False(loaded.ShowHdrBadge);

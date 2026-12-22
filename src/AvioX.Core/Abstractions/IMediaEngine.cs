@@ -17,6 +17,7 @@ public interface IMediaEngine : IAsyncDisposable
     bool IsHdrContent { get; }
     string? MediaTitle { get; }
     bool IsHardwareDecodingActive { get; }
+    string? EngineVersion { get; }
     IReadOnlyList<MediaTrack> Tracks { get; }
     IReadOnlyList<ChapterInfo> Chapters { get; }
 

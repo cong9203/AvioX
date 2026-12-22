@@ -182,6 +182,91 @@ public sealed class SettingsViewModelTests
         Assert.Equal(expectedAbout, vm.IsTabAbout);
     }
 
+    [Fact]
+    public void AboutMetadataRefreshesLibMpvVersionGeneratesReleaseNotesUrlAndTogglesLicensesViewer()
+    {
+        InMemorySettingsStore store = new();
+        StubMediaEngine engine = new();
+
+        using SettingsViewModel vm = new(store, mediaEngine: engine);
+
+        Assert.Equal("0.2.5", vm.AppVersion);
+        Assert.Equal("https://github.com/cong9203/AvioX", vm.GitHubRepoUrl);
+        Assert.Equal("https://github.com/cong9203/AvioX/releases/tag/v0.2.5", vm.ReleaseNotesUrl);
+        Assert.Equal("libmpv: unavailable", vm.LibMpvBadgeLabel);
+        Assert.Equal(".NET 11", vm.DotNetBadgeLabel);
+        Assert.Equal("C# 15", vm.CSharpBadgeLabel);
+        Assert.Equal("Avalonia 12.2", vm.AvaloniaBadgeLabel);
+        Assert.False(vm.HasUpdateStatusMessage);
+
+        // Simulate late OpenGL libmpv initialization after DI construction
+        engine.EngineVersion = "0.39.0";
+        vm.RefreshRuntimeInfo();
+        Assert.Equal("libmpv: 0.39.0", vm.LibMpvBadgeLabel);
+
+        // Third-Party Licenses viewer open/close & tab-switch reset
+        vm.SelectedTabIndex = 4;
+        Assert.False(vm.IsLicensesViewerOpen);
+        vm.OpenLicensesViewer();
+        Assert.True(vm.IsLicensesViewerOpen);
+        Assert.Contains("Inter", vm.ThirdPartyNoticesText, StringComparison.Ordinal);
+
+        vm.SelectedTabIndex = 0;
+        Assert.False(vm.IsLicensesViewerOpen);
+
+        vm.OpenLicensesViewer();
+        vm.CloseLicensesViewer();
+        Assert.False(vm.IsLicensesViewerOpen);
+    }
+
+    private sealed class StubMediaEngine : IMediaEngine
+    {
+        public PlaybackState State => PlaybackState.Idle;
+        public IMediaSource? CurrentSource => null;
+        public TimeSpan Position => TimeSpan.Zero;
+        public TimeSpan Duration => TimeSpan.Zero;
+        public double Volume => 100.0;
+        public bool IsMuted => false;
+        public double Speed => 1.0;
+        public (int Width, int Height) VideoSize => (0, 0);
+        public int VideoWidth => 0;
+        public int VideoHeight => 0;
+        public bool IsHdrContent => false;
+        public string? MediaTitle => null;
+        public bool IsHardwareDecodingActive => false;
+        public string? EngineVersion { get; set; }
+        public IReadOnlyList<MediaTrack> Tracks => Array.Empty<MediaTrack>();
+        public IReadOnlyList<ChapterInfo> Chapters => Array.Empty<ChapterInfo>();
+
+        public event EventHandler<PlaybackState>? StateChanged { add { } remove { } }
+        public event EventHandler<TimeSpan>? PositionChanged { add { } remove { } }
+        public event EventHandler<TimeSpan>? DurationChanged { add { } remove { } }
+        public event EventHandler<double>? VolumeChanged { add { } remove { } }
+        public event EventHandler<bool>? MuteChanged { add { } remove { } }
+        public event EventHandler<double>? SpeedChanged { add { } remove { } }
+        public event EventHandler<IReadOnlyList<MediaTrack>>? TracksChanged { add { } remove { } }
+        public event EventHandler<IReadOnlyList<ChapterInfo>>? ChaptersChanged { add { } remove { } }
+        public event EventHandler<(int Width, int Height)>? VideoSizeChanged { add { } remove { } }
+        public event EventHandler? VideoInfoChanged { add { } remove { } }
+        public event EventHandler<string?>? MediaTitleChanged { add { } remove { } }
+        public event EventHandler<bool>? HardwareDecodingChanged { add { } remove { } }
+        public event EventHandler<string>? PlaybackError { add { } remove { } }
+
+        public Task LoadAsync(IMediaSource source, TimeSpan? startPosition = null, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task PlayAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task PauseAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task SeekAsync(TimeSpan position, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task SetVolumeAsync(double volumePercent, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task SetMutedAsync(bool isMuted, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task SetSpeedAsync(double speed, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task SelectTrackAsync(TrackType trackType, int? trackId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task AddExternalSubtitleAsync(string filePath, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task SetAbLoopAsync(TimeSpan? pointA, TimeSpan? pointB, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task ApplySettingsAsync(AppSettings settings, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
     private sealed class InMemorySettingsStore : ISettingsStore
     {
         public AppSettings Current { get; private set; } = AppSettings.Default;

@@ -5,6 +5,18 @@ All notable changes to **AvioX** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.5] - 2026-12-22
+
+### Added
+- **Liquid Glass Floating Pills:** Upgraded floating playback, title bar, and drawer pills to a layered Liquid Glass pipeline with translucent tint, Skia backdrop vibrancy/brightness lift, and a cached SkSL `SKRuntimeEffect` optical edge-refraction shader (with automatic fallback on WGL and ANGLE).
+- **Standalone Auto-Hiding `Prev / Next` Pill:** Extracted `Previous` / `Next` track controls into their own `GlassSurface` pill beside the circular `Play/Pause` pill, automatically hiding the entire pill when no multi-item playlist is active.
+- **About Runtime Stack Badges, Links & In-App Licenses Viewer:** Added `.NET 11`, `C# 15`, and `Avalonia 12.2` pill badges alongside `libmpv: <version>`, a brand-matched blue version pill, **GitHub Repo** / **Release Notes** links, and a scrollable in-app **Third-Party Licenses** viewer in Settings → About.
+
+### Changed & Fixed
+- **Upgrade to `.NET 11` & `C# 15`:** Migrated all projects, CI/release workflows, and ReadyToRun publishing to `net11.0` and `C# 15`.
+- **Crisp Inter v4.1 Static TrueType (`.ttf`) Typography:** Replaced `Avalonia.Fonts.Inter` with official bundled static **Inter v4.1 `.ttf`** weights, enabled `UseLayoutRounding="True"`, and set `TextHintingMode="None"` with `SubpixelAntialias` on opaque surfaces (`Antialias` on translucent glass pills over video) for natural proportions at 96 DPI, crisp Vietnamese diacritics, and aligned tabular timestamps.
+- **Light Mode Idle Canvas & Settings Polish:** Fixed Light mode Idle canvas to `#F4F4F6` (switching to `#000000` only during active playback) and streamlined the Settings sidebar and About layout.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added

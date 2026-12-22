@@ -52,6 +52,7 @@ public sealed partial class AvioSettingsOverlay : UserControl, IDisposable
         }
 
         _viewModel = viewModel;
+        _viewModel.RefreshRuntimeInfo();
         DataContext = viewModel;
         _isOpen = true;
 
@@ -71,6 +72,7 @@ public sealed partial class AvioSettingsOverlay : UserControl, IDisposable
 
         if (closingVm is not null)
         {
+            closingVm.CloseLicensesViewer();
             if (immediate)
             {
                 Task commitTask = Task.Run(() => closingVm.CommitTextSettingsAsync());
@@ -91,6 +93,17 @@ public sealed partial class AvioSettingsOverlay : UserControl, IDisposable
         }
 
         StartOpacityFade(generation, fromOpacity: Opacity, toOpacity: 0.0, durationMs: CloseFadeDurationMs, easeOut: false, hideOnComplete: true, detachVmOnComplete: closingVm);
+    }
+
+    public bool TryHandleEscape()
+    {
+        if (_viewModel is not null && _viewModel.IsLicensesViewerOpen)
+        {
+            _viewModel.CloseLicensesViewer();
+            return true;
+        }
+
+        return false;
     }
 
     public void FlushPendingSettingsSync()
@@ -428,6 +441,52 @@ public sealed partial class AvioSettingsOverlay : UserControl, IDisposable
         if (_viewModel is not null)
         {
             _ = _viewModel.ResetToDefaultsAsync();
+        }
+    }
+
+    private void OnGitHubRepoClick(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is not null)
+        {
+            TryOpenExternalUrl(_viewModel.GitHubRepoUrl);
+        }
+    }
+
+    private void OnReleaseNotesClick(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is not null)
+        {
+            TryOpenExternalUrl(_viewModel.ReleaseNotesUrl);
+        }
+    }
+
+    private void OnOpenLicensesClick(object? sender, RoutedEventArgs e)
+    {
+        _viewModel?.OpenLicensesViewer();
+    }
+
+    private void OnCloseLicensesClick(object? sender, RoutedEventArgs e)
+    {
+        _viewModel?.CloseLicensesViewer();
+    }
+
+    private static void TryOpenExternalUrl(string url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(url)
+            {
+                UseShellExecute = true
+            });
+        }
+        catch
+        {
+            // Ignore shell launch failures if no default browser handler is registered.
         }
     }
 }

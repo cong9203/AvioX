@@ -55,18 +55,6 @@
     </Style.Animations>
   </Style>
 
-  <!-- Subtle contrast halo on floating glass pill vector icons when Live Blur is active
-       (TextBlocks rasterize directly in the main pass without offscreen DropShadowEffect softening) -->
-  <Style Selector="controls|GlassSurface:blur-enabled materialIcons|MaterialIcon">
-    <Setter Property="Effect">
-      <DropShadowEffect BlurRadius="3"
-                        OffsetX="0"
-                        OffsetY="1"
-                        Opacity="0.45"
-                        Color="{DynamicResource GlassHaloShadowColor}" />
-    </Setter>
-  </Style>
-
   <!-- Neutral monochrome status pills (HW/SW, speed, resolution, HDR) -->
   <Style Selector="Border.decoder-badge">
     <Setter Property="Background" Value="{DynamicResource DecoderBadgeBackgroundBrush}" />

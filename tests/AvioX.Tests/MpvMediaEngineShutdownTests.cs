@@ -263,22 +263,32 @@ public sealed class MpvMediaEngineShutdownTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true, true, 30.0, 0.25, 0.12)]
-    [InlineData(false, true, 35.0, 0.40, 0.17)]
-    [InlineData(true, false, 0.0, 0.35, 0.17)]
-    [InlineData(false, false, 0.0, 0.80, 0.25)]
+    [InlineData(false, true, 20.0, 0.30, 1.00, -0.10, 0.30, 0.30, 0.40, 0.50)]
+    [InlineData(true, true, 20.0, 0.30, 1.10, 0.00, 0.16, 0.20, 0.22, 0.30)]
+    [InlineData(false, false, 0.0, 0.85, 1.00, 0.00, 0.00, 0.00, 0.00, 0.50)]
+    [InlineData(true, false, 0.0, 0.91, 1.00, 0.00, 0.00, 0.00, 0.00, 0.30)]
     public void GlassSurfaceTokensReturnLockedFinalizedPresets(
         bool isLight,
         bool isBlurEnabled,
         double expectedBlurRadius,
         double expectedSurfaceOpacity,
-        double expectedBorderOpacity)
+        double expectedVibrancy,
+        double expectedBackdropBrightness,
+        double expectedRimLightIntensity,
+        double expectedSheenGloss,
+        double expectedEdgeRefraction,
+        double expectedShadowDepth)
     {
         GlassSurfacePreset preset = GlassSurfaceTokens.GetPreset(isLight, isBlurEnabled);
 
         Assert.Equal(expectedBlurRadius, preset.BlurRadius);
         Assert.Equal(expectedSurfaceOpacity, preset.SurfaceOpacity);
-        Assert.Equal(expectedBorderOpacity, preset.BorderOpacity);
+        Assert.Equal(expectedVibrancy, preset.Vibrancy);
+        Assert.Equal(expectedBackdropBrightness, preset.BackdropBrightness);
+        Assert.Equal(expectedRimLightIntensity, preset.RimLightIntensity);
+        Assert.Equal(expectedSheenGloss, preset.SheenGloss);
+        Assert.Equal(expectedEdgeRefraction, preset.EdgeRefraction);
+        Assert.Equal(expectedShadowDepth, preset.ShadowDepth);
     }
 
     private static bool RunSynchronouslyOnSingleThreadedContext(Func<Task> action, TimeSpan timeout)
@@ -376,6 +386,7 @@ public sealed class MpvMediaEngineShutdownTests : IDisposable
         public bool IsHdrContent => false;
         public string? MediaTitle => CurrentSource?.DisplayName;
         public bool IsHardwareDecodingActive => true;
+        public string? EngineVersion => null;
         public IReadOnlyList<MediaTrack> Tracks => Array.Empty<MediaTrack>();
         public IReadOnlyList<ChapterInfo> Chapters => Array.Empty<ChapterInfo>();
 

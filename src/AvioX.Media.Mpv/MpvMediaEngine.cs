@@ -44,6 +44,7 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
     private double _videoSigPeak;
     private bool _isHdrContent;
     private string? _mediaTitle;
+    private string? _engineVersion;
     private bool _isHardwareDecodingActive;
     private IReadOnlyList<MediaTrack> _tracks = Array.Empty<MediaTrack>();
     private IReadOnlyList<ChapterInfo> _chapters = Array.Empty<ChapterInfo>();
@@ -90,6 +91,8 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
     public string? MediaTitle => _mediaTitle;
 
     public bool IsHardwareDecodingActive => _isHardwareDecodingActive;
+
+    public string? EngineVersion => _engineVersion;
 
     public IReadOnlyList<MediaTrack> Tracks => _tracks;
 
@@ -663,6 +666,9 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
                     throw new InvalidOperationException(
                         $"mpv_initialize() failed: {LibMpvNative.GetErrorString(initResult)}");
                 }
+
+                string? rawVersion = LibMpvNative.GetPropertyString(rawHandle, "mpv-version");
+                _engineVersion = MpvVersionFormatter.FormatVersion(rawVersion);
 
                 ObserveProperties(rawHandle);
                 _mpvHandle = handle;

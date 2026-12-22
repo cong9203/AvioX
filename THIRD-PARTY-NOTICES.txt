@@ -42,16 +42,18 @@ Project: https://github.com/dotnet/runtime
 -------------------------------------------------------------------------------
 5. .NET Runtime (bundled in self-contained win-x64 releases)
 -------------------------------------------------------------------------------
-Version: .NET 10
+Version: .NET 11
 License: MIT License
 Project: https://github.com/dotnet/runtime
 
 -------------------------------------------------------------------------------
-6. Inter (via Avalonia.Fonts.Inter NuGet package)
+6. Inter (Static TrueType Font Assets)
 -------------------------------------------------------------------------------
-Version: 12.2.2 (weights: Thin, Light, Regular, Medium, SemiBold, Bold)
+Version: 4.1 (weights: Regular, Medium, SemiBold, Bold)
 License: SIL Open Font License 1.1 (OFL-1.1)
 Project: https://rsms.me/inter / https://github.com/rsms/inter
+Notes:   Bundled directly as official static TrueType (.ttf) assets from
+         rsms/inter v4.1 (src/AvioX.App/Assets/Fonts/).
 
 -------------------------------------------------------------------------------
 7. libmpv (mpv Media Player Library — libmpv-2.dll)

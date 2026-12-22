@@ -314,7 +314,18 @@ public sealed partial class MainWindow : Window, IDisposable
 
         if (_viewModel.IsSettingsOpen)
         {
-            if (e.Key == Key.Escape || (e.KeyModifiers.HasFlag(KeyModifiers.Control) && e.Key == Key.OemComma))
+            if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                if (!SettingsOverlay.TryHandleEscape())
+                {
+                    CloseSettingsOverlay();
+                }
+
+                return;
+            }
+
+            if (e.KeyModifiers.HasFlag(KeyModifiers.Control) && e.Key == Key.OemComma)
             {
                 e.Handled = true;
                 CloseSettingsOverlay();

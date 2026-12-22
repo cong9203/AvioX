@@ -9,7 +9,8 @@
     <Setter Property="TransparencyBackgroundFallback" Value="{DynamicResource CanvasBackgroundBrush}" />
     <Setter Property="Template">
       <ControlTemplate>
-        <Panel TextOptions.TextHintingMode="Strong">
+        <Panel TextOptions.TextRenderingMode="SubpixelAntialias"
+               TextOptions.TextHintingMode="None">
           <Border Name="PART_TransparencyFallback" IsHitTestVisible="False" />
           <Border Background="{TemplateBinding Background}" IsHitTestVisible="False" />
           <VisualLayerManager>
@@ -41,8 +42,8 @@
                 CornerRadius="{TemplateBinding CornerRadius}"
                 BoxShadow="{StaticResource ElevationPopover}"
                 Padding="{TemplateBinding Padding}"
-                TextOptions.TextRenderingMode="Antialias"
-                TextOptions.TextHintingMode="Strong">
+                TextOptions.TextRenderingMode="SubpixelAntialias"
+                TextOptions.TextHintingMode="None">
           <ContentPresenter Content="{TemplateBinding Content}"
                             ContentTemplate="{TemplateBinding ContentTemplate}" />
         </Border>

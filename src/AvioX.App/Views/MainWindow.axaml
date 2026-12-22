@@ -17,15 +17,26 @@
         ExtendClientAreaToDecorationsHint="True"
         ExtendClientAreaTitleBarHeightHint="-1"
         UseLayoutRounding="True"
-        TextOptions.TextRenderingMode="Antialias"
-        TextOptions.TextHintingMode="Strong"
+        TextOptions.TextRenderingMode="SubpixelAntialias"
+        TextOptions.TextHintingMode="None"
         DragDrop.AllowDrop="True"
         Background="{DynamicResource CanvasBackgroundBrush}">
   <Grid x:Name="RootGrid">
-    <!-- Full-Bleed OpenGL libmpv Video Surface -->
+    <!-- Pure Black Video Canvas Backdrop (active only during playback, even in Light mode) -->
+    <Border Background="#FF000000"
+            IsHitTestVisible="False"
+            IsVisible="{Binding HasActiveMedia}" />
+
+    <!-- Full-Bleed OpenGL libmpv Video Surface (stays attached for frame-1 init and mpv-version query) -->
     <appControls:MpvVideoView x:Name="VideoView"
                               HorizontalAlignment="Stretch"
                               VerticalAlignment="Stretch" />
+
+    <!-- Opaque Idle Canvas Backdrop (#F4F4F6 in Light mode, #0B0B0C in Dark mode) -->
+    <Border x:Name="IdleCanvasBackdrop"
+            Background="{DynamicResource CanvasBackgroundBrush}"
+            IsHitTestVisible="False"
+            IsVisible="{Binding IsIdleOverlayVisible}" />
 
     <!-- Full-Bleed Video Interaction Hit Layer (double-click fullscreen, pointer tracking, cursor hide) -->
     <Border x:Name="VideoHitSurface"
@@ -39,8 +50,6 @@
                 VerticalAlignment="Center"
                 Spacing="12"
                 ClipToBounds="False"
-                TextOptions.TextRenderingMode="SubpixelAntialias"
-                TextOptions.TextHintingMode="Strong"
                 IsVisible="{Binding IsIdleOverlayVisible}">
       <Image x:Name="IdleBrandLogoImage"
              Width="56"
@@ -279,8 +288,6 @@
         <TextBlock x:Name="InWindowTooltipText"
                    Classes="tnum"
                    FontSize="{StaticResource FontSizeXs}"
-                   TextOptions.TextRenderingMode="Antialias"
-                   TextOptions.TextHintingMode="Strong"
                    Foreground="{DynamicResource TextPrimaryBrush}" />
       </Border>
     </Canvas>

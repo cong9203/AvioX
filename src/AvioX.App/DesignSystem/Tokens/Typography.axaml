@@ -1,7 +1,7 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <!-- Typography tokens: official Avalonia.Fonts.Inter package (UI / Display / +tnum) -->
-  <FontFamily x:Key="UiFontFamily">fonts:Inter#Inter</FontFamily>
+  <!-- Typography tokens: bundled static Inter v4.1 TrueType (UI / Display / +tnum) -->
+  <FontFamily x:Key="UiFontFamily">avares://AvioX.App/Assets/Fonts#Inter</FontFamily>
 
   <x:Double x:Key="FontSizeXs">11</x:Double>
   <x:Double x:Key="FontSizeSm">12</x:Double>

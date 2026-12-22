@@ -35,6 +35,9 @@ internal static unsafe partial class LibMpvNative
     [LibraryImport(LibraryName, EntryPoint = "mpv_set_property_string", StringMarshalling = StringMarshalling.Utf8)]
     public static partial int SetPropertyString(nint ctx, string name, string data);
 
+    [LibraryImport(LibraryName, EntryPoint = "mpv_get_property_string", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial nint GetPropertyStringRaw(nint ctx, string name);
+
     [LibraryImport(LibraryName, EntryPoint = "mpv_set_property_async", StringMarshalling = StringMarshalling.Utf8)]
     public static partial int SetPropertyAsync(nint ctx, ulong replyUserData, string name, MpvFormat format, nint data);
 
@@ -64,6 +67,24 @@ internal static unsafe partial class LibMpvNative
 
     [LibraryImport(LibraryName, EntryPoint = "mpv_render_context_free")]
     public static partial void RenderContextFree(nint ctx);
+
+    public static string? GetPropertyString(nint ctx, string name)
+    {
+        nint ptr = GetPropertyStringRaw(ctx, name);
+        if (ptr == nint.Zero)
+        {
+            return null;
+        }
+
+        try
+        {
+            return Marshal.PtrToStringUTF8(ptr);
+        }
+        finally
+        {
+            Free(ptr);
+        }
+    }
 
     public static string GetErrorString(int error)
     {

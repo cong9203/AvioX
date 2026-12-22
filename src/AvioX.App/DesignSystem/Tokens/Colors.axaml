@@ -3,22 +3,21 @@
   <!-- Monochrome Cinema: Strictly neutral grayscale/white/black luminance hierarchy. Zero saturated accents. -->
   <ResourceDictionary.ThemeDictionaries>
     <ResourceDictionary x:Key="Dark">
-      <x:Double x:Key="GlassBlurRadius">35</x:Double>
+      <x:Double x:Key="GlassBlurRadius">20</x:Double>
+      <x:Double x:Key="GlassSheenOpacity">0.30</x:Double>
       <Color x:Key="CanvasBackgroundColor">#FF0B0B0C</Color>
-      <!-- Finalized Dark Glass Tokens: Blur ON (r=35, surface=0.40, border=0.17), Blur OFF (surface=0.80, border=0.25) -->
-      <Color x:Key="GlassSurfaceColor">#66161618</Color>
-      <Color x:Key="GlassBorderColor">#2BFFFFFF</Color>
-      <Color x:Key="GlassSurfaceSolidColor">#CC161618</Color>
+      <!-- Finalized Liquid Glass (Dark): r=20, surface=0.30, vibrancy=1.00, brightness=-0.10, rim=0.30, sheen=0.30, refraction=0.40, shadow=0.50 -->
+      <Color x:Key="GlassSurfaceColor">#4D18181C</Color>
+      <Color x:Key="GlassSurfaceSolidColor">#D9141417</Color>
       <Color x:Key="GlassBorderSolidColor">#40FFFFFF</Color>
       <Color x:Key="GlassForegroundColor">#FFFFFFFF</Color>
       <Color x:Key="GlassSecondaryForegroundColor">#E6FFFFFF</Color>
-      <Color x:Key="GlassHaloShadowColor">#73000000</Color>
       <Color x:Key="SurfaceElevatedColor">#FF1C1C1F</Color>
       <Color x:Key="BorderHairlineColor">#1FFFFFFF</Color>
       <Color x:Key="BorderSubtleColor">#14FFFFFF</Color>
       <Color x:Key="TextPrimaryColor">#FFF4F4F5</Color>
-      <Color x:Key="TextSecondaryColor">#FFA1A1AA</Color>
-      <Color x:Key="TextMutedColor">#FF71717A</Color>
+      <Color x:Key="TextSecondaryColor">#FFB4B4BD</Color>
+      <Color x:Key="TextMutedColor">#FF8E8E98</Color>
       <Color x:Key="InvertedTextColor">#FF0A0A0B</Color>
       <Color x:Key="ControlHoverColor">#1AFFFFFF</Color>
       <Color x:Key="ControlPressedColor">#2EFFFFFF</Color>
@@ -39,9 +38,20 @@
 
       <SolidColorBrush x:Key="CanvasBackgroundBrush" Color="{StaticResource CanvasBackgroundColor}" />
       <SolidColorBrush x:Key="GlassSurfaceBrush" Color="{StaticResource GlassSurfaceColor}" />
-      <SolidColorBrush x:Key="GlassBorderBrush" Color="{StaticResource GlassBorderColor}" />
       <SolidColorBrush x:Key="GlassSurfaceSolidBrush" Color="{StaticResource GlassSurfaceSolidColor}" />
       <SolidColorBrush x:Key="GlassBorderSolidBrush" Color="{StaticResource GlassBorderSolidColor}" />
+      <LinearGradientBrush x:Key="GlassBorderBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Color="#32FFFFFF" Offset="0" />
+        <GradientStop Color="#0EFFFFFF" Offset="0.45" />
+        <GradientStop Color="#1DFFFFFF" Offset="1" />
+      </LinearGradientBrush>
+      <LinearGradientBrush x:Key="GlassSheenBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Color="#2BFFFFFF" Offset="0" />
+        <GradientStop Color="#0AFFFFFF" Offset="0.36" />
+        <GradientStop Color="#00FFFFFF" Offset="0.52" />
+        <GradientStop Color="#12FFFFFF" Offset="1" />
+      </LinearGradientBrush>
+      <BoxShadows x:Key="GlassShadow">0 2 5 0 #3C000000, 0 10 28 0 #44000000</BoxShadows>
       <SolidColorBrush x:Key="GlassForegroundBrush" Color="{StaticResource GlassForegroundColor}" />
       <SolidColorBrush x:Key="GlassSecondaryForegroundBrush" Color="{StaticResource GlassSecondaryForegroundColor}" />
       <SolidColorBrush x:Key="SurfaceElevatedBrush" Color="{StaticResource SurfaceElevatedColor}" />
@@ -69,22 +79,21 @@
     </ResourceDictionary>
 
     <ResourceDictionary x:Key="Light">
-      <x:Double x:Key="GlassBlurRadius">30</x:Double>
-      <Color x:Key="CanvasBackgroundColor">#FFF4F4F5</Color>
-      <!-- Finalized Light Glass Tokens: Blur ON (r=30, surface=0.25, border=0.12), Blur OFF (surface=0.35, border=0.17) -->
-      <Color x:Key="GlassSurfaceColor">#40F8F8FA</Color>
-      <Color x:Key="GlassBorderColor">#1F000000</Color>
-      <Color x:Key="GlassSurfaceSolidColor">#59F8F8FA</Color>
-      <Color x:Key="GlassBorderSolidColor">#2B000000</Color>
+      <x:Double x:Key="GlassBlurRadius">20</x:Double>
+      <x:Double x:Key="GlassSheenOpacity">0.20</x:Double>
+      <Color x:Key="CanvasBackgroundColor">#FFF4F4F6</Color>
+      <!-- Finalized Liquid Glass (Light): r=20, surface=0.30, vibrancy=1.10, brightness=0.00, rim=0.16, sheen=0.20, refraction=0.22, shadow=0.30 -->
+      <Color x:Key="GlassSurfaceColor">#4DF8F8FC</Color>
+      <Color x:Key="GlassSurfaceSolidColor">#E8F7F7FA</Color>
+      <Color x:Key="GlassBorderSolidColor">#30000000</Color>
       <Color x:Key="GlassForegroundColor">#FF0A0A0B</Color>
-      <Color x:Key="GlassSecondaryForegroundColor">#D90A0A0B</Color>
-      <Color x:Key="GlassHaloShadowColor">#73FFFFFF</Color>
+      <Color x:Key="GlassSecondaryForegroundColor">#DE0A0A0B</Color>
       <Color x:Key="SurfaceElevatedColor">#FFFFFFFF</Color>
       <Color x:Key="BorderHairlineColor">#1F000000</Color>
-      <Color x:Key="BorderSubtleColor">#12000000</Color>
+      <Color x:Key="BorderSubtleColor">#14000000</Color>
       <Color x:Key="TextPrimaryColor">#FF111113</Color>
-      <Color x:Key="TextSecondaryColor">#FF52525B</Color>
-      <Color x:Key="TextMutedColor">#FF71717A</Color>
+      <Color x:Key="TextSecondaryColor">#FF484852</Color>
+      <Color x:Key="TextMutedColor">#FF5C5C66</Color>
       <Color x:Key="InvertedTextColor">#FFFFFFFF</Color>
       <Color x:Key="ControlHoverColor">#12000000</Color>
       <Color x:Key="ControlPressedColor">#22000000</Color>
@@ -105,9 +114,20 @@
 
       <SolidColorBrush x:Key="CanvasBackgroundBrush" Color="{StaticResource CanvasBackgroundColor}" />
       <SolidColorBrush x:Key="GlassSurfaceBrush" Color="{StaticResource GlassSurfaceColor}" />
-      <SolidColorBrush x:Key="GlassBorderBrush" Color="{StaticResource GlassBorderColor}" />
       <SolidColorBrush x:Key="GlassSurfaceSolidBrush" Color="{StaticResource GlassSurfaceSolidColor}" />
       <SolidColorBrush x:Key="GlassBorderSolidBrush" Color="{StaticResource GlassBorderSolidColor}" />
+      <LinearGradientBrush x:Key="GlassBorderBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Color="#28FFFFFF" Offset="0" />
+        <GradientStop Color="#15000000" Offset="0.48" />
+        <GradientStop Color="#12FFFFFF" Offset="1" />
+      </LinearGradientBrush>
+      <LinearGradientBrush x:Key="GlassSheenBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Color="#78FFFFFF" Offset="0" />
+        <GradientStop Color="#1CFFFFFF" Offset="0.36" />
+        <GradientStop Color="#00FFFFFF" Offset="0.52" />
+        <GradientStop Color="#2EFFFFFF" Offset="1" />
+      </LinearGradientBrush>
+      <BoxShadows x:Key="GlassShadow">0 2 5 0 #10000000, 0 10 28 0 #16000000</BoxShadows>
       <SolidColorBrush x:Key="GlassForegroundBrush" Color="{StaticResource GlassForegroundColor}" />
       <SolidColorBrush x:Key="GlassSecondaryForegroundBrush" Color="{StaticResource GlassSecondaryForegroundColor}" />
       <SolidColorBrush x:Key="SurfaceElevatedBrush" Color="{StaticResource SurfaceElevatedColor}" />
