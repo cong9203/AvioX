@@ -51,7 +51,7 @@ Most media players clutter the screen with toolbars, bright colors, and confusin
 3. Want AvioX to open `.mp4` / `.mkv` files when double-clicked? Toggle **Video File Associations** anytime in **Settings → General**.
 4. **Automatic Updates:** AvioX quietly checks for updates in the background and shows a subtle dot on the Settings button when a new version is ready. You can also check manually in **Settings → About**.
 
-> [!NOTE]
+> [!WARNING]
 > **Windows SmartScreen notice:** Because AvioX is an independent open-source app without a paid code-signing certificate, Windows may show a **"Windows protected your PC"** prompt the first time you run the installer.
 > 1. Click **More info**.
 > 2. Click **Run anyway**.
