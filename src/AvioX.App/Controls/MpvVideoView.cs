@@ -12,8 +12,11 @@ public sealed class MpvVideoView : OpenGlControlBase
     private readonly Action _requestNextFrameAction;
     private IMpvRenderHost? _renderHost;
     private TopLevel? _attachedTopLevel;
+    private GlRenderStateHelper? _glState;
+    private OffscreenVideoFbo? _offscreenFbo;
     private double _cachedRenderScaling = 1.0;
     private int _frameRequested;
+    private int _forceNextMpvRender;
     private volatile bool _isDeinitialized;
 
     public MpvVideoView()
@@ -60,6 +63,7 @@ public sealed class MpvVideoView : OpenGlControlBase
             _cachedRenderScaling = _attachedTopLevel.RenderScaling;
         }
 
+        Interlocked.Exchange(ref _forceNextMpvRender, 1);
         RequestNextFrameRendering();
         Dispatcher.UIThread.Post(() =>
         {
@@ -76,6 +80,12 @@ public sealed class MpvVideoView : OpenGlControlBase
 
         _isDeinitialized = false;
         Interlocked.Exchange(ref _frameRequested, 0);
+        Interlocked.Exchange(ref _forceNextMpvRender, 1);
+
+        _offscreenFbo?.Release();
+        _glState = new GlRenderStateHelper(gl);
+        _offscreenFbo = new OffscreenVideoFbo(_glState);
+
         IMpvRenderHost? host = _renderHost;
         if (host is null)
         {
@@ -139,6 +149,31 @@ public sealed class MpvVideoView : OpenGlControlBase
             return;
         }
 
+        bool mpvHasUpdate = host.ShouldRenderFrame();
+        bool forceRedraw = Interlocked.Exchange(ref _forceNextMpvRender, 0) != 0;
+
+        GlRenderStateHelper? glState = _glState;
+        OffscreenVideoFbo? offscreenFbo = _offscreenFbo;
+
+        if (glState is not null &&
+            offscreenFbo is not null &&
+            offscreenFbo.EnsureSize(pixelWidth, pixelHeight, out bool fboRecreated))
+        {
+            if (MpvRenderDecision.ShouldInvokeMpvRender(mpvHasUpdate, fboRecreated, forceRedraw))
+            {
+                glState.ResetStateForMpv();
+                offscreenFbo.BindForRender(pixelWidth, pixelHeight);
+                host.Render(offscreenFbo.FramebufferId, pixelWidth, pixelHeight);
+            }
+
+            glState.ResetStateForBlit();
+            offscreenFbo.BlitTo(fb, pixelWidth, pixelHeight);
+            return;
+        }
+
+        // Defensive fallback if offscreen FBO allocation failed.
+        glState?.ResetStateForMpv();
+        glState?.BindFramebuffer(GlRenderStateHelper.GlFramebuffer, unchecked((uint)fb));
         gl.Viewport(0, 0, pixelWidth, pixelHeight);
         host.Render(fb, pixelWidth, pixelHeight);
     }
@@ -147,6 +182,12 @@ public sealed class MpvVideoView : OpenGlControlBase
     {
         _isDeinitialized = true;
         Interlocked.Exchange(ref _frameRequested, 0);
+        Interlocked.Exchange(ref _forceNextMpvRender, 0);
+
+        _offscreenFbo?.Release();
+        _offscreenFbo = null;
+        _glState = null;
+
         IMpvRenderHost? host = _renderHost;
         if (host is not null)
         {

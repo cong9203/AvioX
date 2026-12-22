@@ -49,6 +49,7 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
     private bool _isHardwareDecodingActive;
     private string? _activeHardwareDecoder;
     private long _renderedFrameCount;
+    private int _redrawRequested;
     private IReadOnlyList<MediaTrack> _tracks = Array.Empty<MediaTrack>();
     private IReadOnlyList<ChapterInfo> _chapters = Array.Empty<ChapterInfo>();
 
@@ -203,6 +204,33 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
         }
     }
 
+    public bool ShouldRenderFrame()
+    {
+        if (!_isInitialized || _disposing || _shuttingDown)
+        {
+            return false;
+        }
+
+        lock (_renderLock)
+        {
+            if (_renderContext is null || _renderContext.IsInvalid || _renderContext.IsClosed)
+            {
+                return false;
+            }
+
+            nint ctx = _renderContext.DangerousGetHandle();
+            ulong updateFlags = LibMpvNative.RenderContextUpdate(ctx);
+            bool hasFrameUpdate = (updateFlags & (ulong)MpvRenderUpdateFlag.Frame) != 0;
+            if (hasFrameUpdate)
+            {
+                Interlocked.Increment(ref _renderedFrameCount);
+            }
+
+            bool explicitRedraw = Interlocked.Exchange(ref _redrawRequested, 0) != 0;
+            return hasFrameUpdate || explicitRedraw;
+        }
+    }
+
     public void Render(int framebufferId, int width, int height)
     {
         if (!_isInitialized || _disposing || _shuttingDown || width <= 0 || height <= 0)
@@ -218,17 +246,10 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
             }
 
             nint ctx = _renderContext.DangerousGetHandle();
-            ulong updateFlags = LibMpvNative.RenderContextUpdate(ctx);
-            if ((updateFlags & (ulong)MpvRenderUpdateFlag.Frame) != 0)
-            {
-                Interlocked.Increment(ref _renderedFrameCount);
-            }
 
-            // Always paint into Avalonia's swapchain FBO when OnOpenGlRender runs (including resize/expose
-            // where MPV_RENDER_UPDATE_FRAME is 0) so the FBO is never left blank or stale. Do NOT pass
-            // MPV_RENDER_PARAM_SKIP_RENDERING or call mpv_render_context_report_swap here because
-            // MPV_RENDER_PARAM_ADVANCED_CONTROL is not enabled and unconditional ReportSwap breaks
-            // libmpv frame/subtitle pacing.
+            // Do NOT pass MPV_RENDER_PARAM_SKIP_RENDERING or call mpv_render_context_report_swap here
+            // because MPV_RENDER_PARAM_ADVANCED_CONTROL is not enabled and unconditional ReportSwap
+            // breaks libmpv frame/subtitle pacing.
             MpvOpenGlFbo fbo = new()
             {
                 Fbo = framebufferId,
@@ -270,6 +291,7 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
     {
         if (_isInitialized && !_disposing && !_shuttingDown)
         {
+            Interlocked.Exchange(ref _redrawRequested, 1);
             FrameReady?.Invoke(this, EventArgs.Empty);
         }
     }
@@ -305,6 +327,7 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
         lock (_renderLock)
         {
             _isInitialized = false;
+            Interlocked.Exchange(ref _redrawRequested, 0);
 
             if (_renderContext is not null)
             {

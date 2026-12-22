@@ -13,6 +13,8 @@ public interface IMpvRenderHost : IAsyncDisposable
 
     void Initialize(Func<string, nint> getProcAddress);
 
+    bool ShouldRenderFrame();
+
     void Render(int framebufferId, int width, int height);
 
     void RequestRedraw();
