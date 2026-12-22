@@ -10,6 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/cong9203/AvioX/releases/latest"><img src="https://img.shields.io/github/v/release/cong9203/AvioX?style=plastic&logo=github&logoColor=white&label=Release&color=2563EB" alt="Latest Release" /></a>
+  <a href="https://github.com/cong9203/AvioX/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/cong9203/AvioX/ci.yml?style=plastic&logo=githubactions&logoColor=white&label=CI" alt="CI" /></a>
   <img src="https://img.shields.io/badge/Windows-10%2F11%20x64-0078D4?style=plastic&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZiI%2BPHBhdGggZD0iTTIgMmg5LjV2OS41SDJ6bTEwLjUgMEgyMnY5LjVoLTkuNXpNMiAxMi41aDkuNVYyMkgyem0xMC41IDBIMjJWMjJoLTkuNXoiLz48L3N2Zz4%3D" alt="Windows 10/11 x64" />
   <img src="https://img.shields.io/badge/C%23-15-68217A?style=plastic&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZiI%2BPHBhdGggZD0iTTEyIDJMMyA3djEwbDkgNSA5LTVWN2wtOS01em0tMS4yIDE0LjJhNC4yIDQuMiAwIDEgMSAwLTguNGMxLjMgMCAyLjQuNiAzLjIgMS41bC0xLjUgMS4yYTIuMiAyLjIgMCAxIDAgMCAzbDEuNSAxLjJjLS44LjktMS45IDEuNS0zLjIgMS41em02LjctMy40aC0xLjJ2MS4yaC0xLjF2LTEuMkgxNHYtMWgxLjJ2LTEuMmgxLjF2MS4yaDEuMnYxeiIvPjwvc3ZnPg%3D%3D" alt="C# 15" />
   <img src="https://img.shields.io/badge/.NET-11-512BD4?style=plastic&logo=dotnet&logoColor=white" alt=".NET 11" />
