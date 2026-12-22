@@ -1,4 +1,4 @@
-# AvioX Architecture (`v0.2.5`)
+# AvioX Architecture (`v0.2.6`)
 
 This document describes the architecture of **AvioX**, a minimalist Windows x64 video player built on **.NET 11 (C# 15)**, **Avalonia 12.2.2 (Zero-Theme Base)**, **libmpv**, and **Velopack**.
 
@@ -77,7 +77,7 @@ flowchart TD
 
 ## 5. UI Architecture & Windows 11 Framing
 
-- **Zero-Theme Base & Monochrome Cinema (`src/AvioX.App/DesignSystem/`):** No Avalonia `Fluent`, `Fluent2`, `Simple`, or third-party theme kits. All tokens (`Colors.axaml`, `Typography.axaml`, `Spacing.axaml`) and control themes live in `DesignSystem/`. Typography uses bundled external static **Inter v4.1** TrueType (`.ttf`) fonts (`avares://AvioX.App/Assets/Fonts#Inter`) with `UseLayoutRounding="True"`, `TextHintingMode="None"`, `TextRenderingMode="SubpixelAntialias"` on opaque surfaces (`Antialias` on translucent `GlassSurface` pills over video), and `FontFeatures="+tnum"` on timestamps, badges, and progress readouts; icons use **`Material.Icons.Avalonia` (`3.0.3-nightly.3`)**.
+- **Zero-Theme Base & Monochrome Cinema (`src/AvioX.App/DesignSystem/`):** No Avalonia `Fluent`, `Fluent2`, `Simple`, or third-party theme kits. All tokens (`Colors.axaml`, `Typography.axaml`, `Spacing.axaml`) and control themes live in `DesignSystem/`. Typography uses bundled external static **Inter v4.1** TrueType (`.ttf`) fonts (`avares://AvioX/Assets/Fonts#Inter`) with `UseLayoutRounding="True"`, `TextHintingMode="None"`, `TextRenderingMode="SubpixelAntialias"` on opaque surfaces (`Antialias` on translucent `GlassSurface` pills over video), and `FontFeatures="+tnum"` on timestamps, badges, and progress readouts; icons use **`Material.Icons.Avalonia` (`3.0.3-nightly.3`)**.
 - **Liquid Glass Pipeline (`GlassSurface` & `LiquidGlassEffectLayer`):** All floating glass pills use a finalized Dark/Light Liquid Glass pipeline: pure backdrop blur (`r=20`) → Skia `ISkiaSharpApiLeaseFeature` backdrop vibrancy/brightness lift and cached SkSL `SKRuntimeEffect` optical edge-refraction displacement shader (strictly inward normals, zero per-frame allocations, automatic fallback) → translucent `0.30` surface tint → sheen overlay and specular rim border.
 - **Floating Islands & Controls (`src/AvioX.App/Views/Controls/`):**
   - `AvioTitleBarIsland`: App glyph, title, live `HW`/`SW`, speed, resolution, and `HDR` badges (hidden when idle), window chrome, and a subtle monochrome update-available dot on the Settings button.
@@ -89,21 +89,21 @@ flowchart TD
 - **Dual Icon Mapping (`src/AvioX.App/Assets/`):**
   - `app.ico`: Executable icon, `MainWindow.Icon`, Taskbar, Start Menu shortcuts, and Velopack Setup.
   - `app-glyph.png`: Transparent in-app glyph (TitleBar, Idle Canvas, Settings → About).
-  - `app-file.ico`: 7-frame transparent PNG-encoded ICO (`16–256 px`) staged next to `AvioX.App.exe` for Explorer video file associations.
+  - `app-file.ico`: 7-frame transparent PNG-encoded ICO (`16–256 px`) staged next to `AvioX.exe` for Explorer video file associations.
 
 ---
 
 ## 6. Storage, Auto-Updates & Explorer Integration
 
 - **Isolated User Data:**
-  - `%APPDATA%\AvioX\settings.json`: Atomic temp-file-and-replace persistence via `JsonSettingsStore` with corrupted-file recovery and backward-compatible schema deserialization (24 properties in `0.2.5`, safely ignoring unknown/legacy properties).
+  - `%APPDATA%\AvioX\settings.json`: Atomic temp-file-and-replace persistence via `JsonSettingsStore` with corrupted-file recovery and backward-compatible schema deserialization (24 properties in `0.2.6`, safely ignoring unknown/legacy properties).
   - `%LOCALAPPDATA%\AvioX\resume.json`: Atomic 200-entry LRU persistence via `JsonPlaybackResumeStore` (`< 5s` and `>= 95%` smart thresholds).
 - **Velopack Auto-Updates (`src/AvioX.App/Services/AppUpdateService.cs`):**
   - Queries public GitHub Releases (`https://github.com/cong9203/AvioX`) via `GithubSource` with zero embedded tokens.
   - Runs one silent, non-blocking background check after `MainWindow` uncloaks (silently staying `Idle` on network/HTTP errors; surfacing a subtle dot badge only when a newer version is available).
   - Manual checks in Settings → About drive a clean state machine (`Idle`, `Checking`, `UpToDate`, `UpdateAvailable`, `Downloading`, `ReadyToRestart`, `NotInstalled`, `Error`) marshaled onto `Dispatcher.UIThread` when a UI dispatcher is active.
 - **Explorer Video File Associations (`src/AvioX.App/Services/FileAssociationService.cs` & `FileAssociationSpec.cs`):**
-  - Manages `HKCU` registration (zero UAC required) for 10 video extensions (`.mp4`, `.mkv`, `.avi`, `.mov`, `.webm`, `.wmv`, `.m4v`, `.flv`, `.ts`, `.m2ts`) using `AvioX.VideoFile` ProgID, `app-file.ico,0`, `Applications\AvioX.App.exe`, `Software\AvioX\Capabilities`, `RegisteredApplications\AvioX`, and `OpenWithProgids`, followed by `SHChangeNotify(SHCNE_ASSOCCHANGED)`.
+  - Manages `HKCU` registration (zero UAC required) for 10 video extensions (`.mp4`, `.mkv`, `.avi`, `.mov`, `.webm`, `.wmv`, `.m4v`, `.flv`, `.ts`, `.m2ts`) using `AvioX.VideoFile` ProgID, `app-file.ico,0`, `Applications\AvioX.exe`, `Software\AvioX\Capabilities`, `RegisteredApplications\AvioX`, and `OpenWithProgids`, followed by `SHChangeNotify(SHCNE_ASSOCCHANGED)`.
   - Toggled anytime in **Settings → General → Video File Associations**, refreshed on Velopack updates if registered, and removed cleanly on uninstall.
 
 ---

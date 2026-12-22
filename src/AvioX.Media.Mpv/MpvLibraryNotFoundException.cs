@@ -13,7 +13,7 @@ public sealed class MpvLibraryNotFoundException : Exception
     {
         return new MpvLibraryNotFoundException(
             $"Native media engine library '{DefaultLibraryFileName}' could not be loaded. " +
-            "Place libmpv-2.dll in 'native/win-x64/libmpv-2.dll' (for development) or next to AvioX.App.exe.",
+            "Place libmpv-2.dll in 'native/win-x64/libmpv-2.dll' (for development) or next to AvioX.exe.",
             innerException);
     }
 }

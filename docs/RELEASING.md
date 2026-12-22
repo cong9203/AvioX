@@ -5,7 +5,7 @@ This guide documents how to clean, verify, publish (`win-x64` self-contained **R
 ---
 
 ## 1. Version Source of Truth
-- The single source of truth for the release version is `<Version>` in [Directory.Build.props](../Directory.Build.props) (currently `0.2.5`).
+- The single source of truth for the release version is `<Version>` in [Directory.Build.props](../Directory.Build.props) (currently `0.2.6`).
 - Tag pushes matching `v*.*.*` trigger [.github/workflows/release.yml](../.github/workflows/release.yml), which verifies the tag matches `<Version>`.
 - Before cutting a new release, update `<Version>` in `Directory.Build.props` and finalize the matching entry in [CHANGELOG.md](CHANGELOG.md).
 
@@ -23,8 +23,8 @@ This guide documents how to clean, verify, publish (`win-x64` self-contained **R
 ---
 
 ## 3. Dual Icon & User-Data Layout
-- **App / Taskbar / Velopack Setup (`Assets/app.ico`):** Embedded in `AvioX.App.exe` and passed to `vpk pack --icon`.
-- **Explorer Video File Associations (`Assets/app-file.ico`):** Staged next to `AvioX.App.exe` in `publish/win-x64/` and registered via `HKCU` (`AvioX.VideoFile`) by `FileAssociationService`. Refreshed automatically on Velopack updates if enabled, and cleanly removed on uninstall.
+- **App / Taskbar / Velopack Setup (`Assets/app.ico`):** Embedded in `AvioX.exe` and passed to `vpk pack --icon`.
+- **Explorer Video File Associations (`Assets/app-file.ico`):** Staged next to `AvioX.exe` in `publish/win-x64/` and registered via `HKCU` (`AvioX.VideoFile`) by `FileAssociationService`. Refreshed automatically on Velopack updates if enabled, and cleanly removed on uninstall.
 - **User Data (Isolated from Velopack Updates):**
   - Settings: `%APPDATA%\AvioX\settings.json`
   - Playback resume history: `%LOCALAPPDATA%\AvioX\resume.json`
@@ -54,7 +54,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/publish-release.ps1 
 ---
 
 ## 5. Automated GitHub Actions Tag Release
-Push a matching version tag (e.g., `v0.2.5`) to trigger `.github/workflows/release.yml`:
+Push a matching version tag (e.g., `v0.2.6`) to trigger `.github/workflows/release.yml`:
 1. Validates tag matches `Directory.Build.props` `<Version>`.
 2. Runs `dotnet format --verify-no-changes`, `dotnet build -c Release`, and `dotnet test -c Release`.
 3. Downloads pinned `shinchiro/mpv-winbuild-cmake` `mpv-dev-x86_64-*.7z`, verifies its SHA-256 digest, and extracts `libmpv-2.dll`.

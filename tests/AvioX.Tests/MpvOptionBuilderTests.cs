@@ -21,7 +21,7 @@ public sealed class MpvOptionBuilderTests
         Assert.Equal("no", options["input-default-bindings"]);
         Assert.Equal("no", options["input-vo-keyboard"]);
 
-        Assert.Equal("auto-safe", options["hwdec"]);
+        Assert.Equal("d3d11va-copy", options["hwdec"]);
         Assert.Equal("bt.2390", options["tone-mapping"]);
         Assert.Equal("bt.709", options["target-prim"]);
         Assert.Equal("srgb", options["target-trc"]);
@@ -71,6 +71,30 @@ public sealed class MpvOptionBuilderTests
         Assert.Equal("vie,eng", options["slang"]);
         Assert.Equal("150", options["volume-max"]);
         Assert.Equal(MpvOptionBuilder.StableVolumeAudioFilter, options["af"]);
+    }
+
+    [Theory]
+    [InlineData(HardwareDecodingMode.AutoSafe, RenderingBackend.Wgl, "d3d11va-copy")]
+    [InlineData(HardwareDecodingMode.AutoSafe, RenderingBackend.Angle, "auto-safe")]
+    [InlineData(HardwareDecodingMode.Software, RenderingBackend.Wgl, "no")]
+    [InlineData(HardwareDecodingMode.Software, RenderingBackend.Angle, "no")]
+    public void BuildInitialOptionsMapsHwdecByModeAndRenderingBackend(
+        HardwareDecodingMode mode,
+        RenderingBackend activeBackend,
+        string expectedHwdec)
+    {
+        AppSettings settings = new()
+        {
+            HardwareDecodingMode = mode,
+            RenderingBackend = activeBackend == RenderingBackend.Wgl
+                ? RenderingBackend.Angle
+                : RenderingBackend.Wgl
+        };
+
+        IReadOnlyDictionary<string, string> options = MpvOptionBuilder.BuildInitialOptions(settings, activeBackend);
+
+        Assert.Equal(expectedHwdec, options["hwdec"]);
+        Assert.Equal(expectedHwdec, MpvOptionBuilder.ResolveHardwareDecodingOption(mode, activeBackend));
     }
 
     [Theory]

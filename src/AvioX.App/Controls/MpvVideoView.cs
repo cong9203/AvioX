@@ -9,11 +9,17 @@ namespace AvioX.App.Controls;
 
 public sealed class MpvVideoView : OpenGlControlBase
 {
+    private readonly Action _requestNextFrameAction;
     private IMpvRenderHost? _renderHost;
     private TopLevel? _attachedTopLevel;
     private double _cachedRenderScaling = 1.0;
     private int _frameRequested;
     private volatile bool _isDeinitialized;
+
+    public MpvVideoView()
+    {
+        _requestNextFrameAction = RequestNextFrameIfActive;
+    }
 
     public IMpvRenderHost? RenderHost
     {
@@ -69,6 +75,7 @@ public sealed class MpvVideoView : OpenGlControlBase
         base.OnOpenGlInit(gl);
 
         _isDeinitialized = false;
+        Interlocked.Exchange(ref _frameRequested, 0);
         IMpvRenderHost? host = _renderHost;
         if (host is null)
         {
@@ -81,6 +88,7 @@ public sealed class MpvVideoView : OpenGlControlBase
         try
         {
             host.Initialize(gl.GetProcAddress);
+            Dispatcher.UIThread.Post(_requestNextFrameAction, DispatcherPriority.Render);
         }
         catch (MpvLibraryNotFoundException ex)
         {
@@ -138,6 +146,7 @@ public sealed class MpvVideoView : OpenGlControlBase
     protected override void OnOpenGlDeinit(GlInterface gl)
     {
         _isDeinitialized = true;
+        Interlocked.Exchange(ref _frameRequested, 0);
         IMpvRenderHost? host = _renderHost;
         if (host is not null)
         {
@@ -167,8 +176,19 @@ public sealed class MpvVideoView : OpenGlControlBase
 
         if (Interlocked.Exchange(ref _frameRequested, 1) == 0)
         {
-            Dispatcher.UIThread.Post(RequestNextFrameRendering, DispatcherPriority.Normal);
+            Dispatcher.UIThread.Post(_requestNextFrameAction, DispatcherPriority.Render);
         }
+    }
+
+    private void RequestNextFrameIfActive()
+    {
+        if (_isDeinitialized || _renderHost?.IsInitialized != true)
+        {
+            Interlocked.Exchange(ref _frameRequested, 0);
+            return;
+        }
+
+        RequestNextFrameRendering();
     }
 
     private void AttachTopLevelScaling()

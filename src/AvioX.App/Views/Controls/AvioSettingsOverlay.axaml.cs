@@ -18,7 +18,7 @@ public sealed partial class AvioSettingsOverlay : UserControl, IDisposable
 {
     private const double OpenFadeDurationMs = 120.0;
     private const double CloseFadeDurationMs = 90.0;
-    private static readonly Uri AppLogoUri = new("avares://AvioX.App/Assets/app-glyph.png");
+    private static readonly Uri AppLogoUri = new("avares://AvioX/Assets/app-glyph.png");
 
     private SettingsViewModel? _viewModel;
     private Bitmap? _aboutLogoBitmap;

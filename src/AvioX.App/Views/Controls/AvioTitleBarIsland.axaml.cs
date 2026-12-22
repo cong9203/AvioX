@@ -12,7 +12,7 @@ namespace AvioX.App.Views.Controls;
 
 public sealed partial class AvioTitleBarIsland : UserControl, IDisposable
 {
-    private static readonly Uri AppLogoUri = new("avares://AvioX.App/Assets/app-glyph.png");
+    private static readonly Uri AppLogoUri = new("avares://AvioX/Assets/app-glyph.png");
 
     private Bitmap? _logoBitmap;
 

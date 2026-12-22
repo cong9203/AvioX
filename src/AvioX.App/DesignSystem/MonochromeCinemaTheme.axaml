@@ -5,15 +5,15 @@
   <Styles.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
-        <ResourceInclude Source="avares://AvioX.App/DesignSystem/Tokens/Colors.axaml" />
-        <ResourceInclude Source="avares://AvioX.App/DesignSystem/Tokens/Typography.axaml" />
-        <ResourceInclude Source="avares://AvioX.App/DesignSystem/Tokens/Spacing.axaml" />
-        <ResourceInclude Source="avares://AvioX.App/DesignSystem/Controls/Window.axaml" />
-        <ResourceInclude Source="avares://AvioX.App/DesignSystem/Controls/Button.axaml" />
-        <ResourceInclude Source="avares://AvioX.App/DesignSystem/Controls/ToggleButton.axaml" />
-        <ResourceInclude Source="avares://AvioX.App/DesignSystem/Controls/TextBox.axaml" />
-        <ResourceInclude Source="avares://AvioX.App/DesignSystem/Controls/GlassSurface.axaml" />
-        <ResourceInclude Source="avares://AvioX.App/DesignSystem/Controls/ScrollViewer.axaml" />
+        <ResourceInclude Source="avares://AvioX/DesignSystem/Tokens/Colors.axaml" />
+        <ResourceInclude Source="avares://AvioX/DesignSystem/Tokens/Typography.axaml" />
+        <ResourceInclude Source="avares://AvioX/DesignSystem/Tokens/Spacing.axaml" />
+        <ResourceInclude Source="avares://AvioX/DesignSystem/Controls/Window.axaml" />
+        <ResourceInclude Source="avares://AvioX/DesignSystem/Controls/Button.axaml" />
+        <ResourceInclude Source="avares://AvioX/DesignSystem/Controls/ToggleButton.axaml" />
+        <ResourceInclude Source="avares://AvioX/DesignSystem/Controls/TextBox.axaml" />
+        <ResourceInclude Source="avares://AvioX/DesignSystem/Controls/GlassSurface.axaml" />
+        <ResourceInclude Source="avares://AvioX/DesignSystem/Controls/ScrollViewer.axaml" />
       </ResourceDictionary.MergedDictionaries>
     </ResourceDictionary>
   </Styles.Resources>

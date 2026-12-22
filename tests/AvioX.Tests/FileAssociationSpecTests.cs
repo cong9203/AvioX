@@ -21,8 +21,10 @@ public sealed class FileAssociationSpecTests
     [Fact]
     public void BuildRegistrationEntriesUsesQuotedPathsAndAppFileIcon()
     {
-        const string exePath = @"C:\Users\Công\AppData\Local\AvioX\current\AvioX.App.exe";
+        const string exePath = @"C:\Users\Công\AppData\Local\AvioX\current\AvioX.exe";
         const string iconPath = @"C:\Users\Công\AppData\Local\AvioX\current\app-file.ico";
+
+        Assert.Equal("AvioX.exe", FileAssociationSpec.ExeName);
 
         IReadOnlyList<RegistryStringEntry> entries =
             FileAssociationSpec.BuildRegistrationStringEntries(exePath, iconPath);
@@ -52,7 +54,7 @@ public sealed class FileAssociationSpecTests
     [Fact]
     public void BuildDefaultIconValueFallsBackToExeWhenIconMissing()
     {
-        const string exePath = @"C:\Apps\AvioX\AvioX.App.exe";
+        const string exePath = @"C:\Apps\AvioX\AvioX.exe";
         Assert.Equal($"\"{exePath}\",0", FileAssociationSpec.BuildDefaultIconValue(exePath, null));
         Assert.Equal($"\"{exePath}\",0", FileAssociationSpec.BuildDefaultIconValue(exePath, "   "));
     }
@@ -67,6 +69,7 @@ public sealed class FileAssociationSpecTests
         IReadOnlyList<string> uninstallTrees = FileAssociationSpec.BuildUninstallSubKeyTrees();
         Assert.Contains(FileAssociationSpec.ProgIdKey, uninstallTrees);
         Assert.Contains(FileAssociationSpec.AppRegistrationKey, uninstallTrees);
+        Assert.Contains(FileAssociationSpec.LegacyAppRegistrationKey, uninstallTrees);
         Assert.Contains(FileAssociationSpec.AppRootKey, uninstallTrees);
     }
 }

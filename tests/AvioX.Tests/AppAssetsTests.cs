@@ -150,7 +150,7 @@ public sealed class AppAssetsTests
     }
 
     [Fact]
-    public void LegacyInnoSetupScriptIsRemovedAndVersionIs025()
+    public void LegacyInnoSetupScriptIsRemovedAndVersionIs026WithAvioXAssemblyName()
     {
         string assetsDir = ResolveAssetsDirectory();
         string repoRoot = Path.GetFullPath(Path.Combine(assetsDir, "..", "..", ".."));
@@ -159,7 +159,11 @@ public sealed class AppAssetsTests
 
         string propsPath = Path.Combine(repoRoot, "Directory.Build.props");
         string propsText = File.ReadAllText(propsPath);
-        Assert.Contains("<Version>0.2.5</Version>", propsText, StringComparison.Ordinal);
+        Assert.Contains("<Version>0.2.6</Version>", propsText, StringComparison.Ordinal);
+
+        string appCsproj = File.ReadAllText(Path.Combine(repoRoot, "src", "AvioX.App", "AvioX.App.csproj"));
+        Assert.Contains("<AssemblyName>AvioX</AssemblyName>", appCsproj, StringComparison.Ordinal);
+        Assert.Contains("<RootNamespace>AvioX.App</RootNamespace>", appCsproj, StringComparison.Ordinal);
     }
 
     [Fact]

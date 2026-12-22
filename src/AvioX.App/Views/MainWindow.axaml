@@ -124,7 +124,7 @@
                        Text="native/win-x64/libmpv-2.dll" />
             <TextBlock FontSize="{StaticResource FontSizeSm}"
                        Foreground="{DynamicResource TextSecondaryBrush}"
-                       Text="or place libmpv-2.dll next to AvioX.App.exe" />
+                       Text="or place libmpv-2.dll next to AvioX.exe" />
           </StackPanel>
         </Border>
       </StackPanel>

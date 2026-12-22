@@ -9,6 +9,8 @@ public interface IMpvRenderHost : IAsyncDisposable
 
     event EventHandler? FrameReady;
 
+    event EventHandler? RenderInitialized;
+
     void Initialize(Func<string, nint> getProcAddress);
 
     void Render(int framebufferId, int width, int height);

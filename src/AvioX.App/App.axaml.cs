@@ -67,7 +67,8 @@ public sealed partial class App : Application
         services.AddSingleton<AppUpdateService>();
         services.AddSingleton<IUpdateService>(sp => sp.GetRequiredService<AppUpdateService>());
         services.AddSingleton(ipcService);
-        services.AddSingleton<MpvMediaEngine>();
+        services.AddSingleton<MpvMediaEngine>(sp =>
+            new MpvMediaEngine(sp.GetRequiredService<ISettingsStore>(), ActiveRenderingBackend));
         services.AddSingleton<IMediaEngine>(sp => sp.GetRequiredService<MpvMediaEngine>());
         services.AddSingleton<IMpvRenderHost>(sp => sp.GetRequiredService<MpvMediaEngine>());
         services.AddSingleton<MainWindowViewModel>();

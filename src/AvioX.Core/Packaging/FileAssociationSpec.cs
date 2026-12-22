@@ -8,13 +8,15 @@ public static class FileAssociationSpec
 {
     public const string AppName = "AvioX";
     public const string AppDescription = "AvioX — Minimalist Monochrome Cinema Video Player";
-    public const string ExeName = "AvioX.App.exe";
+    public const string ExeName = "AvioX.exe";
+    public const string LegacyExeName = "AvioX.App.exe";
     public const string ProgId = "AvioX.VideoFile";
     public const string ProgIdDescription = "AvioX Video File";
     public const string FileIconName = "app-file.ico";
 
     public const string ProgIdKey = @"Software\Classes\" + ProgId;
     public const string AppRegistrationKey = @"Software\Classes\Applications\" + ExeName;
+    public const string LegacyAppRegistrationKey = @"Software\Classes\Applications\" + LegacyExeName;
     public const string CapabilitiesKey = @"Software\" + AppName + @"\Capabilities";
     public const string AppRootKey = @"Software\" + AppName;
     public const string RegisteredApplicationsKey = @"Software\RegisteredApplications";
@@ -98,6 +100,7 @@ public static class FileAssociationSpec
         [
             ProgIdKey,
             AppRegistrationKey,
+            LegacyAppRegistrationKey,
             AppRootKey
         ];
     }

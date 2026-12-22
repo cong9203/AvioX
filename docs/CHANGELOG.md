@@ -5,6 +5,15 @@ All notable changes to **AvioX** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.6] - 2026-12-22
+
+### Changed
+- **Executable Renamed to `AvioX.exe`:** Updated the desktop assembly output name from `AvioX.App.exe` to `AvioX.exe` (updating all `avares://AvioX/...` asset URIs, Velopack `--mainExe AvioX.exe`, and Explorer file-association refresh/cleanup on upgrade).
+
+### Fixed
+- **4K Playback & Subtitle Stability on WGL:** Switched WGL hardware decoding to copy-back (`d3d11va-copy`) to avoid `WGL_NV_DX_interop2` stalls/CPU fallbacks while preserving zero-copy `auto-safe` on ANGLE, removed unconditional `mpv_render_context_report_swap` calls that broke libmpv frame/subtitle pacing, and coalesced OpenGL redraw requests cleanly at render priority.
+- **Explorer Cold-Start Black Screen:** Deferred startup and early single-instance IPC `OpenPathsAsync` dispatch until `MpvVideoView.OnOpenGlInit` finishes creating the `libmpv` OpenGL render context, with explicit redraw triggers on initialization, `FileLoaded`, and `PlaybackRestart`.
+
 ## [0.2.5] - 2026-12-22
 
 ### Added

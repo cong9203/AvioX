@@ -48,6 +48,29 @@ public sealed class MpvOptionBuilderRuntimeTests
         Assert.False(props.ContainsKey("af"));
     }
 
+    [Theory]
+    [InlineData(HardwareDecodingMode.AutoSafe, RenderingBackend.Wgl, "d3d11va-copy")]
+    [InlineData(HardwareDecodingMode.AutoSafe, RenderingBackend.Angle, "auto-safe")]
+    [InlineData(HardwareDecodingMode.Software, RenderingBackend.Wgl, "no")]
+    [InlineData(HardwareDecodingMode.Software, RenderingBackend.Angle, "no")]
+    public void BuildRuntimePropertiesMapsHwdecByModeAndRenderingBackend(
+        HardwareDecodingMode mode,
+        RenderingBackend activeBackend,
+        string expectedHwdec)
+    {
+        AppSettings settings = new()
+        {
+            HardwareDecodingMode = mode,
+            RenderingBackend = activeBackend == RenderingBackend.Wgl
+                ? RenderingBackend.Angle
+                : RenderingBackend.Wgl
+        };
+
+        IReadOnlyDictionary<string, string> props = MpvOptionBuilder.BuildRuntimeProperties(settings, activeBackend);
+
+        Assert.Equal(expectedHwdec, props["hwdec"]);
+    }
+
     [Fact]
     public void BuildStableVolumeCommandArgsAddsAndRemovesLabeledFilter()
     {

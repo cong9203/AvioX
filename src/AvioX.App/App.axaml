@@ -5,6 +5,6 @@
              RequestedThemeVariant="Dark">
   <Application.Styles>
     <materialIcons:MaterialIconStyles />
-    <StyleInclude Source="avares://AvioX.App/DesignSystem/MonochromeCinemaTheme.axaml" />
+    <StyleInclude Source="avares://AvioX/DesignSystem/MonochromeCinemaTheme.axaml" />
   </Application.Styles>
 </Application>

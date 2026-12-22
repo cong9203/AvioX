@@ -127,12 +127,21 @@ try {
     )
     Invoke-ExternalCommand -FilePath 'dotnet' -Arguments $publishArgs -StepName 'Publish AvioX.App (win-x64, R2R)'
 
-    # 3. Strip .pdb symbol files from distributable folder
+    # 3. Strip .pdb symbol files from distributable folder and verify AvioX.exe output
     $pdbFiles = @(Get-ChildItem -LiteralPath $publishDir -Filter '*.pdb' -File -Recurse -ErrorAction SilentlyContinue)
     foreach ($pdb in $pdbFiles) {
         Remove-Item -LiteralPath $pdb.FullName -Force
     }
     Write-Host "==> Stripped $($pdbFiles.Count) .pdb file(s) from publish\win-x64" -ForegroundColor Cyan
+
+    $mainExePath = Join-Path $publishDir 'AvioX.exe'
+    $legacyExePath = Join-Path $publishDir 'AvioX.App.exe'
+    if (-not (Test-Path -LiteralPath $mainExePath)) {
+        throw "Expected published executable missing: '$mainExePath'."
+    }
+    if (Test-Path -LiteralPath $legacyExePath) {
+        throw "Unexpected legacy executable present in publish output: '$legacyExePath'."
+    }
 
     # 4. Stage dual icons (app.ico, app-file.ico), THIRD-PARTY-NOTICES.txt, and LICENSE
     foreach ($iconName in @('app.ico', 'app-file.ico')) {
@@ -205,7 +214,7 @@ try {
             Write-Host "NOTICE: Velopack CLI (vpk) was not found on PATH." -ForegroundColor Yellow
             Write-Host "        Install it with: dotnet tool install -g vpk --version 1.2.161" -ForegroundColor Yellow
             Write-Host "        Then run:" -ForegroundColor Yellow
-            Write-Host "        vpk pack --packId AvioX --packTitle AvioX --packVersion $Version --packDir `"$publishDir`" --mainExe AvioX.App.exe --icon `"$(Join-Path $assetsDir 'app.ico')`" --outputDir `"$distDir`"" -ForegroundColor Yellow
+            Write-Host "        vpk pack --packId AvioX --packTitle AvioX --packVersion $Version --packDir `"$publishDir`" --mainExe AvioX.exe --icon `"$(Join-Path $assetsDir 'app.ico')`" --outputDir `"$distDir`"" -ForegroundColor Yellow
             throw "Velopack CLI (vpk) is required to pack release artifacts."
         }
 
@@ -216,7 +225,7 @@ try {
             '--packTitle', 'AvioX',
             '--packVersion', $Version,
             '--packDir', $publishDir,
-            '--mainExe', 'AvioX.App.exe',
+            '--mainExe', 'AvioX.exe',
             '--icon', $appIconPath,
             '--outputDir', $distDir
         )

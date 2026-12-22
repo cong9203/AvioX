@@ -13,6 +13,7 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
     private const double PositionEmitIntervalMs = 50.0;
 
     private readonly ISettingsStore _settingsStore;
+    private readonly RenderingBackend _activeRenderingBackend;
     private readonly Lock _lifecycleLock = new();
     private readonly Lock _renderLock = new();
 
@@ -46,6 +47,8 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
     private string? _mediaTitle;
     private string? _engineVersion;
     private bool _isHardwareDecodingActive;
+    private string? _activeHardwareDecoder;
+    private long _renderedFrameCount;
     private IReadOnlyList<MediaTrack> _tracks = Array.Empty<MediaTrack>();
     private IReadOnlyList<ChapterInfo> _chapters = Array.Empty<ChapterInfo>();
 
@@ -58,10 +61,11 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
     private long _lastPositionEmitTimestamp;
     private double _lastEmittedPositionSeconds = double.NaN;
 
-    public MpvMediaEngine(ISettingsStore settingsStore)
+    public MpvMediaEngine(ISettingsStore settingsStore, RenderingBackend activeRenderingBackend = RenderingBackend.Wgl)
     {
         ArgumentNullException.ThrowIfNull(settingsStore);
         _settingsStore = settingsStore;
+        _activeRenderingBackend = activeRenderingBackend;
     }
 
     public bool IsInitialized => _isInitialized;
@@ -92,6 +96,10 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
 
     public bool IsHardwareDecodingActive => _isHardwareDecodingActive;
 
+    public string? ActiveHardwareDecoder => _activeHardwareDecoder;
+
+    public long RenderedFrameCount => Volatile.Read(ref _renderedFrameCount);
+
     public string? EngineVersion => _engineVersion;
 
     public IReadOnlyList<MediaTrack> Tracks => _tracks;
@@ -99,6 +107,7 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
     public IReadOnlyList<ChapterInfo> Chapters => _chapters;
 
     public event EventHandler? FrameReady;
+    public event EventHandler? RenderInitialized;
     public event EventHandler<PlaybackState>? StateChanged;
     public event EventHandler<TimeSpan>? PositionChanged;
     public event EventHandler<TimeSpan>? DurationChanged;
@@ -124,6 +133,7 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
 
         EnsureEngineCreated();
 
+        bool initializedNow = false;
         lock (_renderLock)
         {
             if (_isInitialized || _mpvHandle is null || _mpvHandle.IsInvalid)
@@ -178,11 +188,18 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
                 LibMpvNative.RenderContextSetUpdateCallback(renderCtxPtr, updateCallbackPtr, nint.Zero);
 
                 _isInitialized = true;
+                initializedNow = true;
             }
             finally
             {
                 Marshal.ZeroFreeCoTaskMemUTF8(apiTypePtr);
             }
+        }
+
+        if (initializedNow && !_disposing && !_shuttingDown)
+        {
+            RenderInitialized?.Invoke(this, EventArgs.Empty);
+            RequestRedraw();
         }
     }
 
@@ -201,8 +218,17 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
             }
 
             nint ctx = _renderContext.DangerousGetHandle();
-            _ = LibMpvNative.RenderContextUpdate(ctx);
+            ulong updateFlags = LibMpvNative.RenderContextUpdate(ctx);
+            if ((updateFlags & (ulong)MpvRenderUpdateFlag.Frame) != 0)
+            {
+                Interlocked.Increment(ref _renderedFrameCount);
+            }
 
+            // Always paint into Avalonia's swapchain FBO when OnOpenGlRender runs (including resize/expose
+            // where MPV_RENDER_UPDATE_FRAME is 0) so the FBO is never left blank or stale. Do NOT pass
+            // MPV_RENDER_PARAM_SKIP_RENDERING or call mpv_render_context_report_swap here because
+            // MPV_RENDER_PARAM_ADVANCED_CONTROL is not enabled and unconditional ReportSwap breaks
+            // libmpv frame/subtitle pacing.
             MpvOpenGlFbo fbo = new()
             {
                 Fbo = framebufferId,
@@ -237,7 +263,6 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
             };
 
             _ = LibMpvNative.RenderContextRender(ctx, renderParams);
-            LibMpvNative.RenderContextReportSwap(ctx);
         }
     }
 
@@ -529,7 +554,9 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
         }
 
         AppSettings normalized = settings.Normalize();
-        IReadOnlyDictionary<string, string> runtimeProps = MpvOptionBuilder.BuildRuntimeProperties(normalized);
+        IReadOnlyDictionary<string, string> runtimeProps = MpvOptionBuilder.BuildRuntimeProperties(
+            normalized,
+            _activeRenderingBackend);
         foreach (KeyValuePair<string, string> prop in runtimeProps)
         {
             _ = LibMpvNative.SetPropertyString(ctx, prop.Key, prop.Value);
@@ -652,11 +679,16 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
             try
             {
                 AppSettings initialSettings = _settingsStore.Current.Normalize();
-                IReadOnlyDictionary<string, string> options = MpvOptionBuilder.BuildInitialOptions(initialSettings);
+                IReadOnlyDictionary<string, string> options = MpvOptionBuilder.BuildInitialOptions(
+                    initialSettings,
+                    _activeRenderingBackend);
                 foreach (KeyValuePair<string, string> option in options)
                 {
                     _ = LibMpvNative.SetOptionString(rawHandle, option.Key, option.Value);
                 }
+
+                Trace.WriteLine(
+                    $"[AvioX.Mpv] Configured libmpv (backend={_activeRenderingBackend}, hwdec={options["hwdec"]}).");
 
                 _stableVolumeApplied = initialSettings.EnableStableVolume;
 
@@ -746,12 +778,14 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
                     _isLoadingFile = false;
                     _hasActiveFile = true;
                     RecomputePlaybackState();
+                    RequestRedraw();
                     break;
 
                 case MpvEventId.PlaybackRestart:
                     _isLoadingFile = false;
                     _lastEmittedPositionSeconds = double.NaN;
                     RecomputePlaybackState();
+                    RequestRedraw();
                     break;
 
                 case MpvEventId.EndFile:
@@ -933,7 +967,15 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
                 string? hwdecCurrent = prop.Format == MpvFormat.String && prop.Data != nint.Zero
                     ? Marshal.PtrToStringUTF8(*(nint*)prop.Data)
                     : null;
-                bool hwActive = MpvOptionBuilder.IsHardwareDecodingActiveValue(hwdecCurrent);
+                string? normalizedHwdec = string.IsNullOrWhiteSpace(hwdecCurrent) ? null : hwdecCurrent.Trim();
+                bool hwActive = MpvOptionBuilder.IsHardwareDecodingActiveValue(normalizedHwdec);
+                if (!string.Equals(_activeHardwareDecoder, normalizedHwdec, StringComparison.Ordinal))
+                {
+                    _activeHardwareDecoder = normalizedHwdec;
+                    Trace.WriteLine(
+                        $"[AvioX.Mpv] hwdec-current={normalizedHwdec ?? "<none>"} (backend={_activeRenderingBackend}, active={hwActive})");
+                }
+
                 if (_isHardwareDecodingActive != hwActive)
                 {
                     _isHardwareDecodingActive = hwActive;

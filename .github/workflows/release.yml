@@ -107,6 +107,13 @@ jobs:
             -o $publishDir
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+          if (-not (Test-Path -LiteralPath "$publishDir/AvioX.exe")) {
+            throw "Expected published executable missing: '$publishDir/AvioX.exe'."
+          }
+          if (Test-Path -LiteralPath "$publishDir/AvioX.App.exe") {
+            throw "Unexpected legacy executable present: '$publishDir/AvioX.App.exe'."
+          }
+
           Get-ChildItem -LiteralPath $publishDir -Filter '*.pdb' -File -Recurse | Remove-Item -Force
           Copy-Item 'src/AvioX.App/Assets/app.ico' -Destination "$publishDir/app.ico" -Force
           Copy-Item 'src/AvioX.App/Assets/app-file.ico' -Destination "$publishDir/app-file.ico" -Force
@@ -139,7 +146,7 @@ jobs:
             --packTitle AvioX `
             --packVersion $version `
             --packDir 'publish/win-x64' `
-            --mainExe 'AvioX.App.exe' `
+            --mainExe 'AvioX.exe' `
             --icon 'src/AvioX.App/Assets/app.ico' `
             --outputDir 'dist'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

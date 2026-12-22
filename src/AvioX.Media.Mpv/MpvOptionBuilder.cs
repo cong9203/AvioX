@@ -16,6 +16,15 @@ public static class MpvOptionBuilder
     public static IReadOnlyDictionary<string, string> BuildInitialOptions(AppSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        AppSettings normalized = settings.Normalize();
+        return BuildInitialOptions(normalized, normalized.RenderingBackend);
+    }
+
+    public static IReadOnlyDictionary<string, string> BuildInitialOptions(
+        AppSettings settings,
+        RenderingBackend activeBackend)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
 
         AppSettings normalized = settings.Normalize();
 
@@ -31,12 +40,8 @@ public static class MpvOptionBuilder
             ["input-default-bindings"] = "no",
             ["input-vo-keyboard"] = "no",
 
-            // Hardware decoding
-            ["hwdec"] = normalized.HardwareDecodingMode switch
-            {
-                HardwareDecodingMode.Software => "no",
-                _ => "auto-safe"
-            },
+            // Hardware decoding (copy-back on WGL to avoid WGL_NV_DX_interop2 stalls; auto-safe zero-copy on ANGLE)
+            ["hwdec"] = ResolveHardwareDecodingOption(normalized.HardwareDecodingMode, activeBackend),
 
             // HDR-to-SDR tone mapping
             ["tone-mapping"] = normalized.HdrToneMapping switch
@@ -93,16 +98,24 @@ public static class MpvOptionBuilder
     public static IReadOnlyDictionary<string, string> BuildRuntimeProperties(AppSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        AppSettings normalized = settings.Normalize();
+        return BuildRuntimeProperties(normalized, normalized.RenderingBackend);
+    }
+
+    /// <summary>
+    /// Builds the subset of libmpv properties that can be safely updated at runtime for the active rendering backend.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> BuildRuntimeProperties(
+        AppSettings settings,
+        RenderingBackend activeBackend)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
 
         AppSettings normalized = settings.Normalize();
 
         return new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["hwdec"] = normalized.HardwareDecodingMode switch
-            {
-                HardwareDecodingMode.Software => "no",
-                _ => "auto-safe"
-            },
+            ["hwdec"] = ResolveHardwareDecodingOption(normalized.HardwareDecodingMode, activeBackend),
             ["tone-mapping"] = normalized.HdrToneMapping switch
             {
                 HdrToneMapping.Spline => "spline",
@@ -164,6 +177,21 @@ public static class MpvOptionBuilder
             AppSettings.MaxSubtitleVerticalMarginPercent);
 
         return (int)Math.Round(clamped * 7.2, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Resolves the libmpv <c>hwdec</c> option string for the requested decoding mode and active rendering backend.
+    /// </summary>
+    public static string ResolveHardwareDecodingOption(HardwareDecodingMode mode, RenderingBackend activeBackend)
+    {
+        if (mode == HardwareDecodingMode.Software)
+        {
+            return "no";
+        }
+
+        return activeBackend == RenderingBackend.Angle
+            ? "auto-safe"
+            : "d3d11va-copy";
     }
 
     /// <summary>

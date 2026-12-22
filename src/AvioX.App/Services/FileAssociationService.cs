@@ -101,6 +101,11 @@ public sealed partial class FileAssociationService : IFileAssociationService
     [SupportedOSPlatform("windows")]
     private static void RegisterWindows(string exePath, string? fileIconPath)
     {
+        // Remove legacy Applications\AvioX.App.exe entry when upgrading from <= 0.2.5 to AvioX.exe.
+        Registry.CurrentUser.DeleteSubKeyTree(
+            FileAssociationSpec.LegacyAppRegistrationKey,
+            throwOnMissingSubKey: false);
+
         foreach (RegistryStringEntry entry in FileAssociationSpec.BuildRegistrationStringEntries(exePath, fileIconPath))
         {
             using RegistryKey key = Registry.CurrentUser.CreateSubKey(entry.SubKey, writable: true);

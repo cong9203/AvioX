@@ -28,8 +28,8 @@ namespace AvioX.App.Views;
 
 public sealed partial class MainWindow : Window, IDisposable
 {
-    private static readonly Uri AppIconUri = new("avares://AvioX.App/Assets/app.ico");
-    private static readonly Uri AppLogoUri = new("avares://AvioX.App/Assets/app-glyph.png");
+    private static readonly Uri AppIconUri = new("avares://AvioX/Assets/app.ico");
+    private static readonly Uri AppLogoUri = new("avares://AvioX/Assets/app-glyph.png");
     private static readonly Cursor HiddenCursor = new(StandardCursorType.None);
     private static readonly double[] SpeedPresets = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 
@@ -38,6 +38,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly SingleInstanceIpcService? _ipcService;
     private readonly AppUpdateService? _updateService;
     private readonly Func<SettingsViewModel>? _settingsViewModelFactory;
+    private readonly DeferredMediaOpener? _deferredMediaOpener;
     private readonly DispatcherTimer _autoHideTimer;
     private readonly DispatcherTimer _blurDetachTimer;
     private readonly DispatcherTimer _fullscreenSettleTimer;
@@ -127,11 +128,15 @@ public sealed partial class MainWindow : Window, IDisposable
         _updateService = updateService;
         _settingsViewModelFactory = settingsViewModelFactory;
         _updateService?.SetBeforeRestartCallback(PrepareForUpdateRestart);
+        _deferredMediaOpener = new DeferredMediaOpener(
+            () => _renderHost?.IsInitialized == true,
+            paths => Dispatcher.UIThread.Post(() => _ = OpenPathsAndRedrawAsync(paths)));
         DataContext = viewModel;
 
         VideoView.RenderHost = renderHost;
         VideoView.NativeLibraryMissing += OnNativeLibraryMissing;
         VideoView.RenderInitializationFailed += OnRenderInitializationFailed;
+        renderHost.RenderInitialized += OnRenderHostInitialized;
 
         viewModel.VideoSizeAvailable += OnVideoSizeAvailable;
         viewModel.TransportIconsInvalidated += OnTransportIconsInvalidated;
@@ -183,7 +188,12 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             IReadOnlyList<string> paths = startupPaths;
             App.StartupFilePaths = null;
-            _ = _viewModel.OpenPathsAsync(paths);
+            _deferredMediaOpener?.EnqueueOrOpen(paths);
+        }
+
+        if (_renderHost?.IsInitialized == true)
+        {
+            _deferredMediaOpener?.MarkReady();
         }
     }
 
@@ -278,6 +288,11 @@ public sealed partial class MainWindow : Window, IDisposable
 
         VideoView.NativeLibraryMissing -= OnNativeLibraryMissing;
         VideoView.RenderInitializationFailed -= OnRenderInitializationFailed;
+
+        if (_renderHost is not null)
+        {
+            _renderHost.RenderInitialized -= OnRenderHostInitialized;
+        }
 
         if (_ipcService is not null)
         {
@@ -848,6 +863,32 @@ public sealed partial class MainWindow : Window, IDisposable
         PlaylistDrawer.UpdateRepeatIcon(repeatMode);
     }
 
+    private void OnRenderHostInitialized(object? sender, EventArgs e)
+    {
+        _deferredMediaOpener?.MarkReady();
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!_shutdownPrepared)
+            {
+                VideoView.RequestImmediateRedraw();
+            }
+        }, DispatcherPriority.Render);
+    }
+
+    private async Task OpenPathsAndRedrawAsync(IReadOnlyList<string> paths)
+    {
+        if (_shutdownPrepared || _viewModel is null || paths.Count == 0)
+        {
+            return;
+        }
+
+        await _viewModel.OpenPathsAsync(paths);
+        if (!_shutdownPrepared)
+        {
+            VideoView.RequestImmediateRedraw();
+        }
+    }
+
     private void OnIpcArgumentsReceived(object? sender, IReadOnlyList<string> paths)
     {
         Dispatcher.UIThread.Post(() =>
@@ -861,7 +902,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
             if (_viewModel is not null && paths.Count > 0)
             {
-                _ = _viewModel.OpenPathsAsync(paths);
+                _deferredMediaOpener?.EnqueueOrOpen(paths);
             }
         });
     }
