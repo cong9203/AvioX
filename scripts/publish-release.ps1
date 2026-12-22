@@ -231,7 +231,20 @@ try {
         )
         Invoke-ExternalCommand -FilePath $vpkCmd.Source -Arguments $vpkArgs -StepName 'Pack Velopack release (vpk)'
 
-        # 7. Generate SHA256SUMS.txt covering only release artifacts (never itself)
+        # 7. Prune previous-version .nupkg files downloaded for delta generation (keep RELEASES and releases.win.json untouched)
+        $expectedPattern = "AvioX-$Version-*.nupkg"
+        $staleNupkgs = @(Get-ChildItem -LiteralPath $distDir -Filter '*.nupkg' -File | Where-Object { $_.Name -notlike $expectedPattern })
+        foreach ($stale in $staleNupkgs) {
+            Remove-Item -LiteralPath $stale.FullName -Force
+            Write-Host "==> Pruned stale delta input package: $($stale.Name)" -ForegroundColor Yellow
+        }
+
+        $remainingStale = @(Get-ChildItem -LiteralPath $distDir -Filter '*.nupkg' -File | Where-Object { $_.Name -notlike $expectedPattern })
+        if ($remainingStale.Count -gt 0) {
+            throw "Stale .nupkg file(s) remain in '$distDir': $($remainingStale.Name -join ', ')"
+        }
+
+        # 8. Generate SHA256SUMS.txt covering only release artifacts (never itself)
         $checksumFile = Join-Path $distDir 'SHA256SUMS.txt'
         if (Test-Path -LiteralPath $checksumFile) {
             Remove-Item -LiteralPath $checksumFile -Force

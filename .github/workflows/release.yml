@@ -151,6 +151,19 @@ jobs:
             --outputDir 'dist'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+          # Prune previous-version .nupkg files downloaded for delta generation (keep RELEASES and releases.win.json untouched).
+          $expectedPattern = "AvioX-$version-*.nupkg"
+          $staleNupkgs = @(Get-ChildItem -LiteralPath 'dist' -Filter '*.nupkg' -File | Where-Object { $_.Name -notlike $expectedPattern })
+          foreach ($stale in $staleNupkgs) {
+            Remove-Item -LiteralPath $stale.FullName -Force
+            Write-Host "Pruned stale delta input package: $($stale.Name)"
+          }
+
+          $remainingStale = @(Get-ChildItem -LiteralPath 'dist' -Filter '*.nupkg' -File | Where-Object { $_.Name -notlike $expectedPattern })
+          if ($remainingStale.Count -gt 0) {
+            throw "Stale .nupkg file(s) remain in dist/: $($remainingStale.Name -join ', ')"
+          }
+
           $checksumFile = 'dist/SHA256SUMS.txt'
           if (Test-Path -LiteralPath $checksumFile) { Remove-Item -LiteralPath $checksumFile -Force }
           $artifacts = Get-ChildItem -LiteralPath 'dist' -File | Where-Object { $_.Name -ine 'SHA256SUMS.txt' } | Sort-Object Name
@@ -236,8 +249,9 @@ jobs:
           body_path: dist/release-notes.md
           generate_release_notes: false
           files: |
-            dist/*Setup.exe
-            dist/*.nupkg
+            dist/AvioX-win-Setup.exe
+            dist/AvioX-${{ steps.version.outputs.version }}-full.nupkg
+            dist/AvioX-${{ steps.version.outputs.version }}-delta.nupkg
             dist/releases.win.json
             dist/RELEASES
             dist/SHA256SUMS.txt
