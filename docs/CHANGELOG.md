@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **HDR Peak Detection** toggle in Settings, applied live without reloading playback.
 
 ### Changed
+- Overhauled the Liquid Glass UI with richer translucency, crisp refraction, with four transparency modes. (Thank to LiquidGlassAvaloniaUI by KaranocaVe)
 - Refreshed app icons, redesigned playback OSD, and general UI polish.
 - Removed the rendering backend selector from Settings.
 
