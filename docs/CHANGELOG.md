@@ -5,6 +5,21 @@ All notable changes to **AvioX** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-12-23
+
+### Added
+- **Auto-check for updates** toggle in **Settings → About** (enabled by default; skips automatic startup update checks when turned off while keeping manual checks working).
+- Persistent ANGLE GPU shader blob cache (`%LOCALAPPDATA%\AvioX\angle-shader-cache\`) to eliminate repeat cold-start Liquid Glass shader compilation stalls.
+
+### Changed
+- Redesigned **Settings** into a cleaner two-column grouped-card layout with `"Settings"` at top-left, **About** pinned to the bottom of the sidebar, active tab headers on the right, section headers above rounded cards with 1px hairline row dividers, and streamlined descriptions across all five tabs.
+- Moved **Transparency** to a single horizontal row and renamed the **`Transparent`** option label to **`Clear`** (`Off` | `Clear` | `Default` | `Frosted`), preserving full backward compatibility with existing `settings.json` files.
+
+### Fixed
+- Fixed the ~2-second startup and video-open freeze by persisting ANGLE shader binaries, offloading `MpvD3D11VideoView` rendering off the UI thread, skipping the throwaway `64×64` probe when media is queued, and letting the first video frame present before activating Liquid Glass.
+- Fixed the missing update spinner when an update is available (promoting an in-flight startup check to interactive when the user clicks **Check for Updates** and yielding cleanly for UI paint).
+- Replaced the apparent 70% download stall during Velopack verification and extraction with a live `"Verifying & preparing update…"` status, `"Preparing…"` label, and smooth monochrome indeterminate progress bar until ready to restart.
+
 ## [0.3.0] - 2026-12-23
 
 ### Added

@@ -40,6 +40,7 @@ public sealed partial class App : Application
         ApplyTheme(settings.AppTheme);
         DesignSystem.Controls.GlassSurface.SetGlobalTransparencyMode(settings.GlassTransparency);
         DesignSystem.Controls.GlassSurface.SetStartupGlassDeferral(true);
+        _ = Task.Run(() => Controls.AngleShaderBlobCache.PreloadFromDisk());
 
         ServiceCollection services = new();
         ConfigureServices(services, settingsStore, ipcService);
@@ -101,6 +102,7 @@ public sealed partial class App : Application
             _ = disposeTask.Wait(TimeSpan.FromMilliseconds(900));
         }
 
+        Controls.AngleShaderBlobCache.FlushPendingWrites(TimeSpan.FromMilliseconds(300));
         AppBrandAssets.DisposeAll();
     }
 }

@@ -3,7 +3,11 @@ using Avalonia.Controls;
 using Avalonia.Controls.Metadata;
 using Avalonia.Controls.Primitives;
 using Avalonia.Media;
+using Avalonia.Platform;
+using Avalonia.Rendering.SceneGraph;
+using Avalonia.Skia;
 using Avalonia.Styling;
+using AvioX.App.Controls;
 using AvioX.Core.Models;
 using LiquidGlassAvaloniaUI;
 
@@ -17,6 +21,7 @@ public partial class GlassSurface : ContentControl
 
     private static GlassTransparencyMode s_globalTransparencyMode = GlassTransparencyMode.Default;
     private static bool s_deferLiquidGlassForStartup;
+    private static int s_angleCacheHooked;
 
     private Panel? _liquidBackdropHost;
     private LiquidGlassSurface? _liquidGlassBackdrop;
@@ -52,6 +57,47 @@ public partial class GlassSurface : ContentControl
     public GlassSurface()
     {
         ActualThemeVariantChanged += (_, _) => UpdateBackdropEffect();
+    }
+
+    public override void Render(DrawingContext context)
+    {
+        base.Render(context);
+        if (Volatile.Read(ref s_angleCacheHooked) == 0)
+        {
+            context.Custom(AngleCacheHookDrawOp.Instance);
+        }
+    }
+
+    private sealed class AngleCacheHookDrawOp : ICustomDrawOperation
+    {
+        public static readonly AngleCacheHookDrawOp Instance = new();
+
+        public Rect Bounds => new(0, 0, 1, 1);
+
+        public void Dispose()
+        {
+        }
+
+        public bool Equals(ICustomDrawOperation? other) => ReferenceEquals(this, other);
+
+        public bool HitTest(Point p) => false;
+
+        public void Render(ImmediateDrawingContext context)
+        {
+            if (Interlocked.Exchange(ref s_angleCacheHooked, 1) == 0)
+            {
+                ISkiaSharpApiLeaseFeature? leaseFeature = context.TryGetFeature<ISkiaSharpApiLeaseFeature>();
+                if (leaseFeature is not null)
+                {
+                    using ISkiaSharpApiLease lease = leaseFeature.Lease();
+                    _ = AngleShaderBlobCache.TryRegisterOnCurrentDisplay();
+                }
+                else
+                {
+                    _ = AngleShaderBlobCache.TryRegisterOnCurrentDisplay();
+                }
+            }
+        }
     }
 
     public static void SetGlobalTransparencyMode(GlassTransparencyMode mode)
@@ -195,7 +241,7 @@ public partial class GlassSurface : ContentControl
         bool isLight = ActualThemeVariant == ThemeVariant.Light;
         double effectiveBlurRadius = mode switch
         {
-            GlassTransparencyMode.Transparent => 0.0,
+            GlassTransparencyMode.Clear => 0.0,
             GlassTransparencyMode.Frosted => 40.0,
             _ => isLight ? 12.0 : 8.0
         };

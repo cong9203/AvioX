@@ -45,6 +45,9 @@ public sealed class AppSettingsTests
         Assert.True(settings.ShowSpeedBadge);
         Assert.True(settings.ShowResolutionBadge);
         Assert.True(settings.ShowHdrBadge);
+
+        // Updates (1)
+        Assert.True(settings.AutoCheckForUpdates);
     }
 
     [Fact]

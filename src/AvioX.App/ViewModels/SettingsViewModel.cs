@@ -11,7 +11,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AvioX.App.ViewModels;
 
-public sealed record ShortcutEntry(string Keys, string Action);
+public sealed record ShortcutEntry(string Keys, string Action, bool ShowDivider = true);
 
 public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 {
@@ -129,6 +129,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private bool _showHdrBadge;
 
+    // Updates (1)
+    [ObservableProperty]
+    private bool _autoCheckForUpdates;
+
     public SettingsViewModel(
         ISettingsStore settingsStore,
         IMpvRenderHost? renderHost = null,
@@ -144,7 +148,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
         string? version = Assembly.GetExecutingAssembly()
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-        AppVersion = string.IsNullOrWhiteSpace(version) ? "0.3.0" : version.Split('+')[0];
+        AppVersion = string.IsNullOrWhiteSpace(version) ? "0.3.1" : version.Split('+')[0];
 
         Version? avaloniaVersion = typeof(Application).Assembly.GetName().Version;
         AvaloniaBadgeLabel = avaloniaVersion is not null
@@ -192,7 +196,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public IReadOnlyList<ShortcutEntry> Shortcuts { get; } =
     [
-        new("Space", "Play / Pause"),
+        new("Space", "Play / Pause", ShowDivider: false),
         new("Left / Right", "Seek backward / forward"),
         new("Up / Down", "Volume +5% / -5%"),
         new("M", "Toggle mute"),
@@ -214,18 +218,40 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public bool IsTabShortcuts => SelectedTabIndex == 3;
     public bool IsTabAbout => SelectedTabIndex == 4;
 
+    public string ActiveTabTitle => SelectedTabIndex switch
+    {
+        1 => "Video & HDR",
+        2 => "Audio & Subtitles",
+        3 => "Shortcuts",
+        4 => "About",
+        _ => "General"
+    };
+
     public bool IsFileAssociationSupported => _fileAssociationService is not null;
 
     // Auto-update derived properties
+    public const int DownloadPhaseMaxPercent = 70;
+
     public bool IsCheckingForUpdates => UpdateState == UpdateState.Checking;
     public bool IsDownloadingUpdate => UpdateState == UpdateState.Downloading;
-    public bool IsUpdateBusy => UpdateState is UpdateState.Checking or UpdateState.Downloading;
+    public bool IsPreparingUpdate => UpdateState == UpdateState.Preparing;
+    public bool IsUpdateBusy => UpdateState is UpdateState.Checking or UpdateState.Downloading or UpdateState.Preparing;
+    public bool IsUpdateProgressVisible => UpdateState is UpdateState.Downloading or UpdateState.Preparing;
     public bool IsUpdateAvailable => UpdateState is UpdateState.UpdateAvailable or UpdateState.ReadyToRestart;
     public bool IsUpdateDownloadReady => UpdateState == UpdateState.UpdateAvailable;
     public bool IsUpdateReadyToRestart => UpdateState == UpdateState.ReadyToRestart;
     public bool CanCheckForUpdates => !IsUpdateBusy && !IsUpdateDownloadReady && !IsUpdateReadyToRestart;
+    public double DownloadProgressFraction =>
+        Math.Clamp(DownloadProgressPercent, 0, DownloadPhaseMaxPercent) / (double)DownloadPhaseMaxPercent;
     public string DownloadProgressLabel =>
         string.Create(CultureInfo.InvariantCulture, $"{DownloadProgressPercent}%");
+    public string UpdateBusyButtonLabel => UpdateState switch
+    {
+        UpdateState.Checking => "Checking…",
+        UpdateState.Downloading => DownloadProgressLabel,
+        UpdateState.Preparing => "Preparing…",
+        _ => string.Empty
+    };
 
     // Segmented selector active states
     public bool IsThemeDark => AppTheme == AppTheme.Dark;
@@ -233,7 +259,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public bool IsThemeSystem => AppTheme == AppTheme.System;
 
     public bool IsTransparencyOff => GlassTransparency == GlassTransparencyMode.Off;
-    public bool IsTransparencyTransparent => GlassTransparency == GlassTransparencyMode.Transparent;
+    public bool IsTransparencyClear => GlassTransparency == GlassTransparencyMode.Clear;
     public bool IsTransparencyDefault => GlassTransparency == GlassTransparencyMode.Default;
     public bool IsTransparencyFrosted => GlassTransparency == GlassTransparencyMode.Frosted;
 
@@ -298,7 +324,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             WindowResizeBehavior = WindowResizeBehavior,
             ShowSpeedBadge = ShowSpeedBadge,
             ShowResolutionBadge = ShowResolutionBadge,
-            ShowHdrBadge = ShowHdrBadge
+            ShowHdrBadge = ShowHdrBadge,
+            AutoCheckForUpdates = AutoCheckForUpdates
         }.Normalize();
     }
 
@@ -434,6 +461,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             ShowSpeedBadge = normalized.ShowSpeedBadge;
             ShowResolutionBadge = normalized.ShowResolutionBadge;
             ShowHdrBadge = normalized.ShowHdrBadge;
+            AutoCheckForUpdates = normalized.AutoCheckForUpdates;
         }
         finally
         {
@@ -451,6 +479,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsTabAudioSubtitles));
         OnPropertyChanged(nameof(IsTabShortcuts));
         OnPropertyChanged(nameof(IsTabAbout));
+        OnPropertyChanged(nameof(ActiveTabTitle));
     }
 
     partial void OnAppThemeChanged(AppTheme value)
@@ -469,7 +498,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     partial void OnGlassTransparencyChanged(GlassTransparencyMode value)
     {
         OnPropertyChanged(nameof(IsTransparencyOff));
-        OnPropertyChanged(nameof(IsTransparencyTransparent));
+        OnPropertyChanged(nameof(IsTransparencyClear));
         OnPropertyChanged(nameof(IsTransparencyDefault));
         OnPropertyChanged(nameof(IsTransparencyFrosted));
         PersistIfInteractive();
@@ -532,6 +561,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     partial void OnShowSpeedBadgeChanged(bool value) => PersistIfInteractive();
     partial void OnShowResolutionBadgeChanged(bool value) => PersistIfInteractive();
     partial void OnShowHdrBadgeChanged(bool value) => PersistIfInteractive();
+    partial void OnAutoCheckForUpdatesChanged(bool value) => PersistIfInteractive();
 
     partial void OnVolumeBoostEnabledChanged(bool value) => PersistIfInteractive();
 
@@ -565,16 +595,21 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(IsCheckingForUpdates));
         OnPropertyChanged(nameof(IsDownloadingUpdate));
+        OnPropertyChanged(nameof(IsPreparingUpdate));
         OnPropertyChanged(nameof(IsUpdateBusy));
+        OnPropertyChanged(nameof(IsUpdateProgressVisible));
         OnPropertyChanged(nameof(IsUpdateAvailable));
         OnPropertyChanged(nameof(IsUpdateDownloadReady));
         OnPropertyChanged(nameof(IsUpdateReadyToRestart));
         OnPropertyChanged(nameof(CanCheckForUpdates));
+        OnPropertyChanged(nameof(UpdateBusyButtonLabel));
     }
 
     partial void OnDownloadProgressPercentChanged(int value)
     {
         OnPropertyChanged(nameof(DownloadProgressLabel));
+        OnPropertyChanged(nameof(DownloadProgressFraction));
+        OnPropertyChanged(nameof(UpdateBusyButtonLabel));
     }
 
     private void OnUpdateServiceStatusChanged(object? sender, UpdateStatusSnapshot snapshot)
@@ -597,10 +632,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             ? snapshot.Message
             : snapshot.State switch
             {
-                UpdateState.Checking => "Checking for updates...",
+                UpdateState.Checking => "Checking for updates…",
                 UpdateState.UpToDate => $"You're up to date (v{AppVersion})",
                 UpdateState.UpdateAvailable => $"AvioX v{snapshot.TargetVersion} is available",
-                UpdateState.Downloading => $"Downloading update... {DownloadProgressPercent}%",
+                UpdateState.Downloading => $"Downloading update… {DownloadProgressPercent}%",
+                UpdateState.Preparing => "Verifying & preparing update…",
                 UpdateState.ReadyToRestart => $"AvioX v{snapshot.TargetVersion} is ready. Restart to finish updating.",
                 UpdateState.NotInstalled => "Auto-update is available in installed builds.",
                 UpdateState.Error => "Could not check for updates.",

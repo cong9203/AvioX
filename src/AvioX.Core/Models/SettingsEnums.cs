@@ -44,7 +44,7 @@ public enum AppTheme
 public enum GlassTransparencyMode
 {
     Off = 0,
-    Transparent = 1,
+    Clear = 1,
     Default = 2,
     Frosted = 3
 }

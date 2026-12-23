@@ -267,11 +267,19 @@ public sealed class JsonSettingsStore : ISettingsStore, IDisposable
             if (reader.TokenType == JsonTokenType.String)
             {
                 string? raw = reader.GetString();
-                if (!string.IsNullOrWhiteSpace(raw) &&
-                    Enum.TryParse<GlassTransparencyMode>(raw, ignoreCase: true, out GlassTransparencyMode parsed) &&
-                    Enum.IsDefined(parsed))
+                if (!string.IsNullOrWhiteSpace(raw))
                 {
-                    return parsed;
+                    // Backward-compatibility: v0.3.0 persisted "Transparent", renamed to "Clear" in v0.3.1.
+                    if (string.Equals(raw, "Transparent", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return GlassTransparencyMode.Clear;
+                    }
+
+                    if (Enum.TryParse<GlassTransparencyMode>(raw, ignoreCase: true, out GlassTransparencyMode parsed) &&
+                        Enum.IsDefined(parsed))
+                    {
+                        return parsed;
+                    }
                 }
 
                 return GlassTransparencyMode.Default;

@@ -42,6 +42,7 @@ public sealed class SettingsViewModelTests
         vm.ShowSpeedBadge = false;
         vm.ShowResolutionBadge = false;
         vm.ShowHdrBadge = false;
+        vm.AutoCheckForUpdates = false;
 
         await vm.CommitTextSettingsAsync(TestContext.Current.CancellationToken);
 
@@ -78,6 +79,11 @@ public sealed class SettingsViewModelTests
         Assert.False(saved.ShowSpeedBadge);
         Assert.False(saved.ShowResolutionBadge);
         Assert.False(saved.ShowHdrBadge);
+        Assert.False(saved.AutoCheckForUpdates);
+
+        vm.GlassTransparency = GlassTransparencyMode.Clear;
+        Assert.True(vm.IsTransparencyClear);
+        Assert.False(vm.IsTransparencyFrosted);
     }
 
     [Fact]
@@ -104,6 +110,7 @@ public sealed class SettingsViewModelTests
         vm.ShowSpeedBadge = false;
         vm.ShowResolutionBadge = false;
         vm.ShowHdrBadge = false;
+        vm.AutoCheckForUpdates = false;
         await vm.ResetToDefaultsAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(AppSettings.Default, store.Current);
@@ -115,6 +122,7 @@ public sealed class SettingsViewModelTests
         Assert.True(vm.ShowSpeedBadge);
         Assert.True(vm.ShowResolutionBadge);
         Assert.True(vm.ShowHdrBadge);
+        Assert.True(vm.AutoCheckForUpdates);
         Assert.False(vm.IsResetConfirmationVisible);
     }
 
@@ -134,18 +142,19 @@ public sealed class SettingsViewModelTests
     }
 
     [Theory]
-    [InlineData(0, true, false, false, false, false)]
-    [InlineData(1, false, true, false, false, false)]
-    [InlineData(2, false, false, true, false, false)]
-    [InlineData(3, false, false, false, true, false)]
-    [InlineData(4, false, false, false, false, true)]
+    [InlineData(0, true, false, false, false, false, "General")]
+    [InlineData(1, false, true, false, false, false, "Video & HDR")]
+    [InlineData(2, false, false, true, false, false, "Audio & Subtitles")]
+    [InlineData(3, false, false, false, true, false, "Shortcuts")]
+    [InlineData(4, false, false, false, false, true, "About")]
     public void FiveSidebarTabsToggleMutuallyExclusively(
         int tabIndex,
         bool expectedGeneral,
         bool expectedVideo,
         bool expectedAudioSubtitles,
         bool expectedShortcuts,
-        bool expectedAbout)
+        bool expectedAbout,
+        string expectedTitle)
     {
         InMemorySettingsStore store = new();
         SettingsViewModel vm = new(store)
@@ -158,6 +167,7 @@ public sealed class SettingsViewModelTests
         Assert.Equal(expectedAudioSubtitles, vm.IsTabAudioSubtitles);
         Assert.Equal(expectedShortcuts, vm.IsTabShortcuts);
         Assert.Equal(expectedAbout, vm.IsTabAbout);
+        Assert.Equal(expectedTitle, vm.ActiveTabTitle);
     }
 
     [Fact]
@@ -168,9 +178,9 @@ public sealed class SettingsViewModelTests
 
         using SettingsViewModel vm = new(store, mediaEngine: engine);
 
-        Assert.Equal("0.3.0", vm.AppVersion);
+        Assert.Equal("0.3.1", vm.AppVersion);
         Assert.Equal("https://github.com/cong9203/AvioX", vm.GitHubRepoUrl);
-        Assert.Equal("https://github.com/cong9203/AvioX/releases/tag/v0.3.0", vm.ReleaseNotesUrl);
+        Assert.Equal("https://github.com/cong9203/AvioX/releases/tag/v0.3.1", vm.ReleaseNotesUrl);
         Assert.Equal("libmpv: unavailable", vm.LibMpvBadgeLabel);
         Assert.Equal(".NET 11", vm.DotNetBadgeLabel);
         Assert.Equal("C# 15", vm.CSharpBadgeLabel);

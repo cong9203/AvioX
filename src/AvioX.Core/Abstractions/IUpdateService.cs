@@ -9,7 +9,8 @@ public enum UpdateState
     Downloading = 4,
     ReadyToRestart = 5,
     NotInstalled = 6,
-    Error = 7
+    Error = 7,
+    Preparing = 8
 }
 
 public sealed record UpdateStatusSnapshot(

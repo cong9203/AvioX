@@ -131,7 +131,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
         _glassDeferralFallbackTimer = new DispatcherTimer
         {
-            Interval = TimeSpan.FromMilliseconds(600)
+            Interval = TimeSpan.FromMilliseconds(1200)
         };
         _glassDeferralFallbackTimer.Tick += OnGlassDeferralFallbackTimerTick;
 
@@ -251,6 +251,11 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             IReadOnlyList<string> paths = startupPaths;
             App.StartupFilePaths = null;
+            if (_d3d11VideoView is not null)
+            {
+                _d3d11VideoView.HasPendingMedia = true;
+            }
+
             _deferredMediaOpener?.EnqueueOrOpen(paths);
         }
 
@@ -280,6 +285,19 @@ public sealed partial class MainWindow : Window, IDisposable
     }
 
     private void OnD3D11InitializationSettled(object? sender, EventArgs e)
+    {
+        // When launching directly into a video, wait for the first video frame to be queued
+        // (bounded by _glassDeferralFallbackTimer) so video presentation is never held back
+        // by Liquid Glass activation. On idle cold open, release Liquid Glass immediately.
+        if (_viewModel?.HasActiveMedia == true || _deferredMediaOpener?.HasPendingPaths == true)
+        {
+            return;
+        }
+
+        Dispatcher.UIThread.Post(ReleaseStartupGlassDeferralOnce, DispatcherPriority.Background);
+    }
+
+    private void OnD3D11FirstFramePresented(object? sender, EventArgs e)
     {
         Dispatcher.UIThread.Post(ReleaseStartupGlassDeferralOnce, DispatcherPriority.Background);
     }
@@ -324,7 +342,9 @@ public sealed partial class MainWindow : Window, IDisposable
                 Dispatcher.UIThread.Post(ReleaseStartupGlassDeferralOnce, DispatcherPriority.Background));
         }
 
-        if (!_backgroundUpdateCheckStarted && _updateService is not null)
+        if (!_backgroundUpdateCheckStarted &&
+            _updateService is not null &&
+            _viewModel?.CurrentSettings.AutoCheckForUpdates != false)
         {
             _backgroundUpdateCheckStarted = true;
             _ = _updateService.CheckForUpdatesAsync(isBackgroundCheck: true);
@@ -1018,12 +1038,14 @@ public sealed partial class MainWindow : Window, IDisposable
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 VerticalAlignment = VerticalAlignment.Stretch,
                 DeferInitialization = !_initialUncloakCompleted,
+                HasPendingMedia = App.StartupFilePaths is { Count: > 0 } || _deferredMediaOpener?.HasPendingPaths == true,
                 RenderHost = _renderHost
             };
             d3d11View.SetMediaActive(_viewModel?.HasActiveMedia == true);
             d3d11View.NativeLibraryMissing += OnNativeLibraryMissing;
             d3d11View.FallbackToAngleRequested += OnD3D11FallbackToAngleRequested;
             d3d11View.InitializationSettled += OnD3D11InitializationSettled;
+            d3d11View.FirstFramePresented += OnD3D11FirstFramePresented;
             _d3d11VideoView = d3d11View;
             VideoSurfaceHost.Children.Add(d3d11View);
             return;
@@ -1048,6 +1070,7 @@ public sealed partial class MainWindow : Window, IDisposable
             _d3d11VideoView.NativeLibraryMissing -= OnNativeLibraryMissing;
             _d3d11VideoView.FallbackToAngleRequested -= OnD3D11FallbackToAngleRequested;
             _d3d11VideoView.InitializationSettled -= OnD3D11InitializationSettled;
+            _d3d11VideoView.FirstFramePresented -= OnD3D11FirstFramePresented;
             _d3d11VideoView.Dispose();
             _d3d11VideoView = null;
         }

@@ -56,6 +56,9 @@ public sealed record AppSettings
     public bool ShowResolutionBadge { get; init; } = true;
     public bool ShowHdrBadge { get; init; } = true;
 
+    // Updates (1)
+    public bool AutoCheckForUpdates { get; init; } = true;
+
     public static AppSettings Default => new();
 
     public AppSettings Normalize()

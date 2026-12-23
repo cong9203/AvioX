@@ -13,16 +13,19 @@ public sealed class AppUpdateService : IUpdateService, IDisposable
     private readonly UpdateManager _updateManager;
     private readonly string _currentVersion;
     private readonly SemaphoreSlim _operationLock = new(1, 1);
+    private readonly Lock _checkStateLock = new();
 
     private UpdateInfo? _pendingUpdate;
     private Action? _beforeRestartShutdown;
     private UpdateStatusSnapshot _status;
+    private Task? _inFlightCheckTask;
+    private bool _inFlightCheckInteractive;
 
     public AppUpdateService()
     {
         string? infoVersion = Assembly.GetExecutingAssembly()
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-        _currentVersion = string.IsNullOrWhiteSpace(infoVersion) ? "0.3.0" : infoVersion.Split('+')[0];
+        _currentVersion = string.IsNullOrWhiteSpace(infoVersion) ? "0.3.1" : infoVersion.Split('+')[0];
 
         GithubSource source = new(GitHubRepoUrl, accessToken: null, prerelease: false);
         _updateManager = new UpdateManager(source);
@@ -62,26 +65,72 @@ public sealed class AppUpdateService : IUpdateService, IDisposable
             return;
         }
 
-        if (!await _operationLock.WaitAsync(0, cancellationToken).ConfigureAwait(false))
+        Task? existingCheck;
+        bool promotedToInteractive = false;
+
+        lock (_checkStateLock)
         {
-            return;
+            existingCheck = _inFlightCheckTask;
+            if (existingCheck is not null)
+            {
+                if (!isBackgroundCheck && !_inFlightCheckInteractive)
+                {
+                    _inFlightCheckInteractive = true;
+                    promotedToInteractive = true;
+                }
+            }
+            else
+            {
+                _inFlightCheckInteractive = !isBackgroundCheck;
+                _inFlightCheckTask = RunCheckCoreAsync(cancellationToken);
+                existingCheck = _inFlightCheckTask;
+            }
         }
 
+        if (promotedToInteractive)
+        {
+            // A silent startup background check was already in flight when the user clicked
+            // "Check for Updates". Promote it to interactive so the spinner renders immediately.
+            PublishStatus(new UpdateStatusSnapshot(
+                UpdateState.Checking,
+                CurrentVersion: _currentVersion,
+                Message: "Checking for updates…"));
+        }
+
+        await existingCheck.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task RunCheckCoreAsync(CancellationToken cancellationToken)
+    {
+        bool lockAcquired = false;
         try
         {
-            if (!isBackgroundCheck)
+            if (!await _operationLock.WaitAsync(0, cancellationToken).ConfigureAwait(false))
+            {
+                return;
+            }
+
+            lockAcquired = true;
+
+            if (IsCurrentCheckInteractive())
             {
                 PublishStatus(new UpdateStatusSnapshot(
                     UpdateState.Checking,
                     CurrentVersion: _currentVersion,
-                    Message: "Checking for updates..."));
+                    Message: "Checking for updates…"));
+
+                // Yield so the UI thread commits the Checking spinner state before Velopack begins work.
+                await Task.Yield();
             }
 
-            UpdateInfo? update = await _updateManager.CheckForUpdatesAsync().ConfigureAwait(false);
+            UpdateInfo? update = await Task.Run(
+                () => _updateManager.CheckForUpdatesAsync(),
+                cancellationToken).ConfigureAwait(false);
+
             if (update is null)
             {
                 _pendingUpdate = null;
-                if (!isBackgroundCheck)
+                if (IsCurrentCheckInteractive())
                 {
                     PublishStatus(new UpdateStatusSnapshot(
                         UpdateState.UpToDate,
@@ -107,7 +156,7 @@ public sealed class AppUpdateService : IUpdateService, IDisposable
         }
         catch (NotInstalledException)
         {
-            if (!isBackgroundCheck)
+            if (IsCurrentCheckInteractive())
             {
                 PublishStatus(new UpdateStatusSnapshot(
                     UpdateState.NotInstalled,
@@ -117,7 +166,7 @@ public sealed class AppUpdateService : IUpdateService, IDisposable
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException or IOException)
         {
-            if (isBackgroundCheck)
+            if (!IsCurrentCheckInteractive())
             {
                 // Silently stay Idle on background network/HTTP/404 errors.
                 PublishStatus(UpdateStatusSnapshot.Idle(_currentVersion));
@@ -132,8 +181,51 @@ public sealed class AppUpdateService : IUpdateService, IDisposable
         }
         finally
         {
-            _operationLock.Release();
+            lock (_checkStateLock)
+            {
+                _inFlightCheckTask = null;
+                _inFlightCheckInteractive = false;
+            }
+
+            if (lockAcquired)
+            {
+                _operationLock.Release();
+            }
         }
+    }
+
+    private bool IsCurrentCheckInteractive()
+    {
+        lock (_checkStateLock)
+        {
+            return _inFlightCheckInteractive;
+        }
+    }
+
+    internal static UpdateStatusSnapshot MapDownloadProgressSnapshot(
+        string currentVersion,
+        string targetVersion,
+        int rawProgress)
+    {
+        int clamped = Math.Clamp(rawProgress, 0, 100);
+        if (clamped >= 70)
+        {
+            // Velopack reports 0-70% for HTTP download and pauses at 70% while verifying checksums,
+            // applying deltas, and staging the package on disk before completing at 100%.
+            return new UpdateStatusSnapshot(
+                UpdateState.Preparing,
+                CurrentVersion: currentVersion,
+                TargetVersion: targetVersion,
+                DownloadProgressPercent: clamped,
+                Message: "Verifying & preparing update…");
+        }
+
+        return new UpdateStatusSnapshot(
+            UpdateState.Downloading,
+            CurrentVersion: currentVersion,
+            TargetVersion: targetVersion,
+            DownloadProgressPercent: clamped,
+            Message: $"Downloading update… {clamped}%");
     }
 
     public async Task DownloadUpdatesAsync(CancellationToken cancellationToken = default)
@@ -150,6 +242,7 @@ public sealed class AppUpdateService : IUpdateService, IDisposable
         }
 
         string targetVersion = pending.TargetFullRelease.Version.ToString();
+        bool enteredPreparing = false;
         try
         {
             PublishStatus(new UpdateStatusSnapshot(
@@ -157,16 +250,29 @@ public sealed class AppUpdateService : IUpdateService, IDisposable
                 CurrentVersion: _currentVersion,
                 TargetVersion: targetVersion,
                 DownloadProgressPercent: 0,
-                Message: "Downloading update..."));
+                Message: "Downloading update… 0%"));
 
             await _updateManager.DownloadUpdatesAsync(
                 pending,
-                progress => PublishStatus(new UpdateStatusSnapshot(
-                    UpdateState.Downloading,
-                    CurrentVersion: _currentVersion,
-                    TargetVersion: targetVersion,
-                    DownloadProgressPercent: Math.Clamp(progress, 0, 100),
-                    Message: $"Downloading update... {Math.Clamp(progress, 0, 100)}%")),
+                progress =>
+                {
+                    UpdateStatusSnapshot snapshot = MapDownloadProgressSnapshot(
+                        _currentVersion,
+                        targetVersion,
+                        progress);
+
+                    if (snapshot.State == UpdateState.Preparing)
+                    {
+                        if (enteredPreparing)
+                        {
+                            return;
+                        }
+
+                        enteredPreparing = true;
+                    }
+
+                    PublishStatus(snapshot);
+                },
                 cancelToken: cancellationToken).ConfigureAwait(false);
 
             PublishStatus(new UpdateStatusSnapshot(
