@@ -113,7 +113,9 @@ public sealed class JsonPlaybackResumeStore : IResumeStore, IDisposable
                 SourceKey: normalizedKey,
                 Position: TimeSpan.FromSeconds(Math.Max(0.0, record.PositionSeconds)),
                 Duration: TimeSpan.FromSeconds(Math.Max(0.0, record.DurationSeconds)),
-                UpdatedAtUtc: record.LastPlayedUtc);
+                UpdatedAtUtc: record.LastPlayedUtc,
+                SubtitleScalePercent: NormalizeSubtitleScale(record.SubtitleScalePercent),
+                SubtitlePosition: NormalizeSubtitlePosition(record.SubtitlePosition));
         }
         finally
         {
@@ -136,7 +138,12 @@ public sealed class JsonPlaybackResumeStore : IResumeStore, IDisposable
         {
             Dictionary<string, ResumeRecord> entries = await EnsureLoadedAsync(cancellationToken).ConfigureAwait(false);
 
-            if (!ShouldPersistPosition(entry.Position, entry.Duration))
+            int? normalizedScale = NormalizeSubtitleScale(entry.SubtitleScalePercent);
+            int? normalizedPosition = NormalizeSubtitlePosition(entry.SubtitlePosition);
+            bool hasSubtitleOverride = normalizedScale.HasValue || normalizedPosition.HasValue;
+            bool shouldPersistPosition = ShouldPersistPosition(entry.Position, entry.Duration);
+
+            if (!shouldPersistPosition && !hasSubtitleOverride)
             {
                 if (entries.Remove(normalizedKey))
                 {
@@ -147,9 +154,11 @@ public sealed class JsonPlaybackResumeStore : IResumeStore, IDisposable
             }
 
             entries[normalizedKey] = new ResumeRecord(
-                PositionSeconds: entry.Position.TotalSeconds,
+                PositionSeconds: shouldPersistPosition ? entry.Position.TotalSeconds : 0.0,
                 DurationSeconds: Math.Max(0.0, entry.Duration.TotalSeconds),
-                LastPlayedUtc: entry.UpdatedAtUtc == default ? DateTimeOffset.UtcNow : entry.UpdatedAtUtc);
+                LastPlayedUtc: entry.UpdatedAtUtc == default ? DateTimeOffset.UtcNow : entry.UpdatedAtUtc,
+                SubtitleScalePercent: normalizedScale,
+                SubtitlePosition: normalizedPosition);
 
             EnforceLruBound(entries);
             await PersistAtomicallyAsync(entries, cancellationToken).ConfigureAwait(false);
@@ -329,8 +338,24 @@ public sealed class JsonPlaybackResumeStore : IResumeStore, IDisposable
         }
     }
 
+    private static int? NormalizeSubtitleScale(int? scalePercent)
+    {
+        return scalePercent.HasValue
+            ? Math.Clamp(scalePercent.Value, AppSettings.MinPerVideoSubtitleScalePercent, AppSettings.MaxPerVideoSubtitleScalePercent)
+            : null;
+    }
+
+    private static int? NormalizeSubtitlePosition(int? position)
+    {
+        return position.HasValue
+            ? Math.Clamp(position.Value, AppSettings.MinSubtitlePosition, AppSettings.MaxSubtitlePosition)
+            : null;
+    }
+
     private sealed record ResumeRecord(
         double PositionSeconds,
         double DurationSeconds,
-        DateTimeOffset LastPlayedUtc);
+        DateTimeOffset LastPlayedUtc,
+        int? SubtitleScalePercent = null,
+        int? SubtitlePosition = null);
 }

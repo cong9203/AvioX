@@ -1,7 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="using:AvioX.App.DesignSystem.Controls"
-             xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              xmlns:vm="using:AvioX.App.ViewModels"
              x:Class="AvioX.App.Views.Controls.AvioPlaylistDrawer"
              x:DataType="vm:MainWindowViewModel"
@@ -43,9 +42,9 @@
                 Focusable="False"
                 Click="OnCloseClick"
                 controls:AvioTooltip.Text="Close Playlist (L)">
-          <materialIcons:MaterialIcon Kind="Close"
-                                      Width="16"
-                                      Height="16" />
+          <controls:AvioIcon Kind="X"
+                             Width="16"
+                             Height="16" />
         </Button>
       </Grid>
 
@@ -59,9 +58,10 @@
                   Focusable="False"
                   Click="OnShuffleClick"
                   controls:AvioTooltip.Text="Shuffle">
-            <materialIcons:MaterialIcon Kind="ShuffleVariant"
-                                        Width="18"
-                                        Height="18" />
+            <controls:AvioIcon x:Name="ShuffleIcon"
+                               Kind="Shuffle"
+                               Width="18"
+                               Height="18" />
           </Button>
 
           <Button x:Name="RepeatButton"
@@ -70,10 +70,10 @@
                   Focusable="False"
                   Click="OnRepeatClick"
                   controls:AvioTooltip.Text="{Binding RepeatModeTooltip}">
-            <materialIcons:MaterialIcon x:Name="RepeatIcon"
-                                        Kind="Repeat"
-                                        Width="18"
-                                        Height="18" />
+            <controls:AvioIcon x:Name="RepeatIcon"
+                               Kind="Repeat"
+                               Width="18"
+                               Height="18" />
           </Button>
         </StackPanel>
 
@@ -84,9 +84,9 @@
                   Focusable="False"
                   Click="OnAddFilesClick"
                   controls:AvioTooltip.Text="Add Video Files">
-            <materialIcons:MaterialIcon Kind="Plus"
-                                        Width="18"
-                                        Height="18" />
+            <controls:AvioIcon Kind="Plus"
+                               Width="18"
+                               Height="18" />
           </Button>
 
           <Button Classes="chrome-icon"
@@ -94,9 +94,9 @@
                   Click="OnClearClick"
                   IsEnabled="{Binding HasPlaylistItems}"
                   controls:AvioTooltip.Text="Clear Playlist">
-            <materialIcons:MaterialIcon Kind="TrashCanOutline"
-                                        Width="18"
-                                        Height="18" />
+            <controls:AvioIcon Kind="Trash"
+                               Width="18"
+                               Height="18" />
           </Button>
         </StackPanel>
       </Grid>
@@ -153,9 +153,9 @@
                           Tag="{Binding Index}"
                           Click="OnItemRemoveClick"
                           controls:AvioTooltip.Text="Remove">
-                    <materialIcons:MaterialIcon Kind="Close"
-                                                Width="14"
-                                                Height="14" />
+                    <controls:AvioIcon Kind="X"
+                                       Width="14"
+                                       Height="14" />
                   </Button>
                 </Grid>
               </DataTemplate>

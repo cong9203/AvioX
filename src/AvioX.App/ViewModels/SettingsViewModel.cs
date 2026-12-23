@@ -82,7 +82,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private string _preferredAudioLanguages = string.Empty;
 
     [ObservableProperty]
-    private int _maxVolumePercent;
+    private bool _volumeBoostEnabled;
 
     [ObservableProperty]
     private bool _enableStableVolume;
@@ -260,9 +260,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public bool IsSeekStep10 => SeekStepSeconds == 10;
     public bool IsSeekStep15 => SeekStepSeconds == 15;
 
-    public bool IsMaxVolume100 => MaxVolumePercent == 100;
-    public bool IsMaxVolume150 => MaxVolumePercent == 150;
-
     public bool IsSubAutoFuzzy => ExternalSubtitleAutoLoad == ExternalSubtitleAutoLoad.Fuzzy;
     public bool IsSubAutoExact => ExternalSubtitleAutoLoad == ExternalSubtitleAutoLoad.Exact;
     public bool IsSubAutoOff => ExternalSubtitleAutoLoad == ExternalSubtitleAutoLoad.Off;
@@ -287,7 +284,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             HdrToneMapping = HdrToneMapping,
             HdrComputePeak = HdrComputePeak,
             PreferredAudioLanguages = PreferredAudioLanguages,
-            MaxVolumePercent = MaxVolumePercent,
+            VolumeBoostEnabled = VolumeBoostEnabled,
             EnableStableVolume = EnableStableVolume,
             PreferredSubtitleLanguages = PreferredSubtitleLanguages,
             ExternalSubtitleAutoLoad = ExternalSubtitleAutoLoad,
@@ -419,7 +416,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             HdrToneMapping = normalized.HdrToneMapping;
             HdrComputePeak = normalized.HdrComputePeak;
             PreferredAudioLanguages = normalized.PreferredAudioLanguages;
-            MaxVolumePercent = normalized.MaxVolumePercent;
+            VolumeBoostEnabled = normalized.VolumeBoostEnabled;
             EnableStableVolume = normalized.EnableStableVolume;
 
             PreferredSubtitleLanguages = normalized.PreferredSubtitleLanguages;
@@ -536,12 +533,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     partial void OnShowResolutionBadgeChanged(bool value) => PersistIfInteractive();
     partial void OnShowHdrBadgeChanged(bool value) => PersistIfInteractive();
 
-    partial void OnMaxVolumePercentChanged(int value)
-    {
-        OnPropertyChanged(nameof(IsMaxVolume100));
-        OnPropertyChanged(nameof(IsMaxVolume150));
-        PersistIfInteractive();
-    }
+    partial void OnVolumeBoostEnabledChanged(bool value) => PersistIfInteractive();
 
     partial void OnEnableStableVolumeChanged(bool value) => PersistIfInteractive();
 

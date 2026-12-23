@@ -627,7 +627,7 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
     public Task SetVolumeAsync(double volumePercent, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        double maxVolume = _settingsStore.Current.Normalize().MaxVolumePercent;
+        double maxVolume = _settingsStore.Current.Normalize().EffectiveMaxVolumePercent;
         double clamped = Math.Clamp(volumePercent, 0.0, maxVolume);
 
         if (!TryGetNativeHandle(out nint ctx))
@@ -717,6 +717,37 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
         return Task.CompletedTask;
     }
 
+    public Task SetSubtitleScaleAsync(double scale, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!TryGetNativeHandle(out nint ctx))
+        {
+            return Task.CompletedTask;
+        }
+
+        double minScale = AppSettings.MinPerVideoSubtitleScalePercent / 100.0;
+        double maxScale = AppSettings.MaxPerVideoSubtitleScalePercent / 100.0;
+        double clamped = double.IsNaN(scale) || double.IsInfinity(scale)
+            ? 1.0
+            : Math.Clamp(scale, minScale, maxScale);
+
+        SetDoublePropertyAsync(ctx, "sub-scale", clamped);
+        return Task.CompletedTask;
+    }
+
+    public Task SetSubtitlePositionAsync(int position, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!TryGetNativeHandle(out nint ctx))
+        {
+            return Task.CompletedTask;
+        }
+
+        int clamped = Math.Clamp(position, AppSettings.MinSubtitlePosition, AppSettings.MaxSubtitlePosition);
+        _ = LibMpvNative.SetPropertyString(ctx, "sub-pos", clamped.ToString(CultureInfo.InvariantCulture));
+        return Task.CompletedTask;
+    }
+
     public Task SetAbLoopAsync(TimeSpan? pointA, TimeSpan? pointB, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -760,9 +791,12 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
             _stableVolumeApplied = normalized.EnableStableVolume;
         }
 
-        if (_volume > normalized.MaxVolumePercent)
+        int maxVolume = normalized.EffectiveMaxVolumePercent;
+        if (_volume > maxVolume)
         {
-            SetDoublePropertyAsync(ctx, "volume", normalized.MaxVolumePercent);
+            _volume = maxVolume;
+            SetDoublePropertyAsync(ctx, "volume", maxVolume);
+            VolumeChanged?.Invoke(this, maxVolume);
         }
 
         return Task.CompletedTask;

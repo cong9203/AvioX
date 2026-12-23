@@ -1,7 +1,6 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:controls="using:AvioX.App.DesignSystem.Controls"
-        xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia">
+        xmlns:controls="using:AvioX.App.DesignSystem.Controls">
   <Styles.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
@@ -34,15 +33,15 @@
     <Setter Property="FontFeatures" Value="+tnum" />
   </Style>
 
-  <!-- Dead-center alignment for Material.Icons.Avalonia icons -->
-  <Style Selector="materialIcons|MaterialIcon">
+  <!-- Dead-center alignment for Phosphor Regular AvioIcon -->
+  <Style Selector="controls|AvioIcon">
     <Setter Property="HorizontalAlignment" Value="Center" />
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="IsHitTestVisible" Value="False" />
   </Style>
 
   <!-- Conditional spinner rotation: active ONLY while .spinning class is applied -->
-  <Style Selector="materialIcons|MaterialIcon.spinning">
+  <Style Selector="controls|AvioIcon.spinning">
     <Style.Animations>
       <Animation Duration="0:0:0.9" IterationCount="Infinite">
         <KeyFrame Cue="0%">

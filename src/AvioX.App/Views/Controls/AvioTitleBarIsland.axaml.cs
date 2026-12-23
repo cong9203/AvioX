@@ -2,20 +2,15 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Media;
 using Avalonia.Media.Imaging;
-using Avalonia.Platform;
 using Avalonia.VisualTree;
-using Material.Icons;
+using AvioX.App.DesignSystem.Controls;
+using AvioX.App.Services;
 
 namespace AvioX.App.Views.Controls;
 
 public sealed partial class AvioTitleBarIsland : UserControl, IDisposable
 {
-    private static readonly Uri AppLogoUri = new("avares://AvioX/Assets/app-glyph.png");
-
-    private Bitmap? _logoBitmap;
-
     public AvioTitleBarIsland()
     {
         InitializeComponent();
@@ -34,30 +29,35 @@ public sealed partial class AvioTitleBarIsland : UserControl, IDisposable
     public void UpdateMaximizeRestoreIcon(bool isMaximized)
     {
         MaximizeRestoreIcon.Kind = isMaximized
-            ? MaterialIconKind.WindowRestore
-            : MaterialIconKind.WindowMaximize;
+            ? AvioIconKind.Copy
+            : AvioIconKind.Square;
     }
 
     public void UpdatePinIcon(bool isPinned)
     {
         PinIcon.Kind = isPinned
-            ? MaterialIconKind.Pin
-            : MaterialIconKind.PinOutline;
+            ? AvioIconKind.PushPinFill
+            : AvioIconKind.PushPin;
+    }
+
+    public void UpdatePlaylistIcon(bool isOpen)
+    {
+        PlaylistIcon.Kind = isOpen
+            ? AvioIconKind.QueueFill
+            : AvioIconKind.Queue;
     }
 
     public void Dispose()
     {
-        _logoBitmap?.Dispose();
-        _logoBitmap = null;
+        TitleBarLogoImage.Source = null;
     }
 
     private void TryLoadLogo()
     {
-        if (AssetLoader.Exists(AppLogoUri))
+        Bitmap? logoBitmap = AppBrandAssets.GetBrandLogo();
+        if (logoBitmap is not null)
         {
-            using Stream logoStream = AssetLoader.Open(AppLogoUri);
-            _logoBitmap = new Bitmap(logoStream);
-            TitleBarLogoImage.Source = _logoBitmap;
+            TitleBarLogoImage.Source = logoBitmap;
             TitleBarLogoImage.IsVisible = true;
         }
     }

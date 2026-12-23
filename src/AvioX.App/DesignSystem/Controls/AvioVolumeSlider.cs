@@ -58,23 +58,72 @@ public sealed partial class AvioVolumeSlider : Control
         IBrush trackBrush = ResolveBrush("SliderTrackBrush", new SolidColorBrush(Color.Parse("#38FFFFFF")));
         IBrush fillBrush = ResolveBrush("SliderFillBrush", Brushes.White);
 
-        Rect trackRect = new(trackLeft, trackTop, trackWidth, trackHeight);
-        context.DrawRectangle(trackBrush, null, trackRect, radius, radius);
-
         double max = Maximum > 0 ? Maximum : 100.0;
         double current = _isDragging ? _dragValue : Value;
         double fraction = Math.Clamp(current / max, 0.0, 1.0);
         double fillWidth = trackWidth * fraction;
+        bool hasBoostZone = max > 100.0;
 
-        if (fillWidth > 0.5)
+        Rect trackRect = new(trackLeft, trackTop, trackWidth, trackHeight);
+
+        if (!hasBoostZone)
         {
-            Rect fillRect = new(trackLeft, trackTop, fillWidth, trackHeight);
-            context.DrawRectangle(fillBrush, null, fillRect, radius, radius);
+            context.DrawRectangle(trackBrush, null, trackRect, radius, radius);
+
+            if (fillWidth > 0.5)
+            {
+                Rect fillRect = new(trackLeft, trackTop, fillWidth, trackHeight);
+                context.DrawRectangle(fillBrush, null, fillRect, radius, radius);
+            }
+
+            double thumbRadius = active ? 5.5 : 4.5;
+            Point thumbCenter = new(trackLeft + fillWidth, height / 2.0);
+            context.DrawEllipse(fillBrush, null, thumbCenter, thumbRadius, thumbRadius);
+            return;
         }
 
-        double thumbRadius = active ? 5.5 : 4.5;
-        Point thumbCenter = new(trackLeft + fillWidth, height / 2.0);
-        context.DrawEllipse(fillBrush, null, thumbCenter, thumbRadius, thumbRadius);
+        IBrush boostTrackBrush = ResolveBrush("VolumeBoostTrackBrush", new SolidColorBrush(Color.Parse("#59EF4444")));
+        IBrush boostFillBrush = ResolveBrush("VolumeBoostFillBrush", new SolidColorBrush(Color.Parse("#FFEF4444")));
+
+        double splitFraction = Math.Clamp(100.0 / max, 0.0, 1.0);
+        double standardWidth = trackWidth * splitFraction;
+        double splitX = trackLeft + standardWidth;
+        double boostWidth = Math.Max(0.0, trackWidth - standardWidth);
+
+        using (context.PushClip(new RoundedRect(trackRect, radius)))
+        {
+            // 0%-100% standard unfilled track + 100%-150% red boost unfilled track
+            context.DrawRectangle(trackBrush, null, new Rect(trackLeft, trackTop, standardWidth, trackHeight));
+            if (boostWidth > 0.5)
+            {
+                context.DrawRectangle(boostTrackBrush, null, new Rect(splitX, trackTop, boostWidth, trackHeight));
+            }
+
+            // 0%-100% standard fill
+            double standardFillWidth = Math.Min(fillWidth, standardWidth);
+            if (standardFillWidth > 0.5)
+            {
+                context.DrawRectangle(fillBrush, null, new Rect(trackLeft, trackTop, standardFillWidth, trackHeight));
+            }
+
+            // 100%-150% red boost fill
+            double boostFillWidth = Math.Max(0.0, fillWidth - standardWidth);
+            if (boostFillWidth > 0.5)
+            {
+                context.DrawRectangle(boostFillBrush, null, new Rect(splitX, trackTop, boostFillWidth, trackHeight));
+            }
+        }
+
+        // Subtle 100% reference notch when boost is enabled
+        context.DrawRectangle(
+            ResolveBrush("BorderHairlineBrush", new SolidColorBrush(Color.Parse("#40FFFFFF"))),
+            null,
+            new Rect(splitX - 0.5, trackTop - 1.0, 1.0, trackHeight + 2.0));
+
+        double boostThumbRadius = active ? 5.5 : 4.5;
+        Point boostThumbCenter = new(trackLeft + fillWidth, height / 2.0);
+        IBrush activeThumbBrush = current > 100.0 ? boostFillBrush : fillBrush;
+        context.DrawEllipse(activeThumbBrush, null, boostThumbCenter, boostThumbRadius, boostThumbRadius);
     }
 
     protected override void OnPointerEntered(PointerEventArgs e)

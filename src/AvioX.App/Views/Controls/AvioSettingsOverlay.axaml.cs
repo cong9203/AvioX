@@ -5,10 +5,9 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
-using Avalonia.Media;
 using Avalonia.Media.Imaging;
-using Avalonia.Platform;
 using Avalonia.Threading;
+using AvioX.App.Services;
 using AvioX.App.ViewModels;
 using AvioX.Core.Models;
 
@@ -18,10 +17,8 @@ public sealed partial class AvioSettingsOverlay : UserControl, IDisposable
 {
     private const double OpenFadeDurationMs = 120.0;
     private const double CloseFadeDurationMs = 90.0;
-    private static readonly Uri AppLogoUri = new("avares://AvioX/Assets/app-glyph.png");
 
     private SettingsViewModel? _viewModel;
-    private Bitmap? _aboutLogoBitmap;
     private int _fadeGeneration;
     private int _switchTransitionGeneration;
     private bool _isOpen;
@@ -119,8 +116,7 @@ public sealed partial class AvioSettingsOverlay : UserControl, IDisposable
         _viewModel?.Dispose();
         _viewModel = null;
         DataContext = null;
-        _aboutLogoBitmap?.Dispose();
-        _aboutLogoBitmap = null;
+        AboutLogoImage.Source = null;
     }
 
     private void DetachViewModel(SettingsViewModel? target)
@@ -216,11 +212,10 @@ public sealed partial class AvioSettingsOverlay : UserControl, IDisposable
 
     private void TryLoadBrandLogo()
     {
-        if (AssetLoader.Exists(AppLogoUri))
+        Bitmap? logoBitmap = AppBrandAssets.GetBrandLogo();
+        if (logoBitmap is not null)
         {
-            using Stream logoStream = AssetLoader.Open(AppLogoUri);
-            _aboutLogoBitmap = new Bitmap(logoStream);
-            AboutLogoImage.Source = _aboutLogoBitmap;
+            AboutLogoImage.Source = logoBitmap;
             AboutLogoImage.IsVisible = true;
         }
     }
@@ -332,15 +327,6 @@ public sealed partial class AvioSettingsOverlay : UserControl, IDisposable
             int.TryParse(tag, CultureInfo.InvariantCulture, out int step))
         {
             _viewModel.SeekStepSeconds = step;
-        }
-    }
-
-    private void OnMaxVolumeClick(object? sender, RoutedEventArgs e)
-    {
-        if (_viewModel is not null && sender is Button { Tag: string tag } &&
-            int.TryParse(tag, CultureInfo.InvariantCulture, out int maxVol))
-        {
-            _viewModel.MaxVolumePercent = maxVol;
         }
     }
 

@@ -32,6 +32,15 @@
       <Color x:Key="SliderTrackColor">#38FFFFFF</Color>
       <Color x:Key="SliderFillColor">#FFFFFFFF</Color>
       <Color x:Key="ChapterTickColor">#C00B0B0C</Color>
+      <!-- Unified white video-overlay seekbar tokens (crisp over dark & bright frames in Dark & Light modes) -->
+      <Color x:Key="SeekTrackColor">#4DFFFFFF</Color>
+      <Color x:Key="SeekFillColor">#FFFFFFFF</Color>
+      <Color x:Key="SeekChapterTickColor">#CC0B0B0C</Color>
+      <Color x:Key="SeekLoopRangeColor">#5CFFFFFF</Color>
+      <Color x:Key="SeekLoopMarkerColor">#FFFFFFFF</Color>
+      <!-- Explicit semantic warning red for Volume Boost (100%-150% range) -->
+      <Color x:Key="VolumeBoostTrackColor">#59EF4444</Color>
+      <Color x:Key="VolumeBoostFillColor">#FFEF4444</Color>
       <Color x:Key="ActiveSurfaceColor">#26FFFFFF</Color>
       <Color x:Key="PopupSurfaceColor">#F5161618</Color>
       <Color x:Key="DropOverlayColor">#5C0B0B0C</Color>
@@ -73,6 +82,13 @@
       <SolidColorBrush x:Key="SliderTrackBrush" Color="{StaticResource SliderTrackColor}" />
       <SolidColorBrush x:Key="SliderFillBrush" Color="{StaticResource SliderFillColor}" />
       <SolidColorBrush x:Key="ChapterTickBrush" Color="{StaticResource ChapterTickColor}" />
+      <SolidColorBrush x:Key="SeekTrackBrush" Color="{StaticResource SeekTrackColor}" />
+      <SolidColorBrush x:Key="SeekFillBrush" Color="{StaticResource SeekFillColor}" />
+      <SolidColorBrush x:Key="SeekChapterTickBrush" Color="{StaticResource SeekChapterTickColor}" />
+      <SolidColorBrush x:Key="SeekLoopRangeBrush" Color="{StaticResource SeekLoopRangeColor}" />
+      <SolidColorBrush x:Key="SeekLoopMarkerBrush" Color="{StaticResource SeekLoopMarkerColor}" />
+      <SolidColorBrush x:Key="VolumeBoostTrackBrush" Color="{StaticResource VolumeBoostTrackColor}" />
+      <SolidColorBrush x:Key="VolumeBoostFillBrush" Color="{StaticResource VolumeBoostFillColor}" />
       <SolidColorBrush x:Key="ActiveSurfaceBrush" Color="{StaticResource ActiveSurfaceColor}" />
       <SolidColorBrush x:Key="PopupSurfaceBrush" Color="{StaticResource PopupSurfaceColor}" />
       <SolidColorBrush x:Key="DropOverlayBrush" Color="{StaticResource DropOverlayColor}" />
@@ -108,6 +124,15 @@
       <Color x:Key="SliderTrackColor">#2E000000</Color>
       <Color x:Key="SliderFillColor">#FF111113</Color>
       <Color x:Key="ChapterTickColor">#C0F4F4F5</Color>
+      <!-- Unified white video-overlay seekbar tokens (stays crisp white over video in Light mode) -->
+      <Color x:Key="SeekTrackColor">#4DFFFFFF</Color>
+      <Color x:Key="SeekFillColor">#FFFFFFFF</Color>
+      <Color x:Key="SeekChapterTickColor">#CC0B0B0C</Color>
+      <Color x:Key="SeekLoopRangeColor">#5CFFFFFF</Color>
+      <Color x:Key="SeekLoopMarkerColor">#FFFFFFFF</Color>
+      <!-- Explicit semantic warning red for Volume Boost (100%-150% range) -->
+      <Color x:Key="VolumeBoostTrackColor">#4DDC2626</Color>
+      <Color x:Key="VolumeBoostFillColor">#FFDC2626</Color>
       <Color x:Key="ActiveSurfaceColor">#1C000000</Color>
       <Color x:Key="PopupSurfaceColor">#F8FAFAFC</Color>
       <Color x:Key="DropOverlayColor">#38F4F4F5</Color>
@@ -149,6 +174,13 @@
       <SolidColorBrush x:Key="SliderTrackBrush" Color="{StaticResource SliderTrackColor}" />
       <SolidColorBrush x:Key="SliderFillBrush" Color="{StaticResource SliderFillColor}" />
       <SolidColorBrush x:Key="ChapterTickBrush" Color="{StaticResource ChapterTickColor}" />
+      <SolidColorBrush x:Key="SeekTrackBrush" Color="{StaticResource SeekTrackColor}" />
+      <SolidColorBrush x:Key="SeekFillBrush" Color="{StaticResource SeekFillColor}" />
+      <SolidColorBrush x:Key="SeekChapterTickBrush" Color="{StaticResource SeekChapterTickColor}" />
+      <SolidColorBrush x:Key="SeekLoopRangeBrush" Color="{StaticResource SeekLoopRangeColor}" />
+      <SolidColorBrush x:Key="SeekLoopMarkerBrush" Color="{StaticResource SeekLoopMarkerColor}" />
+      <SolidColorBrush x:Key="VolumeBoostTrackBrush" Color="{StaticResource VolumeBoostTrackColor}" />
+      <SolidColorBrush x:Key="VolumeBoostFillBrush" Color="{StaticResource VolumeBoostFillColor}" />
       <SolidColorBrush x:Key="ActiveSurfaceBrush" Color="{StaticResource ActiveSurfaceColor}" />
       <SolidColorBrush x:Key="PopupSurfaceBrush" Color="{StaticResource PopupSurfaceColor}" />
       <SolidColorBrush x:Key="DropOverlayBrush" Color="{StaticResource DropOverlayColor}" />

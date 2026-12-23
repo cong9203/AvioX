@@ -99,8 +99,9 @@ public sealed class AutoHideController
                 return;
             }
 
+            PlaybackState previous = _playbackState;
             _playbackState = value;
-            if (value == PlaybackState.Playing)
+            if (value == PlaybackState.Playing && previous != PlaybackState.Buffering)
             {
                 DateTimeOffset now = _clock();
                 _lastActivityUtc = now;
@@ -285,7 +286,7 @@ public sealed class AutoHideController
         }
 
         bool shouldHoldVisible =
-            _playbackState != PlaybackState.Playing ||
+            (_playbackState != PlaybackState.Playing && _playbackState != PlaybackState.Buffering) ||
             _autoHideDelaySeconds <= 0 ||
             _isPointerOverControls;
 

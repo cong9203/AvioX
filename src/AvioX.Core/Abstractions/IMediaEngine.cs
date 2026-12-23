@@ -45,6 +45,8 @@ public interface IMediaEngine : IAsyncDisposable
     Task SetSpeedAsync(double speed, CancellationToken cancellationToken = default);
     Task SelectTrackAsync(TrackType trackType, int? trackId, CancellationToken cancellationToken = default);
     Task AddExternalSubtitleAsync(string filePath, CancellationToken cancellationToken = default);
+    Task SetSubtitleScaleAsync(double scale, CancellationToken cancellationToken = default);
+    Task SetSubtitlePositionAsync(int position, CancellationToken cancellationToken = default);
     Task SetAbLoopAsync(TimeSpan? pointA, TimeSpan? pointB, CancellationToken cancellationToken = default);
     Task ApplySettingsAsync(AppSettings settings, CancellationToken cancellationToken = default);
     PlaybackStatsSnapshot? GetPlaybackStats();

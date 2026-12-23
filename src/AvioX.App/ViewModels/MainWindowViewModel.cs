@@ -40,6 +40,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private long _lastFormattedPositionSecond = -1;
     private long _lastFormattedDurationSecond = -1;
     private bool _lastFormattedForceHours;
+    private int? _videoSubtitleScaleOverride;
+    private int? _videoSubtitlePositionOverride;
     private bool _disposed;
 
     [ObservableProperty]
@@ -85,10 +87,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private double _maxVolume = 100.0;
 
     [ObservableProperty]
+    private bool _volumeBoostEnabled;
+
+    [ObservableProperty]
     private bool _isMuted;
 
     [ObservableProperty]
     private bool _enableStableVolume;
+
+    [ObservableProperty]
+    private int _activeSubtitleScalePercent = 100;
+
+    [ObservableProperty]
+    private int _activeSubtitlePosition = AppSettings.DefaultSubtitlePosition;
+
+    [ObservableProperty]
+    private bool _hasPerVideoSubtitleOverride;
+
+    [ObservableProperty]
+    private bool _isStatusPillBlurActive;
 
     [ObservableProperty]
     private double _speed = 1.0;
@@ -222,8 +239,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         AppSettings settings = _settingsStore.Current.Normalize();
         _glassTransparency = settings.GlassTransparency;
         GlassSurface.SetGlobalTransparencyMode(settings.GlassTransparency);
-        _maxVolume = settings.MaxVolumePercent;
+        _volumeBoostEnabled = settings.VolumeBoostEnabled;
+        _maxVolume = settings.EffectiveMaxVolumePercent;
         _enableStableVolume = settings.EnableStableVolume;
+        _activeSubtitleScalePercent = settings.SubtitleFontScalePercent;
+        _activeSubtitlePosition = AppSettings.DefaultSubtitlePosition;
         _showChapterMarkers = settings.ShowChapterMarkers;
         _showSpeedBadge = settings.ShowSpeedBadge;
         _showResolutionBadge = settings.ShowResolutionBadge;
@@ -294,6 +314,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public bool IsOverlayMenuBlurEnabled => IsGlassEffectEnabled && IsOverlayMenuOpen;
 
     public bool IsStatsOverlayBlurEnabled => IsGlassEffectEnabled && IsStatsOverlayVisible;
+
+    public bool IsStatusPillBlurEnabled => IsGlassEffectEnabled && IsStatusPillBlurActive;
 
     public bool ShowPrevNextControls => PlaylistItems.Count > 1;
 
@@ -672,6 +694,104 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         await _settingsStore.SaveAsync(updated).ConfigureAwait(false);
     }
 
+    public async Task SetVolumeBoostAsync(bool enabled)
+    {
+        VolumeBoostEnabled = enabled;
+        int targetMax = enabled ? AppSettings.BoostedMaxVolumePercent : AppSettings.StandardMaxVolumePercent;
+        MaxVolume = targetMax;
+
+        if (!enabled && Volume > AppSettings.StandardMaxVolumePercent)
+        {
+            Volume = AppSettings.StandardMaxVolumePercent;
+            TransportIconsInvalidated?.Invoke(this, EventArgs.Empty);
+            await _mediaEngine.SetVolumeAsync(AppSettings.StandardMaxVolumePercent).ConfigureAwait(false);
+        }
+
+        AppSettings updated = _settingsStore.Current.Normalize() with
+        {
+            VolumeBoostEnabled = enabled
+        };
+        await _settingsStore.SaveAsync(updated).ConfigureAwait(false);
+    }
+
+    public async Task StepActiveSubtitleScaleAsync(int deltaPercent)
+    {
+        if (!HasActiveMedia)
+        {
+            return;
+        }
+
+        int current = ActiveSubtitleScalePercent;
+        int next = Math.Clamp(
+            current + deltaPercent,
+            AppSettings.MinPerVideoSubtitleScalePercent,
+            AppSettings.MaxPerVideoSubtitleScalePercent);
+        if (next == current)
+        {
+            return;
+        }
+
+        int globalDefault = CurrentSettings.SubtitleFontScalePercent;
+        _videoSubtitleScaleOverride = next == globalDefault ? null : next;
+        SyncActiveSubtitleAppearanceProperties();
+
+        await _mediaEngine.SetSubtitleScaleAsync(next / 100.0).ConfigureAwait(false);
+        await PersistPerVideoSubtitleOverridesAsync().ConfigureAwait(false);
+    }
+
+    public async Task StepActiveSubtitlePositionAsync(int deltaPosition)
+    {
+        if (!HasActiveMedia)
+        {
+            return;
+        }
+
+        int current = ActiveSubtitlePosition;
+        int next = Math.Clamp(
+            current + deltaPosition,
+            AppSettings.MinSubtitlePosition,
+            AppSettings.MaxSubtitlePosition);
+        if (next == current)
+        {
+            return;
+        }
+
+        _videoSubtitlePositionOverride = next == AppSettings.DefaultSubtitlePosition ? null : next;
+        SyncActiveSubtitleAppearanceProperties();
+
+        await _mediaEngine.SetSubtitlePositionAsync(next).ConfigureAwait(false);
+        await PersistPerVideoSubtitleOverridesAsync().ConfigureAwait(false);
+    }
+
+    public async Task ResetActiveSubtitleAppearanceAsync()
+    {
+        if (!HasActiveMedia)
+        {
+            return;
+        }
+
+        _videoSubtitleScaleOverride = null;
+        _videoSubtitlePositionOverride = null;
+        SyncActiveSubtitleAppearanceProperties();
+
+        await _mediaEngine.SetSubtitleScaleAsync(ActiveSubtitleScalePercent / 100.0).ConfigureAwait(false);
+        await _mediaEngine.SetSubtitlePositionAsync(ActiveSubtitlePosition).ConfigureAwait(false);
+        await PersistPerVideoSubtitleOverridesAsync().ConfigureAwait(false);
+    }
+
+    private Task PersistPerVideoSubtitleOverridesAsync()
+    {
+        ResumeEntry? snapshot = TryCaptureResumeSnapshot(treatAsCompleted: false, forceForSubtitleOverride: true);
+        return SaveResumeSnapshotAsync(snapshot);
+    }
+
+    private void SyncActiveSubtitleAppearanceProperties()
+    {
+        ActiveSubtitleScalePercent = _videoSubtitleScaleOverride ?? CurrentSettings.SubtitleFontScalePercent;
+        ActiveSubtitlePosition = _videoSubtitlePositionOverride ?? AppSettings.DefaultSubtitlePosition;
+        HasPerVideoSubtitleOverride = _videoSubtitleScaleOverride.HasValue || _videoSubtitlePositionOverride.HasValue;
+    }
+
     public Task SelectAudioTrackAsync(int? trackId)
     {
         return _mediaEngine.SelectTrackAsync(TrackType.Audio, trackId);
@@ -682,9 +802,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         return _mediaEngine.SelectTrackAsync(TrackType.Subtitle, trackId);
     }
 
-    public ResumeEntry? TryCaptureResumeSnapshot(bool treatAsCompleted = false)
+    public ResumeEntry? TryCaptureResumeSnapshot(bool treatAsCompleted = false, bool forceForSubtitleOverride = false)
     {
-        if (!CurrentSettings.AutoResumeEnabled)
+        bool autoResumeEnabled = CurrentSettings.AutoResumeEnabled;
+        bool hasSubtitleOverride = _videoSubtitleScaleOverride.HasValue || _videoSubtitlePositionOverride.HasValue;
+
+        if (!autoResumeEnabled && !hasSubtitleOverride && !forceForSubtitleOverride)
         {
             return null;
         }
@@ -696,16 +819,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         TimeSpan duration = _mediaEngine.Duration;
-        TimeSpan position = treatAsCompleted && duration > TimeSpan.Zero
-            ? duration
-            : _mediaEngine.Position;
+        TimeSpan position = !autoResumeEnabled
+            ? TimeSpan.Zero
+            : treatAsCompleted && duration > TimeSpan.Zero
+                ? duration
+                : _mediaEngine.Position;
 
         _lastResumeSaveUtc = DateTimeOffset.UtcNow;
         return new ResumeEntry(
             SourceKey: source.SourceKey,
             Position: position,
             Duration: duration,
-            UpdatedAtUtc: _lastResumeSaveUtc);
+            UpdatedAtUtc: _lastResumeSaveUtc,
+            SubtitleScalePercent: _videoSubtitleScaleOverride,
+            SubtitlePosition: _videoSubtitlePositionOverride);
     }
 
     public async Task SaveResumeSnapshotAsync(ResumeEntry? entry)
@@ -815,6 +942,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsPlaylistDrawerBlurEnabled));
         OnPropertyChanged(nameof(IsOverlayMenuBlurEnabled));
         OnPropertyChanged(nameof(IsStatsOverlayBlurEnabled));
+        OnPropertyChanged(nameof(IsStatusPillBlurEnabled));
+    }
+
+    partial void OnIsStatusPillBlurActiveChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsStatusPillBlurEnabled));
     }
 
     partial void OnIsStatsOverlayVisibleChanged(bool value)
@@ -946,28 +1079,34 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _lastResumeSaveUtc = DateTimeOffset.UtcNow;
 
         TimeSpan? startPosition = null;
-        if (respectResume && CurrentSettings.AutoResumeEnabled)
+        ResumeEntry? saved = null;
+        try
         {
-            try
+            saved = await _resumeStore.GetAsync(item.Source.SourceKey);
+            if (respectResume &&
+                CurrentSettings.AutoResumeEnabled &&
+                saved is not null &&
+                JsonPlaybackResumeStore.ShouldPersistPosition(saved.Position, saved.Duration))
             {
-                ResumeEntry? saved = await _resumeStore.GetAsync(item.Source.SourceKey);
-                if (saved is not null &&
-                    JsonPlaybackResumeStore.ShouldPersistPosition(saved.Position, saved.Duration))
-                {
-                    startPosition = saved.Position;
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // Ignore resume read failure and start from 00:00.
+                startPosition = saved.Position;
             }
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Ignore resume read failure and start from 00:00 with default subtitle appearance.
+        }
+
+        _videoSubtitleScaleOverride = saved?.SubtitleScalePercent;
+        _videoSubtitlePositionOverride = saved?.SubtitlePosition;
+        SyncActiveSubtitleAppearanceProperties();
 
         try
         {
             DisplayTitle = item.DisplayName;
             WindowTitle = $"{item.DisplayName} — AvioX";
             await _mediaEngine.LoadAsync(item.Source, startPosition);
+            await _mediaEngine.SetSubtitleScaleAsync(ActiveSubtitleScalePercent / 100.0);
+            await _mediaEngine.SetSubtitlePositionAsync(ActiveSubtitlePosition);
             _autoHideController.NotifyUserActivity();
         }
         catch (MpvLibraryNotFoundException ex)
@@ -983,6 +1122,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private async Task StopAndResetAsync()
     {
         ClearAbLoopState();
+        _videoSubtitleScaleOverride = null;
+        _videoSubtitlePositionOverride = null;
+        SyncActiveSubtitleAppearanceProperties();
         _ = Interlocked.Increment(ref _loadGeneration);
         await _mediaEngine.StopAsync();
     }
@@ -995,7 +1137,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void OnSettingsChanged(object? sender, AppSettings settings)
     {
         AppSettings normalized = settings.Normalize();
-        _ = _mediaEngine.ApplySettingsAsync(normalized);
+        int? activeScaleOverride = _videoSubtitleScaleOverride;
+        _ = ApplySettingsAndPreserveVideoOverridesAsync(normalized, activeScaleOverride);
 
         Dispatcher.UIThread.Post(() =>
         {
@@ -1005,12 +1148,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
 
             GlassTransparency = normalized.GlassTransparency;
-            MaxVolume = normalized.MaxVolumePercent;
+            VolumeBoostEnabled = normalized.VolumeBoostEnabled;
+            MaxVolume = normalized.EffectiveMaxVolumePercent;
             EnableStableVolume = normalized.EnableStableVolume;
             if (Volume > MaxVolume)
             {
                 Volume = MaxVolume;
+                _ = _mediaEngine.SetVolumeAsync(MaxVolume);
             }
+
+            SyncActiveSubtitleAppearanceProperties();
 
             ShowChapterMarkers = normalized.ShowChapterMarkers;
             ShowSpeedBadge = normalized.ShowSpeedBadge;
@@ -1024,6 +1171,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
             TransportIconsInvalidated?.Invoke(this, EventArgs.Empty);
         });
+    }
+
+    private async Task ApplySettingsAndPreserveVideoOverridesAsync(AppSettings normalized, int? activeScaleOverride)
+    {
+        await _mediaEngine.ApplySettingsAsync(normalized).ConfigureAwait(false);
+        if (activeScaleOverride.HasValue && HasActiveMedia)
+        {
+            await _mediaEngine.SetSubtitleScaleAsync(activeScaleOverride.Value / 100.0).ConfigureAwait(false);
+        }
     }
 
     private void SyncPlaylistState()

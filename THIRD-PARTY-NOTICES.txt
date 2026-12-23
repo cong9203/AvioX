@@ -17,13 +17,14 @@ Notes:   Includes SkiaSharp and HarfBuzzSharp rendering/shaping dependencies
          (MIT / BSD-3-Clause / Skia License).
 
 -------------------------------------------------------------------------------
-2. Material.Icons.Avalonia & Material Design Icons
+2. Phosphor Icons (@phosphor-icons/core)
 -------------------------------------------------------------------------------
-Version: 3.0.3-nightly.3
-License: MIT License (Material.Icons.Avalonia)
-         Apache License 2.0 / Pictogrammers Free License (Material Design Icons)
-Project: https://github.com/SKProCH/Material.Icons
-         https://pictogrammers.com/library/mdi/
+Version: 2.1.1 (Bold & Fill weights)
+License: MIT License
+Project: https://phosphoricons.com
+         https://github.com/phosphor-icons/core
+Notes:   Selected official Bold- and Fill-weight 256x256 SVG path geometries
+         are embedded directly into AvioX's zero-dependency AvioIcon control.
 
 -------------------------------------------------------------------------------
 3. CommunityToolkit.Mvvm

@@ -16,6 +16,7 @@ public partial class GlassSurface : ContentControl
     private static readonly Color FinalLightTint = Color.Parse("#40F8F8FC");
 
     private static GlassTransparencyMode s_globalTransparencyMode = GlassTransparencyMode.Default;
+    private static bool s_deferLiquidGlassForStartup;
 
     private Panel? _liquidBackdropHost;
     private LiquidGlassSurface? _liquidGlassBackdrop;
@@ -26,6 +27,21 @@ public partial class GlassSurface : ContentControl
     public static event EventHandler? GlobalTransparencyModeChanged;
 
     public static GlassTransparencyMode GlobalTransparencyMode => s_globalTransparencyMode;
+
+    /// <summary>
+    /// Temporarily defers mounting <see cref="LiquidGlassSurface"/> during cold startup so the
+    /// initial window frame paints and uncloaks immediately before ANGLE compiles the SkSL blur shader.
+    /// </summary>
+    public static void SetStartupGlassDeferral(bool deferred)
+    {
+        if (s_deferLiquidGlassForStartup == deferred)
+        {
+            return;
+        }
+
+        s_deferLiquidGlassForStartup = deferred;
+        GlobalTransparencyModeChanged?.Invoke(null, EventArgs.Empty);
+    }
 
     [GeneratedStyledProperty(DefaultValue = true)]
     public partial bool IsBlurEnabled { get; set; }
@@ -94,7 +110,8 @@ public partial class GlassSurface : ContentControl
     private void UpdateBackdropEffect()
     {
         GlassTransparencyMode mode = s_globalTransparencyMode;
-        bool shouldRenderGlass = IsBlurEnabled &&
+        bool shouldRenderGlass = !s_deferLiquidGlassForStartup &&
+                                 IsBlurEnabled &&
                                  IsVisible &&
                                  mode != GlassTransparencyMode.Off;
         PseudoClasses.Set(":blur-enabled", shouldRenderGlass);

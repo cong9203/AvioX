@@ -84,9 +84,9 @@ public sealed partial class AvioSeekSlider : Control
         double trackTop = (height - trackHeight) / 2.0;
         double radius = trackHeight / 2.0;
 
-        IBrush trackBrush = ResolveBrush("SliderTrackBrush", new SolidColorBrush(Color.Parse("#38FFFFFF")));
-        IBrush fillBrush = ResolveBrush("SliderFillBrush", Brushes.White);
-        IBrush tickBrush = ResolveBrush("ChapterTickBrush", new SolidColorBrush(Color.Parse("#C00B0B0C")));
+        IBrush trackBrush = ResolveBrush("SeekTrackBrush", new SolidColorBrush(Color.Parse("#4DFFFFFF")));
+        IBrush fillBrush = ResolveBrush("SeekFillBrush", Brushes.White);
+        IBrush tickBrush = ResolveBrush("SeekChapterTickBrush", new SolidColorBrush(Color.Parse("#CC0B0B0C")));
 
         // Track background
         Rect trackRect = new(trackLeft, trackTop, trackWidth, trackHeight);
@@ -109,8 +109,8 @@ public sealed partial class AvioSeekSlider : Control
         double? loopB = LoopPointBSeconds;
         if (duration > 0.0 && (loopA.HasValue || loopB.HasValue))
         {
-            IBrush loopRangeBrush = ResolveBrush("ControlPressedBrush", new SolidColorBrush(Color.Parse("#40FFFFFF")));
-            IBrush loopMarkerBrush = ResolveBrush("TextPrimaryBrush", Brushes.White);
+            IBrush loopRangeBrush = ResolveBrush("SeekLoopRangeBrush", new SolidColorBrush(Color.Parse("#5CFFFFFF")));
+            IBrush loopMarkerBrush = ResolveBrush("SeekLoopMarkerBrush", Brushes.White);
 
             if (loopA.HasValue && loopB.HasValue && loopB.Value > loopA.Value)
             {

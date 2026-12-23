@@ -1,6 +1,7 @@
 using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 
 namespace AvioX.App.Services;
 
@@ -26,6 +27,38 @@ public sealed class SingleInstanceIpcService : IAsyncDisposable, IDisposable
     public string PipeName => _pipeName;
 
     public event EventHandler<IReadOnlyList<string>>? ArgumentsReceived;
+
+    /// <summary>
+    /// Fast (<0.1 ms) per-user mutex check to detect whether this process is the primary instance,
+    /// avoiding a 250 ms named-pipe connect timeout on every cold launch.
+    /// </summary>
+    public static bool TryAcquirePrimaryInstanceLock(out Mutex? primaryMutex, string? pipeName = null)
+    {
+        string targetPipe = string.IsNullOrWhiteSpace(pipeName) ? DefaultPipeName : pipeName.Trim();
+        string mutexName = $@"Local\{targetPipe}.Mutex";
+        primaryMutex = null;
+
+        try
+        {
+            Mutex mutex = new(initiallyOwned: false, name: mutexName, out bool createdNew);
+            if (createdNew)
+            {
+                primaryMutex = mutex;
+                return true;
+            }
+
+            mutex.Dispose();
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
 
     public static bool TryForwardToPrimary(
         IReadOnlyList<string> paths,

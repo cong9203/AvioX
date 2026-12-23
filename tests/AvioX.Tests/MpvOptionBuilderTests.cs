@@ -32,6 +32,7 @@ public sealed class MpvOptionBuilderTests
         Assert.Equal("srgb", options["target-trc"]);
 
         Assert.Equal("yes", options["sub-ass"]);
+        Assert.False(options.ContainsKey("sub-ass-override"));
         Assert.Equal("yes", options["embeddedfonts"]);
         Assert.Equal("fuzzy", options["sub-auto"]);
         Assert.Equal("Inter", options["sub-font"]);
@@ -61,7 +62,7 @@ public sealed class MpvOptionBuilderTests
             SubtitleVerticalMarginPercent = 10,
             PreferredAudioLanguages = "jpn,eng",
             PreferredSubtitleLanguages = "vie,eng",
-            MaxVolumePercent = 150,
+            VolumeBoostEnabled = true,
             EnableStableVolume = true
         };
 

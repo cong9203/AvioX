@@ -1,8 +1,8 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using AvioX.App.DesignSystem.Controls;
 using AvioX.Core.Playlist;
-using Material.Icons;
 
 namespace AvioX.App.Views.Controls;
 
@@ -23,11 +23,21 @@ public sealed partial class AvioPlaylistDrawer : UserControl
     public event EventHandler<int>? ItemSelected;
     public event EventHandler<int>? ItemRemoveRequested;
 
+    public void UpdateShuffleIcon(bool isShuffleEnabled)
+    {
+        ShuffleIcon.Kind = isShuffleEnabled
+            ? AvioIconKind.ShuffleFill
+            : AvioIconKind.Shuffle;
+    }
+
     public void UpdateRepeatIcon(RepeatMode repeatMode)
     {
-        RepeatIcon.Kind = repeatMode == RepeatMode.RepeatOne
-            ? MaterialIconKind.RepeatOnce
-            : MaterialIconKind.Repeat;
+        RepeatIcon.Kind = repeatMode switch
+        {
+            RepeatMode.RepeatOne => AvioIconKind.RepeatOnceFill,
+            RepeatMode.RepeatAll => AvioIconKind.RepeatFill,
+            _ => AvioIconKind.Repeat
+        };
     }
 
     public void SetAnimationCacheEnabled(bool enabled)

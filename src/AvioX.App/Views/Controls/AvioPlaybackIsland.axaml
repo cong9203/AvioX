@@ -1,7 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="using:AvioX.App.DesignSystem.Controls"
-             xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              xmlns:vm="using:AvioX.App.ViewModels"
              x:Class="AvioX.App.Views.Controls.AvioPlaybackIsland"
              x:DataType="vm:MainWindowViewModel"
@@ -60,10 +59,10 @@
                   Focusable="False"
                   Click="OnPlayPauseClick"
                   controls:AvioTooltip.Text="Play / Pause (Space)">
-            <materialIcons:MaterialIcon x:Name="PlayPauseIcon"
-                                        Kind="Play"
-                                        Width="24"
-                                        Height="24" />
+            <controls:AvioIcon x:Name="PlayPauseIcon"
+                               Kind="Play"
+                               Width="22"
+                               Height="22" />
           </Button>
         </controls:GlassSurface>
 
@@ -83,9 +82,9 @@
                     IsEnabled="{Binding HasPreviousTrack}"
                     Click="OnPreviousClick"
                     controls:AvioTooltip.Text="Previous (Alt+Left)">
-              <materialIcons:MaterialIcon Kind="SkipPrevious"
-                                          Width="22"
-                                          Height="22" />
+              <controls:AvioIcon Kind="SkipBack"
+                                 Width="20"
+                                 Height="20" />
             </Button>
 
             <Button x:Name="NextButton"
@@ -94,9 +93,9 @@
                     IsEnabled="{Binding HasNextTrack}"
                     Click="OnNextClick"
                     controls:AvioTooltip.Text="Next (Alt+Right)">
-              <materialIcons:MaterialIcon Kind="SkipNext"
-                                          Width="22"
-                                          Height="22" />
+              <controls:AvioIcon Kind="SkipForward"
+                                 Width="20"
+                                 Height="20" />
             </Button>
           </StackPanel>
         </controls:GlassSurface>
@@ -127,10 +126,10 @@
                     Focusable="False"
                     Click="OnMuteClick"
                     controls:AvioTooltip.Text="Mute (M)">
-              <materialIcons:MaterialIcon x:Name="VolumeIcon"
-                                          Kind="VolumeHigh"
-                                          Width="21"
-                                          Height="21" />
+              <controls:AvioIcon x:Name="VolumeIcon"
+                                 Kind="SpeakerHigh"
+                                 Width="20"
+                                 Height="20" />
             </Button>
 
             <Border x:Name="VolumeSliderHost"
@@ -198,9 +197,9 @@
                   Focusable="False"
                   Click="OnTuneButtonClick"
                   controls:AvioTooltip.Text="Playback &amp; Audio">
-            <materialIcons:MaterialIcon Kind="Tune"
-                                        Width="22"
-                                        Height="22" />
+            <controls:AvioIcon Kind="SlidersHorizontal"
+                               Width="20"
+                               Height="20" />
           </Button>
 
           <Button x:Name="SubtitleButton"
@@ -208,9 +207,9 @@
                   Focusable="False"
                   Click="OnSubtitleButtonClick"
                   controls:AvioTooltip.Text="Subtitles">
-            <materialIcons:MaterialIcon Kind="SubtitlesOutline"
-                                        Width="21"
-                                        Height="21" />
+            <controls:AvioIcon Kind="Subtitles"
+                               Width="20"
+                               Height="20" />
           </Button>
 
           <Button x:Name="FullscreenButton"
@@ -218,10 +217,10 @@
                   Focusable="False"
                   Click="OnFullscreenClick"
                   controls:AvioTooltip.Text="Fullscreen (F)">
-            <materialIcons:MaterialIcon x:Name="FullscreenIcon"
-                                        Kind="Fullscreen"
-                                        Width="22"
-                                        Height="22" />
+            <controls:AvioIcon x:Name="FullscreenIcon"
+                               Kind="CornersOut"
+                               Width="20"
+                               Height="20" />
           </Button>
         </StackPanel>
       </controls:GlassSurface>

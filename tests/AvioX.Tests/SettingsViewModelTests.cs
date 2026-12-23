@@ -24,7 +24,7 @@ public sealed class SettingsViewModelTests
         vm.HdrToneMapping = HdrToneMapping.Spline;
         vm.HdrComputePeak = false;
         vm.PreferredAudioLanguages = "jpn,eng";
-        vm.MaxVolumePercent = 150;
+        vm.VolumeBoostEnabled = true;
         vm.EnableStableVolume = true;
 
         vm.PreferredSubtitleLanguages = "vie,eng";
@@ -57,7 +57,8 @@ public sealed class SettingsViewModelTests
         Assert.Equal(HdrToneMapping.Spline, saved.HdrToneMapping);
         Assert.False(saved.HdrComputePeak);
         Assert.Equal("jpn,eng", saved.PreferredAudioLanguages);
-        Assert.Equal(150, saved.MaxVolumePercent);
+        Assert.True(saved.VolumeBoostEnabled);
+        Assert.Equal(150, saved.EffectiveMaxVolumePercent);
         Assert.True(saved.EnableStableVolume);
 
         Assert.Equal("vie,eng", saved.PreferredSubtitleLanguages);
@@ -98,7 +99,7 @@ public sealed class SettingsViewModelTests
         Assert.Equal(AppSettings.MinSubtitleVerticalMarginPercent, vm.SubtitleVerticalMarginPercent);
 
         vm.AppTheme = AppTheme.Light;
-        vm.MaxVolumePercent = 150;
+        vm.VolumeBoostEnabled = true;
         vm.EnableStableVolume = true;
         vm.ShowSpeedBadge = false;
         vm.ShowResolutionBadge = false;
@@ -107,7 +108,7 @@ public sealed class SettingsViewModelTests
 
         Assert.Equal(AppSettings.Default, store.Current);
         Assert.Equal(AppTheme.Dark, vm.AppTheme);
-        Assert.Equal(100, vm.MaxVolumePercent);
+        Assert.False(vm.VolumeBoostEnabled);
         Assert.False(vm.EnableStableVolume);
         Assert.Equal(100, vm.SubtitleFontScalePercent);
         Assert.Equal(5, vm.SubtitleVerticalMarginPercent);
@@ -187,6 +188,8 @@ public sealed class SettingsViewModelTests
         vm.OpenLicensesViewer();
         Assert.True(vm.IsLicensesViewerOpen);
         Assert.Contains("Inter", vm.ThirdPartyNoticesText, StringComparison.Ordinal);
+        Assert.Contains("Phosphor Icons", vm.ThirdPartyNoticesText, StringComparison.Ordinal);
+        Assert.DoesNotContain("Material.Icons", vm.ThirdPartyNoticesText, StringComparison.Ordinal);
         Assert.Contains("LiquidGlassAvaloniaUI", vm.ThirdPartyNoticesText, StringComparison.Ordinal);
 
         vm.SelectedTabIndex = 0;
@@ -257,6 +260,8 @@ public sealed class SettingsViewModelTests
         public Task SetSpeedAsync(double speed, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task SelectTrackAsync(TrackType trackType, int? trackId, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task AddExternalSubtitleAsync(string filePath, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task SetSubtitleScaleAsync(double scale, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task SetSubtitlePositionAsync(int position, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task SetAbLoopAsync(TimeSpan? pointA, TimeSpan? pointB, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task ApplySettingsAsync(AppSettings settings, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public PlaybackStatsSnapshot? GetPlaybackStats() => null;

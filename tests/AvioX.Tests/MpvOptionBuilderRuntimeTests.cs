@@ -20,7 +20,7 @@ public sealed class MpvOptionBuilderRuntimeTests
             SubtitleVerticalMarginPercent = 15,
             PreferredAudioLanguages = "eng,jpn",
             PreferredSubtitleLanguages = "vie",
-            MaxVolumePercent = 150
+            VolumeBoostEnabled = true
         };
 
         IReadOnlyDictionary<string, string> props = MpvOptionBuilder.BuildRuntimeProperties(settings);

@@ -3,7 +3,6 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using AvioX.App.DesignSystem.Controls;
-using Material.Icons;
 
 namespace AvioX.App.Views.Controls;
 
@@ -50,13 +49,13 @@ public sealed partial class AvioPlaybackIsland : UserControl
 
     public void UpdateTransportIcons(bool isPlaying, bool isMuted, double volume, bool isFullscreen)
     {
-        PlayPauseIcon.Kind = isPlaying ? MaterialIconKind.Pause : MaterialIconKind.Play;
+        PlayPauseIcon.Kind = isPlaying ? AvioIconKind.Pause : AvioIconKind.Play;
 
         VolumeIcon.Kind = isMuted || volume <= 0.1
-            ? MaterialIconKind.VolumeOff
-            : volume < 50.0 ? MaterialIconKind.VolumeMedium : MaterialIconKind.VolumeHigh;
+            ? AvioIconKind.SpeakerSlash
+            : volume < 50.0 ? AvioIconKind.SpeakerLow : AvioIconKind.SpeakerHigh;
 
-        FullscreenIcon.Kind = isFullscreen ? MaterialIconKind.FullscreenExit : MaterialIconKind.Fullscreen;
+        FullscreenIcon.Kind = isFullscreen ? AvioIconKind.CornersIn : AvioIconKind.CornersOut;
     }
 
     public void SetActiveOverlayMenu(PlaybackOverlayMenuKind? activeKind)

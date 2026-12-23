@@ -22,15 +22,12 @@ using AvioX.Core.Formatting;
 using AvioX.Core.Models;
 using AvioX.Core.Playlist;
 using AvioX.Media.Mpv;
-using Material.Icons;
-using Material.Icons.Avalonia;
 
 namespace AvioX.App.Views;
 
 public sealed partial class MainWindow : Window, IDisposable
 {
     private static readonly Uri AppIconUri = new("avares://AvioX/Assets/app.ico");
-    private static readonly Uri AppLogoUri = new("avares://AvioX/Assets/app-glyph.png");
     private static readonly Cursor HiddenCursor = new(StandardCursorType.None);
     private static readonly double[] SpeedPresets = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 
@@ -39,6 +36,12 @@ public sealed partial class MainWindow : Window, IDisposable
         Main,
         Speed,
         Audio
+    }
+
+    private enum SubtitleMenuTab
+    {
+        Tracks,
+        Appearance
     }
 
     private const double ControlsFadeInDurationMs = 180.0;
@@ -66,6 +69,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly DispatcherTimer _autoHideTimer;
     private readonly DispatcherTimer _fullscreenSettleTimer;
     private readonly DispatcherTimer _uncloakFallbackTimer;
+    private readonly DispatcherTimer _glassDeferralFallbackTimer;
     private readonly DispatcherTimer _statusPillTimer;
     private readonly DispatcherTimer _videoClickPlayPauseTimer;
     private readonly DispatcherTimer _statsOverlayTimer;
@@ -74,7 +78,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly ScaleTransform _overlayMenuScale = new(OverlayMenuClosedScale, OverlayMenuClosedScale);
     private readonly TranslateTransform _overlayMenuTranslate = new(0.0, OverlayMenuOpenOffsetY);
     private readonly TranslateTransform _overlaySubmenuTranslate = new(0.0, 0.0);
-    private Bitmap? _idleBrandLogoBitmap;
+    private AvioSettingsOverlay? _settingsOverlay;
     private WindowState _preFullscreenState = WindowState.Normal;
     private bool _isFullscreenTransitionInProgress;
     private int _fullscreenTransitionGeneration;
@@ -87,9 +91,12 @@ public sealed partial class MainWindow : Window, IDisposable
     private int _hoveredIslandCount;
     private PlaybackOverlayMenuKind? _activeOverlayMenuKind;
     private TuneMenuPage _activeTunePage = TuneMenuPage.Main;
+    private SubtitleMenuTab _activeSubtitleTab = SubtitleMenuTab.Tracks;
     private bool _isOverlayMenuClosing;
     private bool _shutdownPrepared;
+    private bool _disposed;
     private bool _initialUncloakCompleted;
+    private bool _startupGlassDeferralReleased;
     private bool _backgroundUpdateCheckStarted;
     private MpvVideoView? _glVideoView;
     private MpvD3D11VideoView? _d3d11VideoView;
@@ -122,6 +129,12 @@ public sealed partial class MainWindow : Window, IDisposable
         };
         _uncloakFallbackTimer.Tick += OnUncloakFallbackTimerTick;
 
+        _glassDeferralFallbackTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(600)
+        };
+        _glassDeferralFallbackTimer.Tick += OnGlassDeferralFallbackTimerTick;
+
         _statusPillTimer = new DispatcherTimer
         {
             Interval = TimeSpan.FromMilliseconds(1800)
@@ -148,7 +161,6 @@ public sealed partial class MainWindow : Window, IDisposable
         OverlayMenuItemsPanel.RenderTransform = _overlaySubmenuTranslate;
 
         _tooltipController = new InWindowTooltipController(this, RootGrid, InWindowTooltip, InWindowTooltipText);
-        SettingsOverlay.CloseRequested += OnSettingsOverlayCloseRequested;
 
         PropertyChanged += OnWindowPropertyChanged;
         ActualThemeVariantChanged += OnWindowThemeVariantChanged;
@@ -194,6 +206,9 @@ public sealed partial class MainWindow : Window, IDisposable
         ipcService.ArgumentsReceived += OnIpcArgumentsReceived;
 
         TitleBarIsland.UpdateMaximizeRestoreIcon(WindowState == WindowState.Maximized);
+        TitleBarIsland.UpdatePinIcon(Topmost);
+        TitleBarIsland.UpdatePlaylistIcon(viewModel.IsPlaylistDrawerOpen);
+        PlaylistDrawer.UpdateShuffleIcon(viewModel.IsShuffleEnabled);
         PlaylistDrawer.UpdateRepeatIcon(viewModel.RepeatMode);
         SyncTransportIcons();
         ApplyControlsVisibility();
@@ -248,6 +263,7 @@ public sealed partial class MainWindow : Window, IDisposable
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         _uncloakFallbackTimer.Stop();
+        _glassDeferralFallbackTimer.Stop();
         Win32WindowHelper.SetCloaked(this, cloaked: true);
         PrepareShutdownOnce();
         base.OnClosing(e);
@@ -256,6 +272,28 @@ public sealed partial class MainWindow : Window, IDisposable
     private void OnUncloakFallbackTimerTick(object? sender, EventArgs e)
     {
         UncloakWindowOnce();
+    }
+
+    private void OnGlassDeferralFallbackTimerTick(object? sender, EventArgs e)
+    {
+        ReleaseStartupGlassDeferralOnce();
+    }
+
+    private void OnD3D11InitializationSettled(object? sender, EventArgs e)
+    {
+        Dispatcher.UIThread.Post(ReleaseStartupGlassDeferralOnce, DispatcherPriority.Background);
+    }
+
+    private void ReleaseStartupGlassDeferralOnce()
+    {
+        _glassDeferralFallbackTimer.Stop();
+        if (_startupGlassDeferralReleased || _shutdownPrepared)
+        {
+            return;
+        }
+
+        _startupGlassDeferralReleased = true;
+        GlassSurface.SetStartupGlassDeferral(false);
     }
 
     private void UncloakWindowOnce()
@@ -269,6 +307,23 @@ public sealed partial class MainWindow : Window, IDisposable
         _initialUncloakCompleted = true;
         Win32WindowHelper.SetCloaked(this, cloaked: false);
 
+        // Now that Frame 1 is painted and visible on screen, kick off background D3D11 + libmpv
+        // initialization immediately (zero contention before first paint; DeferredMediaOpener works
+        // seamlessly for direct video launches). Release LiquidGlassSurface deferral as soon as
+        // D3D11 probe finishes (or after a short fallback timeout on ANGLE/WGL) so the SkSL shader
+        // compile neither delays first paint nor stalls the 64x64 GPU interop probe.
+        if (_d3d11VideoView is not null)
+        {
+            _d3d11VideoView.BeginInitialization();
+            _glassDeferralFallbackTimer.Stop();
+            _glassDeferralFallbackTimer.Start();
+        }
+        else
+        {
+            RequestAnimationFrame(_ =>
+                Dispatcher.UIThread.Post(ReleaseStartupGlassDeferralOnce, DispatcherPriority.Background));
+        }
+
         if (!_backgroundUpdateCheckStarted && _updateService is not null)
         {
             _backgroundUpdateCheckStarted = true;
@@ -278,7 +333,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private void PrepareForUpdateRestart()
     {
-        SettingsOverlay.FlushPendingSettingsSync();
+        _settingsOverlay?.FlushPendingSettingsSync();
         Win32WindowHelper.SetCloaked(this, cloaked: true);
         PrepareShutdownOnce();
         _ipcService?.Dispose();
@@ -326,14 +381,21 @@ public sealed partial class MainWindow : Window, IDisposable
         _fullscreenSettleTimer.Tick -= OnFullscreenSettleTimerTick;
         _uncloakFallbackTimer.Stop();
         _uncloakFallbackTimer.Tick -= OnUncloakFallbackTimerTick;
+        _glassDeferralFallbackTimer.Stop();
+        _glassDeferralFallbackTimer.Tick -= OnGlassDeferralFallbackTimerTick;
         _statusPillTimer.Stop();
         _statusPillTimer.Tick -= OnStatusPillTimerTick;
         _videoClickPlayPauseTimer.Stop();
         _videoClickPlayPauseTimer.Tick -= OnVideoClickPlayPauseTimerTick;
         _statsOverlayTimer.Stop();
         _statsOverlayTimer.Tick -= OnStatsOverlayTimerTick;
-        SettingsOverlay.CloseRequested -= OnSettingsOverlayCloseRequested;
-        SettingsOverlay.Dispose();
+        if (_settingsOverlay is not null)
+        {
+            _settingsOverlay.CloseRequested -= OnSettingsOverlayCloseRequested;
+            _settingsOverlay.Dispose();
+            _settingsOverlay = null;
+        }
+
         _tooltipController.Dispose();
 
         ActualThemeVariantChanged -= OnWindowThemeVariantChanged;
@@ -370,8 +432,16 @@ public sealed partial class MainWindow : Window, IDisposable
 
     public void Dispose()
     {
-        _idleBrandLogoBitmap?.Dispose();
-        _idleBrandLogoBitmap = null;
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            IdleBrandLogoImage.Source = null;
+        }
     }
 
     private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
@@ -386,7 +456,7 @@ public sealed partial class MainWindow : Window, IDisposable
             if (e.Key == Key.Escape)
             {
                 e.Handled = true;
-                if (!SettingsOverlay.TryHandleEscape())
+                if (_settingsOverlay?.TryHandleEscape() != true)
                 {
                     CloseSettingsOverlay();
                 }
@@ -451,7 +521,15 @@ public sealed partial class MainWindow : Window, IDisposable
             case Key.Space:
                 e.Handled = true;
                 _viewModel.AutoHide.NotifyUserActivity();
-                _ = _viewModel.TogglePlayPauseAsync();
+                if (_viewModel.HasActiveMedia)
+                {
+                    bool willPause = _viewModel.IsPlaying;
+                    _ = _viewModel.TogglePlayPauseAsync();
+                    ShowPlaybackStatusPill(
+                        willPause ? "Paused" : "Playing",
+                        willPause ? AvioIconKind.Pause : AvioIconKind.Play);
+                }
+
                 break;
 
             case Key.Left:
@@ -464,10 +542,10 @@ public sealed partial class MainWindow : Window, IDisposable
                         _viewModel.AutoHide.NotifyUserActivity();
                     }
 
-                    _ = _viewModel.SeekRelativeAsync(-step);
-                    if (keepHudHidden)
+                    if (_viewModel.HasActiveMedia)
                     {
-                        ShowPlaybackStatusPill($"-{step}s");
+                        _ = _viewModel.SeekRelativeAsync(-step);
+                        ShowPlaybackStatusPill($"-{step}s", AvioIconKind.Rewind);
                     }
 
                     break;
@@ -483,10 +561,10 @@ public sealed partial class MainWindow : Window, IDisposable
                         _viewModel.AutoHide.NotifyUserActivity();
                     }
 
-                    _ = _viewModel.SeekRelativeAsync(step);
-                    if (keepHudHidden)
+                    if (_viewModel.HasActiveMedia)
                     {
-                        ShowPlaybackStatusPill($"+{step}s");
+                        _ = _viewModel.SeekRelativeAsync(step);
+                        ShowPlaybackStatusPill($"+{step}s", AvioIconKind.FastForward);
                     }
 
                     break;
@@ -502,10 +580,8 @@ public sealed partial class MainWindow : Window, IDisposable
                     }
 
                     _ = _viewModel.AdjustVolumeAsync(5.0);
-                    if (keepHudHidden)
-                    {
-                        ShowPlaybackStatusPill($"Volume {(int)Math.Round(_viewModel.Volume)}%");
-                    }
+                    int nextVolume = (int)Math.Round(_viewModel.Volume);
+                    ShowPlaybackStatusPill($"Volume {nextVolume}%", ResolveVolumeOsdIcon(nextVolume, _viewModel.IsMuted));
 
                     break;
                 }
@@ -520,10 +596,8 @@ public sealed partial class MainWindow : Window, IDisposable
                     }
 
                     _ = _viewModel.AdjustVolumeAsync(-5.0);
-                    if (keepHudHidden)
-                    {
-                        ShowPlaybackStatusPill($"Volume {(int)Math.Round(_viewModel.Volume)}%");
-                    }
+                    int nextVolume = (int)Math.Round(_viewModel.Volume);
+                    ShowPlaybackStatusPill($"Volume {nextVolume}%", ResolveVolumeOsdIcon(nextVolume, _viewModel.IsMuted));
 
                     break;
                 }
@@ -539,10 +613,10 @@ public sealed partial class MainWindow : Window, IDisposable
                     }
 
                     _ = _viewModel.ToggleMuteAsync();
-                    if (keepHudHidden)
-                    {
-                        ShowPlaybackStatusPill(nextMuted ? "Muted" : $"Volume {(int)Math.Round(_viewModel.Volume)}%");
-                    }
+                    int currentVolume = (int)Math.Round(_viewModel.Volume);
+                    ShowPlaybackStatusPill(
+                        nextMuted ? "Muted" : $"Volume {currentVolume}%",
+                        nextMuted ? AvioIconKind.SpeakerSlash : ResolveVolumeOsdIcon(currentVolume, isMuted: false));
 
                     break;
                 }
@@ -691,11 +765,10 @@ public sealed partial class MainWindow : Window, IDisposable
             Icon = new WindowIcon(iconStream);
         }
 
-        if (AssetLoader.Exists(AppLogoUri))
+        Bitmap? logoBitmap = AppBrandAssets.GetBrandLogo();
+        if (logoBitmap is not null)
         {
-            using Stream logoStream = AssetLoader.Open(AppLogoUri);
-            _idleBrandLogoBitmap = new Bitmap(logoStream);
-            IdleBrandLogoImage.Source = _idleBrandLogoBitmap;
+            IdleBrandLogoImage.Source = logoBitmap;
             IdleBrandLogoImage.IsVisible = true;
         }
     }
@@ -731,7 +804,7 @@ public sealed partial class MainWindow : Window, IDisposable
             string title = string.IsNullOrWhiteSpace(chapter.Title)
                 ? $"Chapter {chapter.Index + 1}"
                 : chapter.Title;
-            ShowPlaybackStatusPill($"Chapter: {title}");
+            ShowPlaybackStatusPill($"Chapter: {title}", AvioIconKind.BookmarkSimple);
         }
     }
 
@@ -749,7 +822,7 @@ public sealed partial class MainWindow : Window, IDisposable
             string title = string.IsNullOrWhiteSpace(chapter.Title)
                 ? $"Chapter {chapter.Index + 1}"
                 : chapter.Title;
-            ShowPlaybackStatusPill($"Chapter: {title}");
+            ShowPlaybackStatusPill($"Chapter: {title}", AvioIconKind.BookmarkSimple);
         }
     }
 
@@ -764,15 +837,37 @@ public sealed partial class MainWindow : Window, IDisposable
         if (!string.IsNullOrWhiteSpace(status))
         {
             _viewModel.AutoHide.NotifyUserActivity();
-            ShowPlaybackStatusPill(status);
+            ShowPlaybackStatusPill(status, AvioIconKind.Repeat);
         }
     }
 
-    private void ShowPlaybackStatusPill(string message)
+    private static AvioIconKind ResolveVolumeOsdIcon(double volume, bool isMuted)
+    {
+        return isMuted || volume <= 0.1
+            ? AvioIconKind.SpeakerSlash
+            : volume < 50.0 ? AvioIconKind.SpeakerLow : AvioIconKind.SpeakerHigh;
+    }
+
+    private void ShowPlaybackStatusPill(string message, AvioIconKind? icon = null)
     {
         PlaybackStatusPillText.Text = message;
+        if (icon.HasValue)
+        {
+            PlaybackStatusPillIcon.Kind = icon.Value;
+            PlaybackStatusPillIcon.IsVisible = true;
+        }
+        else
+        {
+            PlaybackStatusPillIcon.IsVisible = false;
+        }
+
         int generation = ++_statusPillAnimGeneration;
         double startOpacity = PlaybackStatusPill.IsVisible ? PlaybackStatusPill.Opacity : 0.0;
+        if (_viewModel is not null)
+        {
+            _viewModel.IsStatusPillBlurActive = true;
+        }
+
         if (!PlaybackStatusPill.IsVisible)
         {
             PlaybackStatusPill.Opacity = 0.0;
@@ -794,6 +889,11 @@ public sealed partial class MainWindow : Window, IDisposable
         int generation = ++_statusPillAnimGeneration;
         if (!PlaybackStatusPill.IsVisible)
         {
+            if (_viewModel is not null)
+            {
+                _viewModel.IsStatusPillBlurActive = false;
+            }
+
             return;
         }
 
@@ -806,12 +906,28 @@ public sealed partial class MainWindow : Window, IDisposable
             {
                 PlaybackStatusPill.Opacity = 0.0;
                 PlaybackStatusPill.IsVisible = false;
+                if (_viewModel is not null)
+                {
+                    _viewModel.IsStatusPillBlurActive = false;
+                }
             });
+    }
+
+    private AvioSettingsOverlay GetOrCreateSettingsOverlay()
+    {
+        if (_settingsOverlay is null)
+        {
+            _settingsOverlay = new AvioSettingsOverlay();
+            _settingsOverlay.CloseRequested += OnSettingsOverlayCloseRequested;
+            SettingsOverlayHost.Children.Add(_settingsOverlay);
+        }
+
+        return _settingsOverlay;
     }
 
     private void ToggleSettingsOverlay()
     {
-        if (_viewModel?.IsSettingsOpen == true || SettingsOverlay.IsOpen)
+        if (_viewModel?.IsSettingsOpen == true || _settingsOverlay?.IsOpen == true)
         {
             CloseSettingsOverlay();
         }
@@ -831,20 +947,21 @@ public sealed partial class MainWindow : Window, IDisposable
         CloseOverlayMenu();
         _tooltipController.Hide();
 
+        AvioSettingsOverlay overlay = GetOrCreateSettingsOverlay();
         SettingsViewModel settingsViewModel = _settingsViewModelFactory();
         _viewModel.IsSettingsOpen = true;
-        SettingsOverlay.Open(settingsViewModel);
+        overlay.Open(settingsViewModel);
     }
 
     private void CloseSettingsOverlay(bool immediate = false)
     {
-        if (!SettingsOverlay.IsOpen && _viewModel?.IsSettingsOpen != true)
+        if (_settingsOverlay?.IsOpen != true && _viewModel?.IsSettingsOpen != true)
         {
             return;
         }
 
         _tooltipController.Hide();
-        SettingsOverlay.Close(immediate);
+        _settingsOverlay?.Close(immediate);
 
         if (_viewModel is not null)
         {
@@ -882,6 +999,7 @@ public sealed partial class MainWindow : Window, IDisposable
         _renderHost?.NotifyBackendFallback(RenderingBackend.Angle);
         _viewModel?.UpdateActiveRenderingBackend(RenderingBackend.Angle);
         MountVideoSurface(RenderingBackend.Angle);
+        ReleaseStartupGlassDeferralOnce();
     }
 
     private void MountVideoSurface(RenderingBackend backend)
@@ -899,11 +1017,13 @@ public sealed partial class MainWindow : Window, IDisposable
             {
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 VerticalAlignment = VerticalAlignment.Stretch,
+                DeferInitialization = !_initialUncloakCompleted,
                 RenderHost = _renderHost
             };
             d3d11View.SetMediaActive(_viewModel?.HasActiveMedia == true);
             d3d11View.NativeLibraryMissing += OnNativeLibraryMissing;
             d3d11View.FallbackToAngleRequested += OnD3D11FallbackToAngleRequested;
+            d3d11View.InitializationSettled += OnD3D11InitializationSettled;
             _d3d11VideoView = d3d11View;
             VideoSurfaceHost.Children.Add(d3d11View);
             return;
@@ -927,6 +1047,7 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             _d3d11VideoView.NativeLibraryMissing -= OnNativeLibraryMissing;
             _d3d11VideoView.FallbackToAngleRequested -= OnD3D11FallbackToAngleRequested;
+            _d3d11VideoView.InitializationSettled -= OnD3D11InitializationSettled;
             _d3d11VideoView.Dispose();
             _d3d11VideoView = null;
         }
@@ -993,7 +1114,11 @@ public sealed partial class MainWindow : Window, IDisposable
         _videoClickPlayPauseTimer.Stop();
         if (_viewModel is { HasActiveMedia: true })
         {
+            bool willPause = _viewModel.IsPlaying;
             _ = _viewModel.TogglePlayPauseAsync();
+            ShowPlaybackStatusPill(
+                willPause ? "Paused" : "Playing",
+                willPause ? AvioIconKind.Pause : AvioIconKind.Play);
         }
     }
 
@@ -1688,6 +1813,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
         _activeOverlayMenuKind = request.Kind;
         _activeTunePage = TuneMenuPage.Main;
+        _activeSubtitleTab = SubtitleMenuTab.Tracks;
         OverlayMenuItemsPanel.Opacity = 1.0;
         _overlaySubmenuTranslate.X = 0.0;
         OverlayMenuItemsPanel.Children.Clear();
@@ -1695,13 +1821,13 @@ public sealed partial class MainWindow : Window, IDisposable
         switch (request.Kind)
         {
             case PlaybackOverlayMenuKind.Tune:
-                OverlayMenuSurface.MinWidth = 256;
+                OverlayMenuSurface.MinWidth = 264;
                 OverlayMenuSurface.MaxWidth = 310;
                 BuildTuneMainMenu();
                 break;
 
             case PlaybackOverlayMenuKind.Subtitle:
-                OverlayMenuSurface.MinWidth = 230;
+                OverlayMenuSurface.MinWidth = 272;
                 OverlayMenuSurface.MaxWidth = 340;
                 BuildSubtitleOverlayMenu();
                 break;
@@ -1746,8 +1872,6 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private void PositionOverlayMenuAboveAnchor()
     {
-        OverlayMenuSurface.Measure(new Size(OverlayMenuSurface.MaxWidth, 340));
-
         double rootHeight = RootGrid.Bounds.Height;
         const double rightMargin = 8.0;
 
@@ -1757,7 +1881,23 @@ public sealed partial class MainWindow : Window, IDisposable
             ? Math.Max(88.0, rootHeight - seekBarTop.Value + 8.0)
             : 88.0;
 
+        // Keep vertical scroll limit bounded by available space between the title bar and seekbar
+        // while leaving plenty of room (~360px) for full Subtitle Appearance and Tune panels.
+        double maxScrollHeight = rootHeight > 0.0
+            ? Math.Clamp(rootHeight - bottomMargin - 64.0, 140.0, 360.0)
+            : 320.0;
+        OverlayMenuScrollViewer.MaxHeight = maxScrollHeight;
+        OverlayMenuScrollViewer.Offset = Vector.Zero;
         OverlayMenuSurface.Margin = new Thickness(8, 8, rightMargin, bottomMargin);
+
+        // Invalidate layout upward through the parent Panel instead of calling Measure() directly
+        // on the live child (which would prematurely mark OverlayMenuSurface valid without triggering
+        // OverlayMenuLayer to re-arrange the taller/shorter bottom-anchored surface).
+        OverlayMenuItemsPanel.InvalidateMeasure();
+        OverlayMenuScrollViewer.InvalidateMeasure();
+        OverlayMenuSurface.InvalidateMeasure();
+        OverlayMenuLayer.InvalidateMeasure();
+        OverlayMenuLayer.InvalidateArrange();
     }
 
     private void OnOverlayMenuBackdropPressed(object? sender, PointerPressedEventArgs e)
@@ -1862,6 +2002,8 @@ public sealed partial class MainWindow : Window, IDisposable
                 break;
         }
 
+        PositionOverlayMenuAboveAnchor();
+
         double startOffsetX = isForward ? TuneSubmenuSlideOffsetX : -TuneSubmenuSlideOffsetX;
         OverlayMenuItemsPanel.Opacity = 0.0;
         _overlaySubmenuTranslate.X = startOffsetX;
@@ -1884,7 +2026,30 @@ public sealed partial class MainWindow : Window, IDisposable
         }
 
         // 1. Stable Volume (live toggle switch)
-        OverlayMenuItemsPanel.Children.Add(CreateStableVolumeMenuRow());
+        OverlayMenuItemsPanel.Children.Add(CreateToggleMenuRow(
+            AvioIconKind.Waveform,
+            "Stable Volume",
+            _viewModel.EnableStableVolume,
+            next =>
+            {
+                if (_viewModel.EnableStableVolume != next)
+                {
+                    _ = _viewModel.SetStableVolumeAsync(next);
+                }
+            }));
+
+        // 2. Volume Boost (live toggle switch, synced with Settings & MpvMediaEngine)
+        OverlayMenuItemsPanel.Children.Add(CreateToggleMenuRow(
+            AvioIconKind.Megaphone,
+            "Volume Boost",
+            _viewModel.VolumeBoostEnabled,
+            next =>
+            {
+                if (_viewModel.VolumeBoostEnabled != next)
+                {
+                    _ = _viewModel.SetVolumeBoostAsync(next);
+                }
+            }));
 
         OverlayMenuItemsPanel.Children.Add(new Border
         {
@@ -1893,29 +2058,31 @@ public sealed partial class MainWindow : Window, IDisposable
             Background = ResolveOverlayBrush("BorderSubtleBrush")
         });
 
-        // 2. Playback Speed drill-down row
+        // 3. Playback Speed drill-down row
         string speedSummary = FormatSpeedDisplay(_viewModel.Speed);
         OverlayMenuItemsPanel.Children.Add(CreateDrillDownMenuItem(
-            MaterialIconKind.PlaySpeed,
+            AvioIconKind.Gauge,
             "Playback Speed",
             speedSummary,
             useTabularSummary: true,
             () => NavigateTuneMenu(TuneMenuPage.Speed, isForward: true)));
 
-        // 3. Audio Track drill-down row
+        // 4. Audio Track drill-down row
         string audioSummary = FormatActiveAudioSummary(_viewModel.AudioTracks);
         OverlayMenuItemsPanel.Children.Add(CreateDrillDownMenuItem(
-            MaterialIconKind.VolumeSource,
+            AvioIconKind.Headphones,
             "Audio Track",
             audioSummary,
             useTabularSummary: false,
             () => NavigateTuneMenu(TuneMenuPage.Audio, isForward: true)));
     }
 
-    private Button CreateStableVolumeMenuRow()
+    private Button CreateToggleMenuRow(
+        AvioIconKind iconKind,
+        string titleText,
+        bool initialChecked,
+        Action<bool> onToggled)
     {
-        bool initialChecked = _viewModel?.EnableStableVolume == true;
-
         ToggleButton toggleSwitch = new()
         {
             IsChecked = initialChecked,
@@ -1923,17 +2090,10 @@ public sealed partial class MainWindow : Window, IDisposable
             VerticalAlignment = VerticalAlignment.Center
         };
         toggleSwitch.Classes.Add("switch");
-        toggleSwitch.IsCheckedChanged += (_, _) =>
-        {
-            if (_viewModel is not null)
-            {
-                bool next = toggleSwitch.IsChecked == true;
-                if (_viewModel.EnableStableVolume != next)
-                {
-                    _ = _viewModel.SetStableVolumeAsync(next);
-                }
-            }
-        };
+
+        // Prevent ToggleButton's bubbling Button.ClickEvent from reaching rowButton and undoing the toggle.
+        toggleSwitch.Click += (_, e) => e.Handled = true;
+        toggleSwitch.IsCheckedChanged += (_, _) => onToggled(toggleSwitch.IsChecked == true);
 
         Grid rowGrid = new()
         {
@@ -1941,9 +2101,9 @@ public sealed partial class MainWindow : Window, IDisposable
             ColumnSpacing = 10
         };
 
-        MaterialIcon icon = new()
+        AvioIcon icon = new()
         {
-            Kind = MaterialIconKind.Equalizer,
+            Kind = iconKind,
             Width = 17,
             Height = 17,
             VerticalAlignment = VerticalAlignment.Center,
@@ -1954,7 +2114,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
         TextBlock title = new()
         {
-            Text = "Stable Volume",
+            Text = titleText,
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis
         };
@@ -1970,8 +2130,14 @@ public sealed partial class MainWindow : Window, IDisposable
             Focusable = false
         };
         rowButton.Classes.Add("menu-item");
-        rowButton.Click += (_, _) =>
+        rowButton.Click += (_, e) =>
         {
+            if (e.Source is Visual sourceVisual &&
+                sourceVisual.FindAncestorOfType<ToggleButton>(includeSelf: true) is not null)
+            {
+                return;
+            }
+
             toggleSwitch.IsChecked = !(toggleSwitch.IsChecked == true);
         };
 
@@ -1979,7 +2145,7 @@ public sealed partial class MainWindow : Window, IDisposable
     }
 
     private Button CreateDrillDownMenuItem(
-        MaterialIconKind leadingIcon,
+        AvioIconKind leadingIcon,
         string titleText,
         string summaryText,
         bool useTabularSummary,
@@ -1991,7 +2157,7 @@ public sealed partial class MainWindow : Window, IDisposable
             ColumnSpacing = 8
         };
 
-        MaterialIcon icon = new()
+        AvioIcon icon = new()
         {
             Kind = leadingIcon,
             Width = 17,
@@ -2027,11 +2193,11 @@ public sealed partial class MainWindow : Window, IDisposable
         Grid.SetColumn(summary, 2);
         grid.Children.Add(summary);
 
-        MaterialIcon chevron = new()
+        AvioIcon chevron = new()
         {
-            Kind = MaterialIconKind.ChevronRight,
-            Width = 16,
-            Height = 16,
+            Kind = AvioIconKind.CaretRight,
+            Width = 15,
+            Height = 15,
             VerticalAlignment = VerticalAlignment.Center,
             Foreground = ResolveOverlayBrush("TextMutedBrush")
         };
@@ -2056,11 +2222,11 @@ public sealed partial class MainWindow : Window, IDisposable
             ColumnSpacing = 6
         };
 
-        MaterialIcon backIcon = new()
+        AvioIcon backIcon = new()
         {
-            Kind = MaterialIconKind.ChevronLeft,
-            Width = 17,
-            Height = 17,
+            Kind = AvioIconKind.CaretLeft,
+            Width = 16,
+            Height = 16,
             VerticalAlignment = VerticalAlignment.Center,
             Foreground = ResolveOverlayBrush("TextSecondaryBrush")
         };
@@ -2111,6 +2277,7 @@ public sealed partial class MainWindow : Window, IDisposable
             {
                 _viewModel.Speed = preset;
                 _ = _viewModel.SetSpeedAsync(preset);
+                ShowPlaybackStatusPill($"Speed {label}", AvioIconKind.Gauge);
                 NavigateTuneMenu(TuneMenuPage.Main, isForward: false);
             }));
         }
@@ -2211,6 +2378,96 @@ public sealed partial class MainWindow : Window, IDisposable
             return;
         }
 
+        OverlayMenuItemsPanel.Children.Clear();
+
+        StackPanel tabBodyPanel = new()
+        {
+            Spacing = 2
+        };
+
+        AvioSegmentedPill pill = new()
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(2, 2, 2, 0)
+        };
+
+        Button tracksTab = new()
+        {
+            Content = "Tracks",
+            Focusable = false,
+            Padding = new Thickness(16, 5)
+        };
+        tracksTab.Classes.Add("segment");
+
+        Button appearanceTab = new()
+        {
+            Content = "Appearance",
+            Focusable = false,
+            Padding = new Thickness(16, 5)
+        };
+        appearanceTab.Classes.Add("segment");
+
+        void RenderActiveTab(bool reposition)
+        {
+            tracksTab.Classes.Set("active", _activeSubtitleTab == SubtitleMenuTab.Tracks);
+            appearanceTab.Classes.Set("active", _activeSubtitleTab == SubtitleMenuTab.Appearance);
+
+            tabBodyPanel.Children.Clear();
+            if (_activeSubtitleTab == SubtitleMenuTab.Tracks)
+            {
+                BuildSubtitleTracksTab(tabBodyPanel);
+            }
+            else
+            {
+                BuildSubtitleAppearanceTab(tabBodyPanel);
+            }
+
+            if (reposition)
+            {
+                PositionOverlayMenuAboveAnchor();
+            }
+        }
+
+        tracksTab.Click += (_, _) =>
+        {
+            if (_activeSubtitleTab != SubtitleMenuTab.Tracks)
+            {
+                _activeSubtitleTab = SubtitleMenuTab.Tracks;
+                RenderActiveTab(reposition: true);
+            }
+        };
+
+        appearanceTab.Click += (_, _) =>
+        {
+            if (_activeSubtitleTab != SubtitleMenuTab.Appearance)
+            {
+                _activeSubtitleTab = SubtitleMenuTab.Appearance;
+                RenderActiveTab(reposition: true);
+            }
+        };
+
+        pill.Segments.Add(tracksTab);
+        pill.Segments.Add(appearanceTab);
+
+        OverlayMenuItemsPanel.Children.Add(pill);
+        OverlayMenuItemsPanel.Children.Add(new Border
+        {
+            Height = 1,
+            Margin = new Thickness(4, 6, 4, 4),
+            Background = ResolveOverlayBrush("BorderSubtleBrush")
+        });
+        OverlayMenuItemsPanel.Children.Add(tabBodyPanel);
+
+        RenderActiveTab(reposition: false);
+    }
+
+    private void BuildSubtitleTracksTab(StackPanel targetPanel)
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
         IReadOnlyList<MediaTrack> tracks = _viewModel.SubtitleTracks;
         bool anySelected = false;
         foreach (MediaTrack track in tracks)
@@ -2222,7 +2479,7 @@ public sealed partial class MainWindow : Window, IDisposable
             }
         }
 
-        OverlayMenuItemsPanel.Children.Add(CreateOverlayMenuItem("Off", !anySelected, useTabularNumbers: false, () =>
+        targetPanel.Children.Add(CreateOverlayMenuItem("Off", !anySelected, useTabularNumbers: false, () =>
         {
             _ = CloseOverlayMenu();
             _ = _viewModel.SelectSubtitleTrackAsync(null);
@@ -2231,7 +2488,7 @@ public sealed partial class MainWindow : Window, IDisposable
         foreach (MediaTrack track in tracks)
         {
             int trackId = track.Id;
-            OverlayMenuItemsPanel.Children.Add(CreateOverlayMenuItem(
+            targetPanel.Children.Add(CreateOverlayMenuItem(
                 FormatOverlayTrackLabel(track, "Subtitle"),
                 track.IsSelected,
                 useTabularNumbers: false,
@@ -2242,18 +2499,220 @@ public sealed partial class MainWindow : Window, IDisposable
                 }));
         }
 
-        OverlayMenuItemsPanel.Children.Add(new Border
+        targetPanel.Children.Add(new Border
         {
             Height = 1,
             Margin = new Thickness(4, 4),
             Background = ResolveOverlayBrush("BorderSubtleBrush")
         });
 
-        OverlayMenuItemsPanel.Children.Add(CreateOverlayMenuItem("Load External Subtitle...", isSelected: false, useTabularNumbers: false, () =>
+        targetPanel.Children.Add(CreateOverlayMenuItem("Load External Subtitle...", isSelected: false, useTabularNumbers: false, () =>
         {
             _ = CloseOverlayMenu();
             _ = OpenSubtitlePickerAsync();
         }));
+    }
+
+    private void BuildSubtitleAppearanceTab(StackPanel targetPanel)
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        TextBlock scaleReadout = new()
+        {
+            Width = 46,
+            TextAlignment = TextAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            FontWeight = FontWeight.Medium,
+            Foreground = ResolveOverlayBrush("TextPrimaryBrush")
+        };
+        scaleReadout.Classes.Add("tnum");
+
+        TextBlock positionReadout = new()
+        {
+            Width = 46,
+            TextAlignment = TextAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            FontWeight = FontWeight.Medium,
+            Foreground = ResolveOverlayBrush("TextPrimaryBrush")
+        };
+        positionReadout.Classes.Add("tnum");
+
+        TextBlock persistenceHint = new()
+        {
+            FontSize = 11.5,
+            Margin = new Thickness(10, 4, 10, 2),
+            Foreground = ResolveOverlayBrush("TextMutedBrush")
+        };
+
+        Button resetButton = CreateSubtitleResetButton();
+
+        void RefreshAppearanceReadouts()
+        {
+            scaleReadout.Text = string.Create(CultureInfo.InvariantCulture, $"{_viewModel.ActiveSubtitleScalePercent}%");
+            positionReadout.Text = string.Create(CultureInfo.InvariantCulture, $"{_viewModel.ActiveSubtitlePosition}%");
+            bool hasOverride = _viewModel.HasPerVideoSubtitleOverride;
+            persistenceHint.Text = hasOverride ? "Saved for this video" : "Using default for this video";
+            resetButton.IsEnabled = hasOverride;
+        }
+
+        resetButton.Click += (_, _) =>
+        {
+            _ = _viewModel.ResetActiveSubtitleAppearanceAsync();
+            RefreshAppearanceReadouts();
+        };
+
+        // 1. Font Size row (sub-scale: 50%..200% in 5% steps)
+        targetPanel.Children.Add(CreateSubtitleStepperRow(
+            titleText: "Font Size",
+            decreaseIcon: AvioIconKind.Minus,
+            decreaseTooltip: "Decrease Subtitle Size",
+            onDecrease: () =>
+            {
+                _ = _viewModel.StepActiveSubtitleScaleAsync(-5);
+                RefreshAppearanceReadouts();
+            },
+            readout: scaleReadout,
+            increaseIcon: AvioIconKind.Plus,
+            increaseTooltip: "Increase Subtitle Size",
+            onIncrease: () =>
+            {
+                _ = _viewModel.StepActiveSubtitleScaleAsync(5);
+                RefreshAppearanceReadouts();
+            }));
+
+        // 2. Vertical Position row (sub-pos: 0%..110%, default 100%; lower moves subtitles up)
+        targetPanel.Children.Add(CreateSubtitleStepperRow(
+            titleText: "Vertical Position",
+            decreaseIcon: AvioIconKind.ArrowUp,
+            decreaseTooltip: "Move Subtitles Up",
+            onDecrease: () =>
+            {
+                _ = _viewModel.StepActiveSubtitlePositionAsync(-2);
+                RefreshAppearanceReadouts();
+            },
+            readout: positionReadout,
+            increaseIcon: AvioIconKind.ArrowDown,
+            increaseTooltip: "Move Subtitles Down",
+            onIncrease: () =>
+            {
+                _ = _viewModel.StepActiveSubtitlePositionAsync(2);
+                RefreshAppearanceReadouts();
+            }));
+
+        targetPanel.Children.Add(persistenceHint);
+
+        targetPanel.Children.Add(new Border
+        {
+            Height = 1,
+            Margin = new Thickness(4, 4),
+            Background = ResolveOverlayBrush("BorderSubtleBrush")
+        });
+
+        targetPanel.Children.Add(resetButton);
+        RefreshAppearanceReadouts();
+    }
+
+    private Border CreateSubtitleStepperRow(
+        string titleText,
+        AvioIconKind decreaseIcon,
+        string decreaseTooltip,
+        Action onDecrease,
+        TextBlock readout,
+        AvioIconKind increaseIcon,
+        string increaseTooltip,
+        Action onIncrease)
+    {
+        Grid grid = new()
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            ColumnSpacing = 12
+        };
+
+        TextBlock title = new()
+        {
+            Text = titleText,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = ResolveOverlayBrush("TextPrimaryBrush")
+        };
+        Grid.SetColumn(title, 0);
+        grid.Children.Add(title);
+
+        StackPanel controls = new()
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        Button decreaseButton = new()
+        {
+            Focusable = false,
+            Content = new AvioIcon { Kind = decreaseIcon, Width = 14, Height = 14 }
+        };
+        decreaseButton.Classes.Add("stepper");
+        AvioTooltip.SetText(decreaseButton, decreaseTooltip);
+        decreaseButton.Click += (_, _) => onDecrease();
+
+        Button increaseButton = new()
+        {
+            Focusable = false,
+            Content = new AvioIcon { Kind = increaseIcon, Width = 14, Height = 14 }
+        };
+        increaseButton.Classes.Add("stepper");
+        AvioTooltip.SetText(increaseButton, increaseTooltip);
+        increaseButton.Click += (_, _) => onIncrease();
+
+        controls.Children.Add(decreaseButton);
+        controls.Children.Add(readout);
+        controls.Children.Add(increaseButton);
+
+        Grid.SetColumn(controls, 1);
+        grid.Children.Add(controls);
+
+        return new Border
+        {
+            Padding = new Thickness(10, 6),
+            Child = grid
+        };
+    }
+
+    private Button CreateSubtitleResetButton()
+    {
+        Grid grid = new()
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+            ColumnSpacing = 8
+        };
+
+        AvioIcon icon = new()
+        {
+            Kind = AvioIconKind.ArrowCounterClockwise,
+            Width = 15,
+            Height = 15,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = ResolveOverlayBrush("TextSecondaryBrush")
+        };
+        Grid.SetColumn(icon, 0);
+        grid.Children.Add(icon);
+
+        TextBlock label = new()
+        {
+            Text = "Reset to Default",
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(label, 1);
+        grid.Children.Add(label);
+
+        Button button = new()
+        {
+            Content = grid,
+            Focusable = false
+        };
+        button.Classes.Add("menu-item");
+        return button;
     }
 
     private static Button CreateOverlayMenuItem(string text, bool isSelected, bool useTabularNumbers, Action onClick)
@@ -2281,9 +2740,9 @@ public sealed partial class MainWindow : Window, IDisposable
 
         if (isSelected)
         {
-            MaterialIcon checkIcon = new()
+            AvioIcon checkIcon = new()
             {
-                Kind = MaterialIconKind.Check,
+                Kind = AvioIconKind.Check,
                 Width = 15,
                 Height = 15,
                 VerticalAlignment = VerticalAlignment.Center
@@ -2413,8 +2872,13 @@ public sealed partial class MainWindow : Window, IDisposable
                 _statsOverlayTimer.Stop();
             }
         }
+        else if (e.PropertyName == nameof(MainWindowViewModel.IsShuffleEnabled))
+        {
+            PlaylistDrawer.UpdateShuffleIcon(_viewModel.IsShuffleEnabled);
+        }
         else if (e.PropertyName == nameof(MainWindowViewModel.IsPlaylistDrawerOpen))
         {
+            TitleBarIsland.UpdatePlaylistIcon(_viewModel.IsPlaylistDrawerOpen);
             int generation = ++_playlistDrawerAnimGeneration;
 
             if (_viewModel.IsPlaylistDrawerOpen)

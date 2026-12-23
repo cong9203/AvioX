@@ -39,6 +39,7 @@ public sealed partial class App : Application
 
         ApplyTheme(settings.AppTheme);
         DesignSystem.Controls.GlassSurface.SetGlobalTransparencyMode(settings.GlassTransparency);
+        DesignSystem.Controls.GlassSurface.SetStartupGlassDeferral(true);
 
         ServiceCollection services = new();
         ConfigureServices(services, settingsStore, ipcService);
@@ -99,5 +100,7 @@ public sealed partial class App : Application
             Task disposeTask = Task.Run(() => provider.DisposeAsync().AsTask());
             _ = disposeTask.Wait(TimeSpan.FromMilliseconds(900));
         }
+
+        AppBrandAssets.DisposeAll();
     }
 }

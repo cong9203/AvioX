@@ -3,7 +3,6 @@
         xmlns:appControls="using:AvioX.App.Controls"
         xmlns:dsControls="using:AvioX.App.DesignSystem.Controls"
         xmlns:islandControls="using:AvioX.App.Views.Controls"
-        xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
         xmlns:vm="using:AvioX.App.ViewModels"
         x:Class="AvioX.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
@@ -96,10 +95,10 @@
                              IsBlurEnabled="False">
       <StackPanel Spacing="12">
         <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-          <materialIcons:MaterialIcon Kind="AlertOutline"
-                                      Width="18"
-                                      Height="18"
-                                      Foreground="{DynamicResource TextPrimaryBrush}" />
+          <dsControls:AvioIcon Kind="Warning"
+                               Width="18"
+                               Height="18"
+                               Foreground="{DynamicResource TextPrimaryBrush}" />
           <TextBlock Classes="display"
                      Text="Native Media Engine Missing"
                      FontSize="{StaticResource FontSizeLg}"
@@ -209,7 +208,8 @@
                                  IsBlurEnabled="{Binding IsOverlayMenuBlurEnabled}"
                                  PointerEntered="OnIslandPointerEntered"
                                  PointerExited="OnIslandPointerExited">
-          <ScrollViewer MaxHeight="320"
+          <ScrollViewer x:Name="OverlayMenuScrollViewer"
+                        MaxHeight="320"
                         HorizontalScrollBarVisibility="Disabled">
             <StackPanel x:Name="OverlayMenuItemsPanel"
                         Spacing="2" />
@@ -218,35 +218,47 @@
       </Panel>
     </Panel>
 
-    <!-- Minimal Top-Left Stats Overlay (toggled via I or Tab; zero polling overhead when hidden) -->
-    <islandControls:AvioStatsOverlay x:Name="StatsOverlay"
-                                     HorizontalAlignment="Left"
-                                     VerticalAlignment="Top"
-                                     Margin="16,64,0,0" />
+    <!-- Top-Left Non-Overlapping Overlay Stack (Stats Overlay + Liquid Glass OSD Pill) -->
+    <StackPanel x:Name="TopLeftOverlayStack"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Top"
+                Margin="16,64,0,0"
+                Spacing="8"
+                IsHitTestVisible="False">
+      <!-- Minimal Top-Left Stats Overlay (toggled via I or Tab; zero polling overhead when hidden) -->
+      <islandControls:AvioStatsOverlay x:Name="StatsOverlay"
+                                       HorizontalAlignment="Left" />
 
-    <!-- Transient Chapter / A-B Loop / Fullscreen OSD Feedback Pill -->
-    <Border x:Name="PlaybackStatusPill"
-            HorizontalAlignment="Center"
-            VerticalAlignment="Bottom"
-            Margin="16,0,16,96"
-            Padding="12,5"
-            Background="{DynamicResource PopupSurfaceBrush}"
-            BorderBrush="{DynamicResource BorderHairlineBrush}"
-            BorderThickness="1"
-            CornerRadius="{StaticResource RadiusPill}"
-            BoxShadow="{StaticResource ElevationPopover}"
-            IsHitTestVisible="False"
-            IsVisible="False"
-            Opacity="0">
-      <TextBlock x:Name="PlaybackStatusPillText"
-                 Classes="tnum"
-                 FontSize="{StaticResource FontSizeXs}"
-                 FontWeight="Medium"
-                 Foreground="{DynamicResource TextPrimaryBrush}" />
-    </Border>
+      <!-- Transient Liquid Glass OSD Feedback Pill (stacks cleanly below StatsOverlay with zero overlap) -->
+      <dsControls:GlassSurface x:Name="PlaybackStatusPill"
+                               HorizontalAlignment="Left"
+                               Padding="16,9"
+                               CornerRadius="12"
+                               RenderOptions.RequiresFullOpacityHandling="True"
+                               IsHitTestVisible="False"
+                               IsVisible="False"
+                               Opacity="0"
+                               IsBlurEnabled="{Binding IsStatusPillBlurEnabled}">
+        <StackPanel Orientation="Horizontal"
+                    Spacing="8"
+                    VerticalAlignment="Center">
+          <dsControls:AvioIcon x:Name="PlaybackStatusPillIcon"
+                               Width="18"
+                               Height="18"
+                               IsVisible="False"
+                               Foreground="{DynamicResource GlassForegroundBrush}" />
+          <TextBlock x:Name="PlaybackStatusPillText"
+                     Classes="tnum glass-legible"
+                     FontSize="{StaticResource FontSizeMd}"
+                     FontWeight="SemiBold"
+                     VerticalAlignment="Center"
+                     Foreground="{DynamicResource GlassForegroundBrush}" />
+        </StackPanel>
+      </dsControls:GlassSurface>
+    </StackPanel>
 
-    <!-- In-App Monochrome Settings Modal Overlay (Zero secondary Win32 HWND, zero flicker) -->
-    <islandControls:AvioSettingsOverlay x:Name="SettingsOverlay" />
+    <!-- Lazy Host for In-App Monochrome Settings Modal Overlay (instantiated on first open for fast startup) -->
+    <Panel x:Name="SettingsOverlayHost" />
 
     <!-- In-Window Clamped Monochrome Tooltip Overlay (Zero Win32 HWND flicker/overflow) -->
     <Canvas x:Name="TooltipOverlayCanvas"

@@ -1,7 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="using:AvioX.App.DesignSystem.Controls"
-             xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              xmlns:vm="using:AvioX.App.ViewModels"
              x:Class="AvioX.App.Views.Controls.AvioTitleBarIsland"
              x:DataType="vm:MainWindowViewModel"
@@ -98,9 +97,9 @@
                 Focusable="False"
                 Click="OnOpenFileClick"
                 controls:AvioTooltip.Text="Open Video (Ctrl+O)">
-          <materialIcons:MaterialIcon Kind="FolderOpenOutline"
-                                      Width="21"
-                                      Height="21" />
+          <controls:AvioIcon Kind="FolderOpen"
+                             Width="20"
+                             Height="20" />
         </Button>
 
         <Button Classes="chrome-icon"
@@ -108,10 +107,10 @@
                 Focusable="False"
                 Click="OnPinClick"
                 controls:AvioTooltip.Text="Always on Top">
-          <materialIcons:MaterialIcon x:Name="PinIcon"
-                                      Kind="PinOutline"
-                                      Width="21"
-                                      Height="21" />
+          <controls:AvioIcon x:Name="PinIcon"
+                             Kind="PushPin"
+                             Width="20"
+                             Height="20" />
         </Button>
 
         <Button Classes="chrome-icon"
@@ -119,9 +118,10 @@
                 Focusable="False"
                 Click="OnPlaylistClick"
                 controls:AvioTooltip.Text="Playlist (L)">
-          <materialIcons:MaterialIcon Kind="FormatListBulletedSquare"
-                                      Width="21"
-                                      Height="21" />
+          <controls:AvioIcon x:Name="PlaylistIcon"
+                             Kind="Queue"
+                             Width="20"
+                             Height="20" />
         </Button>
 
         <Button Classes="chrome-icon"
@@ -129,9 +129,9 @@
                 Click="OnSettingsClick"
                 controls:AvioTooltip.Text="Settings (Ctrl+,)">
           <Panel>
-            <materialIcons:MaterialIcon Kind="CogOutline"
-                                        Width="21"
-                                        Height="21" />
+            <controls:AvioIcon Kind="GearSix"
+                               Width="20"
+                               Height="20" />
             <Border Width="6"
                     Height="6"
                     CornerRadius="999"
@@ -154,28 +154,28 @@
                 Focusable="False"
                 Click="OnMinimizeClick"
                 controls:AvioTooltip.Text="Minimize">
-          <materialIcons:MaterialIcon Kind="WindowMinimize"
-                                      Width="19"
-                                      Height="19" />
+          <controls:AvioIcon Kind="Minus"
+                             Width="18"
+                             Height="18" />
         </Button>
 
         <Button Classes="chrome-icon"
                 Focusable="False"
                 Click="OnMaximizeRestoreClick"
                 controls:AvioTooltip.Text="Maximize / Restore">
-          <materialIcons:MaterialIcon x:Name="MaximizeRestoreIcon"
-                                      Kind="WindowMaximize"
-                                      Width="19"
-                                      Height="19" />
+          <controls:AvioIcon x:Name="MaximizeRestoreIcon"
+                             Kind="Square"
+                             Width="16"
+                             Height="16" />
         </Button>
 
         <Button Classes="chrome-icon chrome-close"
                 Focusable="False"
                 Click="OnCloseClick"
                 controls:AvioTooltip.Text="Close">
-          <materialIcons:MaterialIcon Kind="WindowClose"
-                                      Width="19"
-                                      Height="19" />
+          <controls:AvioIcon Kind="X"
+                             Width="18"
+                             Height="18" />
         </Button>
       </StackPanel>
     </Grid>

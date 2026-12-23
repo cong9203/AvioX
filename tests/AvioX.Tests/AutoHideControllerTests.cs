@@ -304,4 +304,37 @@ public sealed class AutoHideControllerTests
         Assert.True(controller.AreControlsVisible);
         Assert.False(controller.IsCursorHidden);
     }
+
+    [Fact]
+    public void FullscreenHiddenHudStaysHiddenThroughTransientSeekBufferingAndWakesOnPause()
+    {
+        DateTimeOffset now = new(2026, 12, 23, 12, 0, 0, TimeSpan.Zero);
+        AutoHideController controller = new(() => now)
+        {
+            AutoHideDelaySeconds = 2.5,
+            PlaybackState = PlaybackState.Playing,
+            IsFullscreen = true
+        };
+
+        now = now.AddSeconds(3);
+        controller.Evaluate();
+        Assert.False(controller.AreControlsVisible);
+        Assert.True(controller.IsCursorHidden);
+
+        // Keyboard seek triggers libmpv core-idle -> PlaybackState.Buffering -> Playing.
+        // Hidden HUD and hidden cursor must remain undisturbed throughout.
+        controller.PlaybackState = PlaybackState.Buffering;
+        Assert.False(controller.AreControlsVisible);
+        Assert.True(controller.IsCursorHidden);
+
+        now = now.AddMilliseconds(80);
+        controller.PlaybackState = PlaybackState.Playing;
+        Assert.False(controller.AreControlsVisible);
+        Assert.True(controller.IsCursorHidden);
+
+        // Pausing (e.g., center-click or Space) must still wake and hold the HUD visible.
+        controller.PlaybackState = PlaybackState.Paused;
+        Assert.True(controller.AreControlsVisible);
+        Assert.False(controller.IsCursorHidden);
+    }
 }

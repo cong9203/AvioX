@@ -212,6 +212,8 @@ public sealed class JsonSettingsStore : ISettingsStore, IDisposable
 
         bool hasGlassTransparency = false;
         bool hasLegacyBlurDisabled = false;
+        bool hasVolumeBoostEnabled = false;
+        bool hasLegacyBoostedMaxVolume = false;
 
         foreach (JsonProperty property in root.EnumerateObject())
         {
@@ -224,11 +226,27 @@ public sealed class JsonSettingsStore : ISettingsStore, IDisposable
             {
                 hasLegacyBlurDisabled = true;
             }
+            else if (string.Equals(property.Name, nameof(AppSettings.VolumeBoostEnabled), StringComparison.OrdinalIgnoreCase))
+            {
+                hasVolumeBoostEnabled = true;
+            }
+            else if (string.Equals(property.Name, "MaxVolumePercent", StringComparison.OrdinalIgnoreCase) &&
+                     property.Value.ValueKind == JsonValueKind.Number &&
+                     property.Value.TryGetInt32(out int legacyMaxVolume) &&
+                     legacyMaxVolume >= 125)
+            {
+                hasLegacyBoostedMaxVolume = true;
+            }
         }
 
         if (!hasGlassTransparency && hasLegacyBlurDisabled)
         {
             parsed = parsed with { GlassTransparency = GlassTransparencyMode.Off };
+        }
+
+        if (!hasVolumeBoostEnabled && hasLegacyBoostedMaxVolume)
+        {
+            parsed = parsed with { VolumeBoostEnabled = true };
         }
 
         // Rendering Backend picker was removed from Settings UI; migrate any legacy persisted

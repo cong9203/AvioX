@@ -1,7 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="using:AvioX.App.DesignSystem.Controls"
-             xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              xmlns:vm="using:AvioX.App.ViewModels"
              x:Class="AvioX.App.Views.Controls.AvioSettingsOverlay"
              x:DataType="vm:SettingsViewModel"
@@ -54,9 +53,9 @@
                     Focusable="False"
                     Click="OnCloseClick"
                     controls:AvioTooltip.Text="Close (Esc)">
-              <materialIcons:MaterialIcon Kind="Close"
-                                          Width="18"
-                                          Height="18" />
+              <controls:AvioIcon Kind="X"
+                                 Width="18"
+                                 Height="18" />
             </Button>
           </Grid>
         </Border>
@@ -74,7 +73,7 @@
                         Tag="0"
                         Click="OnTabClick">
                   <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <materialIcons:MaterialIcon Kind="Tune" Width="18" Height="18" />
+                    <controls:AvioIcon Kind="SlidersHorizontal" Width="18" Height="18" />
                     <TextBlock Text="General" VerticalAlignment="Center" />
                   </StackPanel>
                 </Button>
@@ -83,7 +82,7 @@
                         Tag="1"
                         Click="OnTabClick">
                   <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <materialIcons:MaterialIcon Kind="TelevisionPlay" Width="18" Height="18" />
+                    <controls:AvioIcon Kind="MonitorPlay" Width="18" Height="18" />
                     <TextBlock Text="Video &amp; HDR" VerticalAlignment="Center" />
                   </StackPanel>
                 </Button>
@@ -92,7 +91,7 @@
                         Tag="2"
                         Click="OnTabClick">
                   <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <materialIcons:MaterialIcon Kind="Equalizer" Width="18" Height="18" />
+                    <controls:AvioIcon Kind="Faders" Width="18" Height="18" />
                     <TextBlock Text="Audio &amp; Subtitles" VerticalAlignment="Center" />
                   </StackPanel>
                 </Button>
@@ -101,7 +100,7 @@
                         Tag="3"
                         Click="OnTabClick">
                   <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <materialIcons:MaterialIcon Kind="KeyboardOutline" Width="18" Height="18" />
+                    <controls:AvioIcon Kind="Keyboard" Width="18" Height="18" />
                     <TextBlock Text="Shortcuts" VerticalAlignment="Center" />
                   </StackPanel>
                 </Button>
@@ -111,7 +110,7 @@
                         Click="OnTabClick">
                   <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                      <materialIcons:MaterialIcon Kind="InformationOutline" Width="18" Height="18" />
+                      <controls:AvioIcon Kind="Info" Width="18" Height="18" />
                       <TextBlock Text="About" VerticalAlignment="Center" />
                     </StackPanel>
                     <Border Grid.Column="1"
@@ -155,40 +154,41 @@
                       <controls:AvioSegmentedPill Grid.Column="1">
                         <Button Classes="segment" Padding="9,5" Classes.active="{Binding IsThemeSystem}" Tag="System" Click="OnThemeClick">
                           <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                            <materialIcons:MaterialIcon Kind="Monitor" Width="15" Height="15" />
+                            <controls:AvioIcon Kind="Monitor" Width="15" Height="15" />
                             <TextBlock Text="System" FontSize="{StaticResource FontSizeSm}" VerticalAlignment="Center" />
                           </StackPanel>
                         </Button>
                         <Button Classes="segment" Padding="9,5" Classes.active="{Binding IsThemeLight}" Tag="Light" Click="OnThemeClick">
                           <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                            <materialIcons:MaterialIcon Kind="WhiteBalanceSunny" Width="15" Height="15" />
+                            <controls:AvioIcon Kind="Sun" Width="15" Height="15" />
                             <TextBlock Text="Light" FontSize="{StaticResource FontSizeSm}" VerticalAlignment="Center" />
                           </StackPanel>
                         </Button>
                         <Button Classes="segment" Padding="9,5" Classes.active="{Binding IsThemeDark}" Tag="Dark" Click="OnThemeClick">
                           <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                            <materialIcons:MaterialIcon Kind="WeatherNight" Width="15" Height="15" />
+                            <controls:AvioIcon Kind="Moon" Width="15" Height="15" />
                             <TextBlock Text="Dark" FontSize="{StaticResource FontSizeSm}" VerticalAlignment="Center" />
                           </StackPanel>
                         </Button>
                       </controls:AvioSegmentedPill>
                     </Grid>
 
-                    <!-- 2. GlassTransparency -->
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                      <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                    <!-- 2. GlassTransparency (2-row layout so description never clips next to 4-mode pill) -->
+                    <StackPanel Spacing="8">
+                      <StackPanel Spacing="2">
                         <TextBlock Text="Transparency" Foreground="{DynamicResource TextPrimaryBrush}" />
                         <TextBlock Text="Liquid Glass backdrop style behind on-screen controls"
+                                   TextWrapping="Wrap"
                                    FontSize="{StaticResource FontSizeXs}"
                                    Foreground="{DynamicResource TextMutedBrush}" />
                       </StackPanel>
-                      <controls:AvioSegmentedPill Grid.Column="1">
+                      <controls:AvioSegmentedPill HorizontalAlignment="Right">
                         <Button Classes="segment" Classes.active="{Binding IsTransparencyOff}" Tag="Off" Click="OnTransparencyClick" Content="Off" />
                         <Button Classes="segment" Classes.active="{Binding IsTransparencyTransparent}" Tag="Transparent" Click="OnTransparencyClick" Content="Transparent" />
                         <Button Classes="segment" Classes.active="{Binding IsTransparencyDefault}" Tag="Default" Click="OnTransparencyClick" Content="Default" />
                         <Button Classes="segment" Classes.active="{Binding IsTransparencyFrosted}" Tag="Frosted" Click="OnTransparencyClick" Content="Frosted" />
                       </controls:AvioSegmentedPill>
-                    </Grid>
+                    </StackPanel>
 
                     <!-- 3. ControlsAutoHideSeconds -->
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
@@ -470,18 +470,18 @@
                                FontWeight="SemiBold"
                                Foreground="{DynamicResource TextSecondaryBrush}" />
 
-                    <!-- 14. MaxVolumePercent -->
+                    <!-- 14. VolumeBoostEnabled -->
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                       <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
-                        <TextBlock Text="Maximum Volume" Foreground="{DynamicResource TextPrimaryBrush}" />
-                        <TextBlock Text="Above 100% may distort audio"
+                        <TextBlock Text="Volume Boost" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Text="Allow volume up to 150% (above 100% may distort audio)"
+                                   TextWrapping="Wrap"
                                    FontSize="{StaticResource FontSizeXs}"
                                    Foreground="{DynamicResource TextMutedBrush}" />
                       </StackPanel>
-                      <controls:AvioSegmentedPill Grid.Column="1">
-                        <Button Classes="segment" Classes.active="{Binding IsMaxVolume100}" Tag="100" Click="OnMaxVolumeClick" Content="100%" />
-                        <Button Classes="segment" Classes.active="{Binding IsMaxVolume150}" Tag="150" Click="OnMaxVolumeClick" Content="150%" />
-                      </controls:AvioSegmentedPill>
+                      <ToggleButton Grid.Column="1"
+                                    Classes="switch"
+                                    IsChecked="{Binding VolumeBoostEnabled}" />
                     </Grid>
 
                     <!-- 15. EnableStableVolume -->
@@ -763,17 +763,17 @@
                       <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                           <TextBlock Text="Updates" Foreground="{DynamicResource TextPrimaryBrush}" />
-                          <materialIcons:MaterialIcon Kind="Loading"
-                                                      Width="14"
-                                                      Height="14"
-                                                      RenderTransformOrigin="50%,50%"
-                                                      Foreground="{DynamicResource TextSecondaryBrush}"
-                                                      Classes.spinning="{Binding IsUpdateBusy}"
-                                                      IsVisible="{Binding IsUpdateBusy}">
-                            <materialIcons:MaterialIcon.RenderTransform>
+                          <controls:AvioIcon Kind="SpinnerGap"
+                                             Width="14"
+                                             Height="14"
+                                             RenderTransformOrigin="50%,50%"
+                                             Foreground="{DynamicResource TextSecondaryBrush}"
+                                             Classes.spinning="{Binding IsUpdateBusy}"
+                                             IsVisible="{Binding IsUpdateBusy}">
+                            <controls:AvioIcon.RenderTransform>
                               <RotateTransform />
-                            </materialIcons:MaterialIcon.RenderTransform>
-                          </materialIcons:MaterialIcon>
+                            </controls:AvioIcon.RenderTransform>
+                          </controls:AvioIcon>
                         </StackPanel>
                         <TextBlock Classes="tnum"
                                    Text="{Binding UpdateStatusMessage}"
@@ -856,20 +856,20 @@
                             Padding="10,9"
                             Click="OnGitHubRepoClick">
                       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-                        <materialIcons:MaterialIcon Grid.Column="0"
-                                                    Kind="Github"
-                                                    Width="17"
-                                                    Height="17"
-                                                    Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <controls:AvioIcon Grid.Column="0"
+                                           Kind="GithubLogo"
+                                           Width="17"
+                                           Height="17"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
                         <TextBlock Grid.Column="1"
                                    Text="GitHub Repo"
                                    VerticalAlignment="Center"
                                    Foreground="{DynamicResource TextPrimaryBrush}" />
-                        <materialIcons:MaterialIcon Grid.Column="2"
-                                                    Kind="OpenInNew"
-                                                    Width="15"
-                                                    Height="15"
-                                                    Foreground="{DynamicResource TextMutedBrush}" />
+                        <controls:AvioIcon Grid.Column="2"
+                                           Kind="ArrowSquareOut"
+                                           Width="15"
+                                           Height="15"
+                                           Foreground="{DynamicResource TextMutedBrush}" />
                       </Grid>
                     </Button>
 
@@ -878,20 +878,20 @@
                             Padding="10,9"
                             Click="OnReleaseNotesClick">
                       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-                        <materialIcons:MaterialIcon Grid.Column="0"
-                                                    Kind="TagOutline"
-                                                    Width="17"
-                                                    Height="17"
-                                                    Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <controls:AvioIcon Grid.Column="0"
+                                           Kind="Tag"
+                                           Width="17"
+                                           Height="17"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
                         <TextBlock Grid.Column="1"
                                    Text="Release Notes"
                                    VerticalAlignment="Center"
                                    Foreground="{DynamicResource TextPrimaryBrush}" />
-                        <materialIcons:MaterialIcon Grid.Column="2"
-                                                    Kind="OpenInNew"
-                                                    Width="15"
-                                                    Height="15"
-                                                    Foreground="{DynamicResource TextMutedBrush}" />
+                        <controls:AvioIcon Grid.Column="2"
+                                           Kind="ArrowSquareOut"
+                                           Width="15"
+                                           Height="15"
+                                           Foreground="{DynamicResource TextMutedBrush}" />
                       </Grid>
                     </Button>
 
@@ -900,20 +900,20 @@
                             Padding="10,9"
                             Click="OnOpenLicensesClick">
                       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-                        <materialIcons:MaterialIcon Grid.Column="0"
-                                                    Kind="ScaleBalance"
-                                                    Width="17"
-                                                    Height="17"
-                                                    Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <controls:AvioIcon Grid.Column="0"
+                                           Kind="Scales"
+                                           Width="17"
+                                           Height="17"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
                         <TextBlock Grid.Column="1"
                                    Text="Third-Party Licenses"
                                    VerticalAlignment="Center"
                                    Foreground="{DynamicResource TextPrimaryBrush}" />
-                        <materialIcons:MaterialIcon Grid.Column="2"
-                                                    Kind="ChevronRight"
-                                                    Width="17"
-                                                    Height="17"
-                                                    Foreground="{DynamicResource TextMutedBrush}" />
+                        <controls:AvioIcon Grid.Column="2"
+                                           Kind="CaretRight"
+                                           Width="16"
+                                           Height="16"
+                                           Foreground="{DynamicResource TextMutedBrush}" />
                       </Grid>
                     </Button>
                   </StackPanel>
@@ -940,9 +940,9 @@
                     Focusable="False"
                     Click="OnCloseLicensesClick"
                     controls:AvioTooltip.Text="Back to About (Esc)">
-              <materialIcons:MaterialIcon Kind="ArrowLeft"
-                                          Width="18"
-                                          Height="18" />
+              <controls:AvioIcon Kind="ArrowLeft"
+                                 Width="18"
+                                 Height="18" />
             </Button>
             <TextBlock Grid.Column="1"
                        Classes="display"
@@ -956,9 +956,9 @@
                     Focusable="False"
                     Click="OnCloseClick"
                     controls:AvioTooltip.Text="Close Settings">
-              <materialIcons:MaterialIcon Kind="Close"
-                                          Width="18"
-                                          Height="18" />
+              <controls:AvioIcon Kind="X"
+                                 Width="18"
+                                 Height="18" />
             </Button>
           </Grid>
         </Border>

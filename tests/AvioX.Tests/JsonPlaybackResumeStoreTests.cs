@@ -92,6 +92,95 @@ public sealed class JsonPlaybackResumeStoreTests : IDisposable
         Assert.Null(loaded);
     }
 
+    [Fact]
+    public async Task SaveAndGetRoundTripsPerVideoSubtitleOverridesAndPreservesAcrossShortOrCompletedPositions()
+    {
+        using JsonPlaybackResumeStore store = new(_resumePath);
+        string path = Path.Combine(_tempDir, "anime.mkv");
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        // Save position + per-video subtitle scale & vertical position
+        await store.SaveAsync(new ResumeEntry(
+            SourceKey: path,
+            Position: TimeSpan.FromSeconds(240),
+            Duration: TimeSpan.FromSeconds(1400),
+            UpdatedAtUtc: DateTimeOffset.UtcNow,
+            SubtitleScalePercent: 130,
+            SubtitlePosition: 88), ct);
+
+        using JsonPlaybackResumeStore reloaded = new(_resumePath);
+        ResumeEntry? loaded = await reloaded.GetAsync(path, ct);
+        Assert.NotNull(loaded);
+        Assert.Equal(240, loaded.Position.TotalSeconds, precision: 2);
+        Assert.Equal(130, loaded.SubtitleScalePercent);
+        Assert.Equal(88, loaded.SubtitlePosition);
+        Assert.True(loaded.HasSubtitleOverride);
+
+        // Saving completed position (>= 95%) resets stored position to 0 but preserves subtitle overrides
+        await reloaded.SaveAsync(new ResumeEntry(
+            SourceKey: path,
+            Position: TimeSpan.FromSeconds(1390),
+            Duration: TimeSpan.FromSeconds(1400),
+            UpdatedAtUtc: DateTimeOffset.UtcNow,
+            SubtitleScalePercent: 130,
+            SubtitlePosition: 88), ct);
+
+        ResumeEntry? afterCompletion = await reloaded.GetAsync(path, ct);
+        Assert.NotNull(afterCompletion);
+        Assert.Equal(0.0, afterCompletion.Position.TotalSeconds, precision: 2);
+        Assert.Equal(130, afterCompletion.SubtitleScalePercent);
+        Assert.Equal(88, afterCompletion.SubtitlePosition);
+
+        // Clearing overrides when position is < 5s removes the entry cleanly
+        await reloaded.SaveAsync(new ResumeEntry(
+            SourceKey: path,
+            Position: TimeSpan.FromSeconds(2),
+            Duration: TimeSpan.FromSeconds(1400),
+            UpdatedAtUtc: DateTimeOffset.UtcNow,
+            SubtitleScalePercent: null,
+            SubtitlePosition: null), ct);
+
+        Assert.Null(await reloaded.GetAsync(path, ct));
+    }
+
+    [Fact]
+    public async Task LoadIsBackwardCompatibleWithLegacyResumeJsonAndClampsOutOfRangeSubtitleOverrides()
+    {
+        string legacyKey = Path.Combine(_tempDir, "legacy.mkv");
+        string clampedKey = Path.Combine(_tempDir, "clamped.mkv");
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        string json = $$"""
+            {
+              {{System.Text.Json.JsonSerializer.Serialize(legacyKey)}}: {
+                "PositionSeconds": 95.5,
+                "DurationSeconds": 1800.0,
+                "LastPlayedUtc": "2026-12-20T12:00:00+00:00"
+              },
+              {{System.Text.Json.JsonSerializer.Serialize(clampedKey)}}: {
+                "PositionSeconds": 100.0,
+                "DurationSeconds": 1800.0,
+                "LastPlayedUtc": "2026-12-20T12:00:00+00:00",
+                "SubtitleScalePercent": 999,
+                "SubtitlePosition": -50
+              }
+            }
+            """;
+        await File.WriteAllTextAsync(_resumePath, json, ct);
+
+        using JsonPlaybackResumeStore store = new(_resumePath);
+        ResumeEntry? legacy = await store.GetAsync(legacyKey, ct);
+        Assert.NotNull(legacy);
+        Assert.Equal(95.5, legacy.Position.TotalSeconds, precision: 2);
+        Assert.Null(legacy.SubtitleScalePercent);
+        Assert.Null(legacy.SubtitlePosition);
+
+        ResumeEntry? clamped = await store.GetAsync(clampedKey, ct);
+        Assert.NotNull(clamped);
+        Assert.Equal(AppSettings.MaxPerVideoSubtitleScalePercent, clamped.SubtitleScalePercent);
+        Assert.Equal(AppSettings.MinSubtitlePosition, clamped.SubtitlePosition);
+    }
+
     public void Dispose()
     {
         try

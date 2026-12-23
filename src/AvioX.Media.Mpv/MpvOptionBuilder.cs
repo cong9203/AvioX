@@ -78,7 +78,7 @@ public static class MpvOptionBuilder
             ["sub-margin-y"] = MapSubtitleMarginY(normalized.SubtitleVerticalMarginPercent).ToString(CultureInfo.InvariantCulture),
 
             // Audio volume ceiling
-            ["volume-max"] = normalized.MaxVolumePercent.ToString(CultureInfo.InvariantCulture),
+            ["volume-max"] = normalized.EffectiveMaxVolumePercent.ToString(CultureInfo.InvariantCulture),
 
             // Local-first RAM optimization defaults
             ["demuxer-max-bytes"] = LocalDemuxerMaxBytes,
@@ -145,7 +145,7 @@ public static class MpvOptionBuilder
             ["sub-margin-y"] = MapSubtitleMarginY(normalized.SubtitleVerticalMarginPercent).ToString(CultureInfo.InvariantCulture),
             ["alang"] = normalized.PreferredAudioLanguages,
             ["slang"] = normalized.PreferredSubtitleLanguages,
-            ["volume-max"] = normalized.MaxVolumePercent.ToString(CultureInfo.InvariantCulture)
+            ["volume-max"] = normalized.EffectiveMaxVolumePercent.ToString(CultureInfo.InvariantCulture)
         };
     }
 

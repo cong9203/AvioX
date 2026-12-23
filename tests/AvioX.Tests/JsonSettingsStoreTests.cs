@@ -44,7 +44,7 @@ public sealed class JsonSettingsStoreTests : IDisposable
             HdrToneMapping = HdrToneMapping.Spline,
             HdrComputePeak = false,
             PreferredAudioLanguages = "jpn,eng",
-            MaxVolumePercent = 150,
+            VolumeBoostEnabled = true,
             EnableStableVolume = true,
             PreferredSubtitleLanguages = "eng,vie",
             ExternalSubtitleAutoLoad = ExternalSubtitleAutoLoad.Exact,
@@ -118,6 +118,8 @@ public sealed class JsonSettingsStoreTests : IDisposable
         Assert.Equal(RenderingBackend.D3D11, loaded.RenderingBackend);
         Assert.Equal(AppTheme.Light, loaded.AppTheme);
         Assert.Equal(GlassTransparencyMode.Off, loaded.GlassTransparency);
+        Assert.True(loaded.VolumeBoostEnabled);
+        Assert.Equal(150, loaded.EffectiveMaxVolumePercent);
         Assert.False(loaded.EnableStableVolume);
         Assert.True(loaded.ShowSpeedBadge);
         Assert.True(loaded.ShowResolutionBadge);
@@ -161,6 +163,8 @@ public sealed class JsonSettingsStoreTests : IDisposable
         JsonSettingsStore store = new(path);
         AppSettings loaded = await store.LoadAsync(TestContext.Current.CancellationToken);
 
+        Assert.False(loaded.VolumeBoostEnabled);
+        Assert.Equal(100, loaded.EffectiveMaxVolumePercent);
         Assert.False(loaded.EnableStableVolume);
         Assert.Equal(RenderingBackend.D3D11, loaded.RenderingBackend);
         Assert.True(loaded.HdrComputePeak);
@@ -260,6 +264,28 @@ public sealed class JsonSettingsStoreTests : IDisposable
 
         Assert.Equal(GlassTransparencyMode.Transparent, asyncLoaded.GlassTransparency);
         Assert.Equal(GlassTransparencyMode.Transparent, syncLoaded.GlassTransparency);
+    }
+
+    [Fact]
+    public async Task ExplicitVolumeBoostFalseTakesPrecedenceOverLegacyMaxVolume150()
+    {
+        string path = Path.Combine(_tempDir, "volume-boost-precedence.json");
+        const string json = """
+            {
+              "MaxVolumePercent": 150,
+              "VolumeBoostEnabled": false
+            }
+            """;
+        await File.WriteAllTextAsync(path, json, TestContext.Current.CancellationToken);
+
+        using JsonSettingsStore store = new(path);
+        AppSettings asyncLoaded = await store.LoadAsync(TestContext.Current.CancellationToken);
+        AppSettings syncLoaded = store.LoadSync();
+
+        Assert.False(asyncLoaded.VolumeBoostEnabled);
+        Assert.Equal(100, asyncLoaded.EffectiveMaxVolumePercent);
+        Assert.False(syncLoaded.VolumeBoostEnabled);
+        Assert.Equal(100, syncLoaded.EffectiveMaxVolumePercent);
     }
 
     [Theory]

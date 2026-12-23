@@ -22,6 +22,7 @@ public sealed class MpvD3D11VideoView : Control, IDisposable
 
     private readonly Action _onCompositionUpdate;
     private readonly Action _requestCompositionTickAction;
+    private readonly Lock _nativeResourceLock = new();
 
     private IMpvRenderHost? _renderHost;
     private TopLevel? _attachedTopLevel;
@@ -75,9 +76,20 @@ public sealed class MpvD3D11VideoView : Control, IDisposable
         }
     }
 
+    private bool _initStarted;
+
+    /// <summary>
+    /// When true, <see cref="OnAttachedToVisualTree"/> waits for an explicit
+    /// <see cref="BeginInitialization"/> call (e.g. right after the first window frame is uncloaked)
+    /// so startup GPU/driver work never contends with initial frame presentation.
+    /// </summary>
+    public bool DeferInitialization { get; set; }
+
     public event EventHandler<MpvLibraryNotFoundException>? NativeLibraryMissing;
 
     public event EventHandler<string>? FallbackToAngleRequested;
+
+    public event EventHandler? InitializationSettled;
 
     /// <summary>
     /// Synchronizes cached DPI scaling and forces immediate + next-render-pass presentation
@@ -166,14 +178,31 @@ public sealed class MpvD3D11VideoView : Control, IDisposable
 
         _lifecycleCts?.Cancel();
         _lifecycleCts?.Dispose();
-        CancellationTokenSource lifecycleCts = new();
-        _lifecycleCts = lifecycleCts;
+        _lifecycleCts = new CancellationTokenSource();
+        _initStarted = false;
 
-        // Post kickoff onto Dispatcher.UIThread so AvaloniaSynchronizationContext is active and
-        // visual attachment to the compositor has completed before querying ElementComposition.
+        if (!DeferInitialization)
+        {
+            BeginInitialization();
+        }
+    }
+
+    /// <summary>
+    /// Starts asynchronous D3D11 + libmpv initialization if not already started.
+    /// Safe to call multiple times; subsequent calls are no-ops.
+    /// </summary>
+    public void BeginInitialization()
+    {
+        if (_initStarted || _isDeinitialized || _lifecycleCts is null)
+        {
+            return;
+        }
+
+        _initStarted = true;
+        CancellationToken token = _lifecycleCts.Token;
         Dispatcher.UIThread.Post(
-            () => _ = InitializeD3D11Async(lifecycleCts.Token),
-            DispatcherPriority.Loaded);
+            () => _ = InitializeD3D11Async(token),
+            DispatcherPriority.Background);
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -238,49 +267,37 @@ public sealed class MpvD3D11VideoView : Control, IDisposable
                 return;
             }
 
-            if (!D3D11NativeInterop.TryCreateDeviceForLuid(
-                    interop.DeviceLuid,
-                    out nint device,
-                    out nint immediateContext,
-                    out string? deviceError))
+            byte[]? deviceLuid = interop.DeviceLuid is { Length: > 0 } luid ? [.. luid] : null;
+
+            // Offload heavy native D3D11 device creation, 152 MB libmpv-2.dll load, mpv_initialize,
+            // and MPV_RENDER_API_TYPE_D3D11 context setup onto a background thread so the UI thread
+            // never stalls during startup.
+            BackgroundInitResult initResult = await Task.Run(
+                () => InitializeNativeD3D11OnBackgroundThread(host, deviceLuid, cancellationToken),
+                CancellationToken.None);
+
+            if (initResult.Status == BackgroundInitStatus.Cancelled ||
+                cancellationToken.IsCancellationRequested ||
+                _isDeinitialized)
             {
-                TriggerFallbackToAngle(deviceError ?? "Failed to create adapter-matched ID3D11Device.");
                 return;
             }
 
-            _d3d11Device = device;
-            _d3d11ImmediateContext = immediateContext;
-
-            host.FrameReady -= OnFrameReady;
-            host.FrameReady += OnFrameReady;
-
-            try
+            if (initResult.Status == BackgroundInitStatus.MissingLibrary && initResult.MissingLibraryException is not null)
             {
-                host.InitializeD3D11(device);
-            }
-            catch (MpvLibraryNotFoundException ex)
-            {
-                host.FrameReady -= OnFrameReady;
-                Dispatcher.UIThread.Post(() =>
-                {
-                    TeardownResources();
-                    NativeLibraryMissing?.Invoke(this, ex);
-                });
-                return;
-            }
-            catch (Exception ex)
-            {
-                host.FrameReady -= OnFrameReady;
-                TriggerFallbackToAngle($"libmpv D3D11 render context initialization failed: {ex.Message}");
+                TeardownResources();
+                NativeLibraryMissing?.Invoke(this, initResult.MissingLibraryException);
+                InitializationSettled?.Invoke(this, EventArgs.Empty);
                 return;
             }
 
-            if (cancellationToken.IsCancellationRequested || _isDeinitialized)
+            if (initResult.Status == BackgroundInitStatus.Fallback)
             {
-                Dispatcher.UIThread.Post(TeardownResources);
+                TriggerFallbackToAngle(initResult.ErrorMessage ?? "libmpv D3D11 initialization failed.");
                 return;
             }
 
+            nint device = initResult.Device;
             D3D11SharedSurfacePool surfacePool = new(interop, device, handleDescriptor!, useNtHandle);
 
             // Attach CompositionDrawingSurface + CompositionSurfaceVisual strictly on the UI thread.
@@ -348,6 +365,7 @@ public sealed class MpvD3D11VideoView : Control, IDisposable
                     $"[AvioX.D3D11] Native MPV_RENDER_API_TYPE_D3D11 initialized (handle={handleDescriptor}).";
                 Trace.WriteLine(readyMessage);
                 Console.Error.WriteLine(readyMessage);
+                InitializationSettled?.Invoke(this, EventArgs.Empty);
 
                 if (_isMediaActive)
                 {
@@ -363,6 +381,92 @@ public sealed class MpvD3D11VideoView : Control, IDisposable
         {
             TriggerFallbackToAngle($"Unexpected D3D11 initialization error: {ex.Message}");
         }
+    }
+
+    private BackgroundInitResult InitializeNativeD3D11OnBackgroundThread(
+        IMpvRenderHost host,
+        byte[]? deviceLuid,
+        CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested || _isDeinitialized)
+        {
+            return BackgroundInitResult.Cancelled();
+        }
+
+        if (!D3D11NativeInterop.TryCreateDeviceForLuid(
+                deviceLuid,
+                out nint device,
+                out nint immediateContext,
+                out string? deviceError))
+        {
+            return BackgroundInitResult.Fallback(deviceError ?? "Failed to create adapter-matched ID3D11Device.");
+        }
+
+        if (cancellationToken.IsCancellationRequested || _isDeinitialized)
+        {
+            D3D11NativeInterop.SafeReleaseCom(ref immediateContext);
+            D3D11NativeInterop.SafeReleaseCom(ref device);
+            return BackgroundInitResult.Cancelled();
+        }
+
+        host.FrameReady -= OnFrameReady;
+        host.FrameReady += OnFrameReady;
+
+        try
+        {
+            host.InitializeD3D11(device);
+        }
+        catch (MpvLibraryNotFoundException ex)
+        {
+            host.FrameReady -= OnFrameReady;
+            D3D11NativeInterop.SafeReleaseCom(ref immediateContext);
+            D3D11NativeInterop.SafeReleaseCom(ref device);
+            return BackgroundInitResult.MissingLibrary(ex);
+        }
+        catch (Exception ex)
+        {
+            host.FrameReady -= OnFrameReady;
+            host.Deinitialize();
+            D3D11NativeInterop.SafeReleaseCom(ref immediateContext);
+            D3D11NativeInterop.SafeReleaseCom(ref device);
+            return BackgroundInitResult.Fallback($"libmpv D3D11 render context initialization failed: {ex.Message}");
+        }
+
+        lock (_nativeResourceLock)
+        {
+            if (cancellationToken.IsCancellationRequested || _isDeinitialized)
+            {
+                host.FrameReady -= OnFrameReady;
+                host.Deinitialize();
+                D3D11NativeInterop.SafeReleaseCom(ref immediateContext);
+                D3D11NativeInterop.SafeReleaseCom(ref device);
+                return BackgroundInitResult.Cancelled();
+            }
+
+            _d3d11Device = device;
+            _d3d11ImmediateContext = immediateContext;
+            return BackgroundInitResult.Success(device);
+        }
+    }
+
+    private enum BackgroundInitStatus
+    {
+        Success,
+        Cancelled,
+        MissingLibrary,
+        Fallback
+    }
+
+    private readonly record struct BackgroundInitResult(
+        BackgroundInitStatus Status,
+        nint Device = 0,
+        MpvLibraryNotFoundException? MissingLibraryException = null,
+        string? ErrorMessage = null)
+    {
+        public static BackgroundInitResult Success(nint device) => new(BackgroundInitStatus.Success, Device: device);
+        public static BackgroundInitResult Cancelled() => new(BackgroundInitStatus.Cancelled);
+        public static BackgroundInitResult MissingLibrary(MpvLibraryNotFoundException ex) => new(BackgroundInitStatus.MissingLibrary, MissingLibraryException: ex);
+        public static BackgroundInitResult Fallback(string error) => new(BackgroundInitStatus.Fallback, ErrorMessage: error);
     }
 
     private async Task<Compositor?> ResolveCompositorOnUiThreadAsync(CancellationToken cancellationToken)
@@ -650,13 +754,17 @@ public sealed class MpvD3D11VideoView : Control, IDisposable
 
     private void TeardownResources()
     {
-        if (_isDeinitialized)
+        lock (_nativeResourceLock)
         {
-            return;
+            if (_isDeinitialized)
+            {
+                return;
+            }
+
+            _isDeinitialized = true;
+            _isD3D11Ready = false;
         }
 
-        _isDeinitialized = true;
-        _isD3D11Ready = false;
         Interlocked.Exchange(ref _frameRequested, 0);
         Interlocked.Exchange(ref _forceNextMpvRender, 0);
 
@@ -714,12 +822,14 @@ public sealed class MpvD3D11VideoView : Control, IDisposable
         _surfacePool = null;
         pool?.DisposeBounded(TimeSpan.FromMilliseconds(150));
 
-        // 3. Free libmpv D3D11 render context (releases libmpv's AddRef on ID3D11Device & d3d11va resources).
-        host?.Deinitialize();
-
-        // 4. Release D3D11 immediate context and device COM pointers.
-        D3D11NativeInterop.SafeReleaseCom(ref _d3d11ImmediateContext);
-        D3D11NativeInterop.SafeReleaseCom(ref _d3d11Device);
+        // 3. Free libmpv D3D11 render context (releases libmpv's AddRef on ID3D11Device & d3d11va resources)
+        //    and release D3D11 COM pointers atomically under _nativeResourceLock.
+        lock (_nativeResourceLock)
+        {
+            host?.Deinitialize();
+            D3D11NativeInterop.SafeReleaseCom(ref _d3d11ImmediateContext);
+            D3D11NativeInterop.SafeReleaseCom(ref _d3d11Device);
+        }
     }
 
     private void CancelPendingResize()

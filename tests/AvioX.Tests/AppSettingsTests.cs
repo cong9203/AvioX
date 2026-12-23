@@ -23,7 +23,8 @@ public sealed class AppSettingsTests
         Assert.Equal(HdrToneMapping.Bt2390, settings.HdrToneMapping);
         Assert.True(settings.HdrComputePeak);
         Assert.Equal(string.Empty, settings.PreferredAudioLanguages);
-        Assert.Equal(100, settings.MaxVolumePercent);
+        Assert.False(settings.VolumeBoostEnabled);
+        Assert.Equal(100, settings.EffectiveMaxVolumePercent);
         Assert.False(settings.EnableStableVolume);
 
         // Subtitles (5)
@@ -52,7 +53,7 @@ public sealed class AppSettingsTests
         AppSettings invalid = new()
         {
             SeekStepSeconds = 99,
-            MaxVolumePercent = 200,
+            VolumeBoostEnabled = true,
             SubtitleFontFamily = "   ",
             SubtitleFontScalePercent = 300,
             SubtitleVerticalMarginPercent = -10,
@@ -66,7 +67,8 @@ public sealed class AppSettingsTests
         AppSettings normalized = invalid.Normalize();
 
         Assert.Equal(15, normalized.SeekStepSeconds);
-        Assert.Equal(150, normalized.MaxVolumePercent);
+        Assert.True(normalized.VolumeBoostEnabled);
+        Assert.Equal(150, normalized.EffectiveMaxVolumePercent);
         Assert.Equal("Inter", normalized.SubtitleFontFamily);
         Assert.Equal(AppSettings.MaxSubtitleFontScalePercent, normalized.SubtitleFontScalePercent);
         Assert.Equal(AppSettings.MinSubtitleVerticalMarginPercent, normalized.SubtitleVerticalMarginPercent);

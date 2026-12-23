@@ -1,11 +1,20 @@
+using System.Text.Json.Serialization;
+
 namespace AvioX.Core.Models;
 
 public sealed record AppSettings
 {
+    public const int StandardMaxVolumePercent = 100;
+    public const int BoostedMaxVolumePercent = 150;
     public const int MinSubtitleFontScalePercent = 80;
     public const int MaxSubtitleFontScalePercent = 150;
+    public const int MinPerVideoSubtitleScalePercent = 50;
+    public const int MaxPerVideoSubtitleScalePercent = 200;
     public const int MinSubtitleVerticalMarginPercent = 0;
     public const int MaxSubtitleVerticalMarginPercent = 25;
+    public const int MinSubtitlePosition = 0;
+    public const int MaxSubtitlePosition = 110;
+    public const int DefaultSubtitlePosition = 100;
 
     // Playback (5)
     public bool AutoResumeEnabled { get; init; } = true;
@@ -20,8 +29,13 @@ public sealed record AppSettings
     public HdrToneMapping HdrToneMapping { get; init; } = HdrToneMapping.Bt2390;
     public bool HdrComputePeak { get; init; } = true;
     public string PreferredAudioLanguages { get; init; } = string.Empty;
-    public int MaxVolumePercent { get; init; } = 100;
+    public bool VolumeBoostEnabled { get; init; }
     public bool EnableStableVolume { get; init; }
+
+    [JsonIgnore]
+    public int EffectiveMaxVolumePercent => VolumeBoostEnabled
+        ? BoostedMaxVolumePercent
+        : StandardMaxVolumePercent;
 
     // Subtitles (5)
     public string PreferredSubtitleLanguages { get; init; } = string.Empty;
@@ -54,8 +68,6 @@ public sealed record AppSettings
             _ => 15
         };
 
-        int normalizedMaxVolume = MaxVolumePercent >= 125 ? 150 : 100;
-
         int normalizedSubtitleScale = Math.Clamp(
             SubtitleFontScalePercent,
             MinSubtitleFontScalePercent,
@@ -84,7 +96,6 @@ public sealed record AppSettings
                 ? HdrToneMapping
                 : HdrToneMapping.Bt2390,
             PreferredAudioLanguages = (PreferredAudioLanguages ?? string.Empty).Trim(),
-            MaxVolumePercent = normalizedMaxVolume,
             PreferredSubtitleLanguages = (PreferredSubtitleLanguages ?? string.Empty).Trim(),
             ExternalSubtitleAutoLoad = Enum.IsDefined(ExternalSubtitleAutoLoad)
                 ? ExternalSubtitleAutoLoad

@@ -24,10 +24,15 @@ internal static class Program
         List<string> startupPaths = ResolveStartupFilePaths(args);
         bool allowNewInstance = HasFlag(args, "--new-instance");
 
-        if (!allowNewInstance && SingleInstanceIpcService.TryForwardToPrimary(startupPaths))
+        Mutex? primaryInstanceMutex = null;
+        if (!allowNewInstance &&
+            !SingleInstanceIpcService.TryAcquirePrimaryInstanceLock(out primaryInstanceMutex) &&
+            SingleInstanceIpcService.TryForwardToPrimary(startupPaths))
         {
             return 0;
         }
+
+        using Mutex? ownedPrimaryMutex = primaryInstanceMutex;
 
         SingleInstanceIpcService ipcService = new();
         if (!allowNewInstance)
