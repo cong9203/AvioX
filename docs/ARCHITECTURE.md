@@ -1,4 +1,4 @@
-# AvioX Architecture (`v0.2.7`)
+# AvioX Architecture (`v0.3.0`)
 
 This document describes the architecture of **AvioX**, a minimalist Windows x64 video player built on **.NET 11 (C# 15)**, **Avalonia 12.2.2 (Zero-Theme Base)**, **libmpv**, and **Velopack**.
 
@@ -107,7 +107,7 @@ flowchart TD
 ## 6. Storage, Auto-Updates & Explorer Integration
 
 - **Isolated User Data:**
-  - `%APPDATA%\AvioX\settings.json`: Atomic temp-file-and-replace persistence via `JsonSettingsStore` with corrupted-file recovery and backward-compatible schema deserialization (24 properties in `0.2.7`, safely ignoring unknown/legacy properties).
+  - `%APPDATA%\AvioX\settings.json`: Atomic temp-file-and-replace persistence via `JsonSettingsStore` with corrupted-file recovery and backward-compatible schema deserialization (in `0.3.0`, safely ignoring unknown/legacy properties such as `MaxVolumePercent`).
   - `%LOCALAPPDATA%\AvioX\resume.json`: Atomic 200-entry LRU persistence via `JsonPlaybackResumeStore` (`< 5s` and `>= 95%` smart playback thresholds, plus per-video `SubtitleScalePercent` and `SubtitlePosition` overrides preserved independently of position completion).
 - **Velopack Auto-Updates (`src/AvioX.App/Services/AppUpdateService.cs`):**
   - Queries public GitHub Releases (`https://github.com/cong9203/AvioX`) via `GithubSource` with zero embedded tokens.

@@ -28,10 +28,10 @@ Most media players clutter the screen with toolbars, bright colors, and confusin
 
 - **Distraction-Free Viewing:** Edge-to-edge video canvas with floating frosted-glass controls that auto-hide while watching.
 - **Themes That Match Your Setup:** Switch between **System**, **Light**, and **Dark** themes at any time.
-- **Smooth Playback & HDR:** Plays `.mp4`, `.mkv`, `.avi`, `.mov`, `.webm`, and more with hardware acceleration and natural HDR-to-SDR tone mapping.
-- **Stable Volume:** Optional audio balancing keeps quiet dialogue clear without sudden loud explosion spikes.
-- **Chapters & A–B Loop:** Subtle chapter markers appear right on the timeline with quick jumping (`PgUp` / `PgDn`), plus an easy A–B loop (`B`) to replay any segment.
-- **Subtitles & Playlists:** Drag and drop video or subtitle files, auto-load matching folder episodes, remember where you left off, and toggle shuffle or repeat.
+- **Smooth Playback & HDR:** Native Direct3D 11 rendering (with automatic ANGLE fallback and optional `--backend=d3d11|angle|wgl` launch override) plays `.mp4`, `.mkv`, `.avi`, `.mov`, `.webm`, and more with hardware acceleration, natural HDR-to-SDR tone mapping, and a live **HDR Peak Detection** toggle.
+- **Audio Controls:** Optional **Stable Volume** balancing keeps quiet dialogue clear without sudden loud spikes, and **Volume Boost** unlocks up to 150% volume with a clear red boost zone.
+- **Chapters, Stats & A–B Loop:** Subtle chapter markers appear right on the timeline with quick jumping (`PgUp` / `PgDn`), plus an easy A–B loop (`B`) and a minimal playback stats overlay (`I` or `Tab`).
+- **Subtitles & Playlists:** Drag and drop video or subtitle files, customize per-video subtitle size and vertical position without breaking styled `.ass` subtitles, auto-load matching folder episodes, remember where you left off, and toggle shuffle or repeat.
 - **Clean Windows Integration:** Optional Explorer video file associations with a crisp transparent file icon, and built-in automatic updates.
 
 ## Screenshots
@@ -67,6 +67,7 @@ Most media players clutter the screen with toolbars, bright colors, and confusin
 | `Up` / `Down` | Volume +5% / −5% |
 | `M` | Toggle mute |
 | `F` / Double-click | Toggle fullscreen |
+| `I` / `Tab` | Toggle playback stats overlay |
 | `PgUp` / `PgDn` | Previous / next chapter |
 | `B` | Cycle A–B loop (`A → B → Off`) |
 | `L` | Toggle playlist drawer |

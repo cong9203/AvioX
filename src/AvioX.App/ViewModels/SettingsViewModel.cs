@@ -144,7 +144,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
         string? version = Assembly.GetExecutingAssembly()
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-        AppVersion = string.IsNullOrWhiteSpace(version) ? "0.2.7" : version.Split('+')[0];
+        AppVersion = string.IsNullOrWhiteSpace(version) ? "0.3.0" : version.Split('+')[0];
 
         Version? avaloniaVersion = typeof(Application).Assembly.GetName().Version;
         AvaloniaBadgeLabel = avaloniaVersion is not null
