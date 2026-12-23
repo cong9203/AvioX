@@ -1,4 +1,4 @@
-## .NET / Visual Studio / Rider
+﻿## .NET / Visual Studio / Rider
 bin/
 obj/
 out/
@@ -66,19 +66,7 @@ packaging/Output/
 native/win-x64/*.dll
 
 # Internal agent & working docs
-AGENTS.md
-docs/PROGRESS.md
-docs/DESIGN_SYSTEM.md
-docs/TECHNICAL_DECISIONS.md
 
 # Internal agent & working docs
-AGENTS.md
-docs/PROGRESS.md
-docs/DESIGN_SYSTEM.md
-docs/TECHNICAL_DECISIONS.md
 
 # Internal agent & working docs
-AGENTS.md
-docs/PROGRESS.md
-docs/DESIGN_SYSTEM.md
-docs/TECHNICAL_DECISIONS.md
