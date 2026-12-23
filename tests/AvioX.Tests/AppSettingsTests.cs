@@ -34,7 +34,7 @@ public sealed class AppSettingsTests
 
         // Appearance (5)
         Assert.Equal(AppTheme.Dark, settings.AppTheme);
-        Assert.True(settings.EnableLiveBlur);
+        Assert.Equal(GlassTransparencyMode.Default, settings.GlassTransparency);
         Assert.Equal(2.5, settings.ControlsAutoHideSeconds);
         Assert.True(settings.ShowChapterMarkers);
         Assert.Equal(WindowResizeBehavior.KeepCurrentSize, settings.WindowResizeBehavior);
@@ -56,6 +56,7 @@ public sealed class AppSettingsTests
             SubtitleFontScalePercent = 300,
             SubtitleVerticalMarginPercent = -10,
             ControlsAutoHideSeconds = -5,
+            GlassTransparency = (GlassTransparencyMode)99,
             PreferredAudioLanguages = "  eng,jpn  ",
             PreferredSubtitleLanguages = "  vie,eng  "
         };
@@ -68,6 +69,7 @@ public sealed class AppSettingsTests
         Assert.Equal(AppSettings.MaxSubtitleFontScalePercent, normalized.SubtitleFontScalePercent);
         Assert.Equal(AppSettings.MinSubtitleVerticalMarginPercent, normalized.SubtitleVerticalMarginPercent);
         Assert.Equal(0, normalized.ControlsAutoHideSeconds);
+        Assert.Equal(GlassTransparencyMode.Default, normalized.GlassTransparency);
         Assert.Equal("eng,jpn", normalized.PreferredAudioLanguages);
         Assert.Equal("vie,eng", normalized.PreferredSubtitleLanguages);
     }

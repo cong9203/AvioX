@@ -174,17 +174,20 @@
                       </controls:AvioSegmentedPill>
                     </Grid>
 
-                    <!-- 2. EnableLiveBlur -->
+                    <!-- 2. GlassTransparency -->
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                       <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
-                        <TextBlock Text="Background Blur" Foreground="{DynamicResource TextPrimaryBrush}" />
-                        <TextBlock Text="Blur the video behind on-screen controls"
+                        <TextBlock Text="Transparency" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Text="Liquid Glass backdrop style behind on-screen controls"
                                    FontSize="{StaticResource FontSizeXs}"
                                    Foreground="{DynamicResource TextMutedBrush}" />
                       </StackPanel>
-                      <ToggleButton Grid.Column="1"
-                                    Classes="switch"
-                                    IsChecked="{Binding EnableLiveBlur}" />
+                      <controls:AvioSegmentedPill Grid.Column="1">
+                        <Button Classes="segment" Classes.active="{Binding IsTransparencyOff}" Tag="Off" Click="OnTransparencyClick" Content="Off" />
+                        <Button Classes="segment" Classes.active="{Binding IsTransparencyTransparent}" Tag="Transparent" Click="OnTransparencyClick" Content="Transparent" />
+                        <Button Classes="segment" Classes.active="{Binding IsTransparencyDefault}" Tag="Default" Click="OnTransparencyClick" Content="Default" />
+                        <Button Classes="segment" Classes.active="{Binding IsTransparencyFrosted}" Tag="Frosted" Click="OnTransparencyClick" Content="Frosted" />
+                      </controls:AvioSegmentedPill>
                     </Grid>
 
                     <!-- 3. ControlsAutoHideSeconds -->

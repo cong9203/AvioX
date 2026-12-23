@@ -7,13 +7,23 @@ namespace AvioX.Core.Storage;
 
 public sealed class JsonSettingsStore : ISettingsStore, IDisposable
 {
+    private static readonly JsonDocumentOptions DocumentOptions = new()
+    {
+        CommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true
+    };
+
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
         WriteIndented = true,
         PropertyNameCaseInsensitive = true,
         ReadCommentHandling = JsonCommentHandling.Skip,
         AllowTrailingCommas = true,
-        Converters = { new JsonStringEnumConverter() }
+        Converters =
+        {
+            new LenientGlassTransparencyModeConverter(),
+            new JsonStringEnumConverter()
+        }
     };
 
     private readonly string _settingsFilePath;
@@ -75,24 +85,14 @@ public sealed class JsonSettingsStore : ISettingsStore, IDisposable
 
             try
             {
-                await using FileStream stream = new(
-                    _settingsFilePath,
-                    FileMode.Open,
-                    FileAccess.Read,
-                    FileShare.Read);
-
-                if (stream.Length == 0)
+                string json = await File.ReadAllTextAsync(_settingsFilePath, cancellationToken).ConfigureAwait(false);
+                if (string.IsNullOrWhiteSpace(json))
                 {
                     _current = AppSettings.Default;
                     return _current;
                 }
 
-                AppSettings? parsed = await JsonSerializer.DeserializeAsync<AppSettings>(
-                    stream,
-                    SerializerOptions,
-                    cancellationToken).ConfigureAwait(false);
-
-                _current = (parsed ?? AppSettings.Default).Normalize();
+                _current = DeserializeWithMigration(json);
                 return _current;
             }
             catch (OperationCanceledException)
@@ -191,12 +191,81 @@ public sealed class JsonSettingsStore : ISettingsStore, IDisposable
                 return AppSettings.Default;
             }
 
-            AppSettings? parsed = JsonSerializer.Deserialize<AppSettings>(json, SerializerOptions);
-            return (parsed ?? AppSettings.Default).Normalize();
+            return DeserializeWithMigration(json);
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
         {
             return AppSettings.Default;
+        }
+    }
+
+    private static AppSettings DeserializeWithMigration(string json)
+    {
+        using JsonDocument document = JsonDocument.Parse(json, DocumentOptions);
+        JsonElement root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            return AppSettings.Default;
+        }
+
+        AppSettings parsed = (root.Deserialize<AppSettings>(SerializerOptions) ?? AppSettings.Default).Normalize();
+
+        bool hasGlassTransparency = false;
+        bool hasLegacyBlurDisabled = false;
+
+        foreach (JsonProperty property in root.EnumerateObject())
+        {
+            if (string.Equals(property.Name, nameof(AppSettings.GlassTransparency), StringComparison.OrdinalIgnoreCase))
+            {
+                hasGlassTransparency = true;
+            }
+            else if (string.Equals(property.Name, "EnableLiveBlur", StringComparison.OrdinalIgnoreCase) &&
+                     property.Value.ValueKind == JsonValueKind.False)
+            {
+                hasLegacyBlurDisabled = true;
+            }
+        }
+
+        if (!hasGlassTransparency && hasLegacyBlurDisabled)
+        {
+            parsed = parsed with { GlassTransparency = GlassTransparencyMode.Off };
+        }
+
+        return parsed.Normalize();
+    }
+
+    private sealed class LenientGlassTransparencyModeConverter : JsonConverter<GlassTransparencyMode>
+    {
+        public override GlassTransparencyMode Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.String)
+            {
+                string? raw = reader.GetString();
+                if (!string.IsNullOrWhiteSpace(raw) &&
+                    Enum.TryParse<GlassTransparencyMode>(raw, ignoreCase: true, out GlassTransparencyMode parsed) &&
+                    Enum.IsDefined(parsed))
+                {
+                    return parsed;
+                }
+
+                return GlassTransparencyMode.Default;
+            }
+
+            if (reader.TokenType == JsonTokenType.Number &&
+                reader.TryGetInt32(out int numeric) &&
+                Enum.IsDefined((GlassTransparencyMode)numeric))
+            {
+                return (GlassTransparencyMode)numeric;
+            }
+
+            reader.Skip();
+            return GlassTransparencyMode.Default;
+        }
+
+        public override void Write(Utf8JsonWriter writer, GlassTransparencyMode value, JsonSerializerOptions options)
+        {
+            GlassTransparencyMode normalized = Enum.IsDefined(value) ? value : GlassTransparencyMode.Default;
+            writer.WriteStringValue(normalized.ToString());
         }
     }
 

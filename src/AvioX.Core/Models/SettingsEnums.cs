@@ -40,6 +40,14 @@ public enum AppTheme
     System = 2
 }
 
+public enum GlassTransparencyMode
+{
+    Off = 0,
+    Transparent = 1,
+    Default = 2,
+    Frosted = 3
+}
+
 public enum WindowResizeBehavior
 {
     KeepCurrentSize = 0,

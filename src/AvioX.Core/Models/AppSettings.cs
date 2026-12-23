@@ -31,7 +31,7 @@ public sealed record AppSettings
 
     // Appearance (5)
     public AppTheme AppTheme { get; init; } = AppTheme.Dark;
-    public bool EnableLiveBlur { get; init; } = true;
+    public GlassTransparencyMode GlassTransparency { get; init; } = GlassTransparencyMode.Default;
     public double ControlsAutoHideSeconds { get; init; } = 2.5;
     public bool ShowChapterMarkers { get; init; } = true;
     public WindowResizeBehavior WindowResizeBehavior { get; init; } = WindowResizeBehavior.KeepCurrentSize;
@@ -96,6 +96,9 @@ public sealed record AppSettings
             AppTheme = Enum.IsDefined(AppTheme)
                 ? AppTheme
                 : AppTheme.Dark,
+            GlassTransparency = Enum.IsDefined(GlassTransparency)
+                ? GlassTransparency
+                : GlassTransparencyMode.Default,
             ControlsAutoHideSeconds = normalizedAutoHide,
             WindowResizeBehavior = Enum.IsDefined(WindowResizeBehavior)
                 ? WindowResizeBehavior

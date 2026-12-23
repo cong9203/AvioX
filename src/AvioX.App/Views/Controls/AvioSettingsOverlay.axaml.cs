@@ -274,6 +274,15 @@ public sealed partial class AvioSettingsOverlay : UserControl, IDisposable
         }
     }
 
+    private void OnTransparencyClick(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is not null && sender is Button { Tag: string tag } &&
+            Enum.TryParse(tag, out GlassTransparencyMode mode))
+        {
+            _viewModel.GlassTransparency = mode;
+        }
+    }
+
     private void OnAutoHideClick(object? sender, RoutedEventArgs e)
     {
         if (_viewModel is not null && sender is Button { Tag: string tag } &&

@@ -51,7 +51,7 @@ public sealed class JsonSettingsStoreTests : IDisposable
             SubtitleFontScalePercent = 125,
             SubtitleVerticalMarginPercent = 12,
             AppTheme = AppTheme.Light,
-            EnableLiveBlur = false,
+            GlassTransparency = GlassTransparencyMode.Frosted,
             ControlsAutoHideSeconds = 4.0,
             ShowChapterMarkers = false,
             WindowResizeBehavior = WindowResizeBehavior.FitVideoAspectRatio,
@@ -72,6 +72,7 @@ public sealed class JsonSettingsStoreTests : IDisposable
         string rawJson = await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken);
         Assert.Contains("\"RenderingBackend\": \"Angle\"", rawJson, StringComparison.Ordinal);
         Assert.Contains("\"HdrToneMapping\": \"Spline\"", rawJson, StringComparison.Ordinal);
+        Assert.Contains("\"GlassTransparency\": \"Frosted\"", rawJson, StringComparison.Ordinal);
 
         JsonSettingsStore reloadedStore = new(path);
         AppSettings reloaded = await reloadedStore.LoadAsync(TestContext.Current.CancellationToken);
@@ -114,6 +115,7 @@ public sealed class JsonSettingsStoreTests : IDisposable
 
         Assert.Equal(RenderingBackend.Angle, loaded.RenderingBackend);
         Assert.Equal(AppTheme.Light, loaded.AppTheme);
+        Assert.Equal(GlassTransparencyMode.Off, loaded.GlassTransparency);
         Assert.False(loaded.EnableStableVolume);
         Assert.True(loaded.ShowSpeedBadge);
         Assert.True(loaded.ShowResolutionBadge);
@@ -159,6 +161,7 @@ public sealed class JsonSettingsStoreTests : IDisposable
 
         Assert.False(loaded.EnableStableVolume);
         Assert.Equal(AppTheme.Dark, loaded.AppTheme);
+        Assert.Equal(GlassTransparencyMode.Default, loaded.GlassTransparency);
         Assert.False(loaded.ShowSpeedBadge);
         Assert.True(loaded.ShowResolutionBadge);
         Assert.False(loaded.ShowHdrBadge);
@@ -189,6 +192,70 @@ public sealed class JsonSettingsStoreTests : IDisposable
         AppSettings loaded = store.LoadSync();
 
         Assert.Equal(AppSettings.Default, loaded);
+    }
+
+    [Theory]
+    [InlineData(GlassTransparencyMode.Off)]
+    [InlineData(GlassTransparencyMode.Transparent)]
+    [InlineData(GlassTransparencyMode.Default)]
+    [InlineData(GlassTransparencyMode.Frosted)]
+    public async Task SaveAndLoadRoundTripsAllGlassTransparencyModesAsStrings(GlassTransparencyMode mode)
+    {
+        string path = Path.Combine(_tempDir, $"transparency-{mode}.json");
+        using JsonSettingsStore store = new(path);
+
+        AppSettings expected = AppSettings.Default with { GlassTransparency = mode };
+        await store.SaveAsync(expected, TestContext.Current.CancellationToken);
+
+        string rawJson = await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken);
+        Assert.Contains($"\"GlassTransparency\": \"{mode}\"", rawJson, StringComparison.Ordinal);
+
+        using JsonSettingsStore asyncReloadStore = new(path);
+        AppSettings asyncLoaded = await asyncReloadStore.LoadAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(mode, asyncLoaded.GlassTransparency);
+
+        using JsonSettingsStore syncReloadStore = new(path);
+        AppSettings syncLoaded = syncReloadStore.LoadSync();
+        Assert.Equal(mode, syncLoaded.GlassTransparency);
+    }
+
+    [Theory]
+    [InlineData("{ \"AppTheme\": \"Light\" }")]
+    [InlineData("{ \"AppTheme\": \"Light\", \"GlassTransparency\": \"UnknownFutureMode\" }")]
+    [InlineData("{ \"AppTheme\": \"Light\", \"GlassTransparency\": 999 }")]
+    public async Task LoadFallsBackToDefaultGlassTransparencyWhenMissingOrUnknown(string json)
+    {
+        string path = Path.Combine(_tempDir, $"fallback-{Guid.NewGuid():N}.json");
+        await File.WriteAllTextAsync(path, json, TestContext.Current.CancellationToken);
+
+        using JsonSettingsStore store = new(path);
+        AppSettings asyncLoaded = await store.LoadAsync(TestContext.Current.CancellationToken);
+        AppSettings syncLoaded = store.LoadSync();
+
+        Assert.Equal(GlassTransparencyMode.Default, asyncLoaded.GlassTransparency);
+        Assert.Equal(AppTheme.Light, asyncLoaded.AppTheme);
+        Assert.Equal(GlassTransparencyMode.Default, syncLoaded.GlassTransparency);
+        Assert.Equal(AppTheme.Light, syncLoaded.AppTheme);
+    }
+
+    [Fact]
+    public async Task ExplicitGlassTransparencyTakesPrecedenceOverLegacyEnableLiveBlurFalse()
+    {
+        string path = Path.Combine(_tempDir, "precedence.json");
+        const string json = """
+            {
+              "EnableLiveBlur": false,
+              "GlassTransparency": "Transparent"
+            }
+            """;
+        await File.WriteAllTextAsync(path, json, TestContext.Current.CancellationToken);
+
+        using JsonSettingsStore store = new(path);
+        AppSettings asyncLoaded = await store.LoadAsync(TestContext.Current.CancellationToken);
+        AppSettings syncLoaded = store.LoadSync();
+
+        Assert.Equal(GlassTransparencyMode.Transparent, asyncLoaded.GlassTransparency);
+        Assert.Equal(GlassTransparencyMode.Transparent, syncLoaded.GlassTransparency);
     }
 
     public void Dispose()
