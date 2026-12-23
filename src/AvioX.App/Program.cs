@@ -49,7 +49,7 @@ internal static class Program
 
     public static AppBuilder BuildAvaloniaApp()
     {
-        return BuildAvaloniaApp(RenderingBackend.Wgl);
+        return BuildAvaloniaApp(RenderingBackend.Angle);
     }
 
     private static AppBuilder BuildAvaloniaApp(RenderingBackend backend)

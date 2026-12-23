@@ -231,6 +231,11 @@ public sealed class JsonSettingsStore : ISettingsStore, IDisposable
             parsed = parsed with { GlassTransparency = GlassTransparencyMode.Off };
         }
 
+        if (parsed.RenderingBackend == RenderingBackend.Wgl)
+        {
+            parsed = parsed with { RenderingBackend = RenderingBackend.Angle };
+        }
+
         return parsed.Normalize();
     }
 

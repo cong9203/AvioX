@@ -602,6 +602,55 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
         return Task.CompletedTask;
     }
 
+    public PlaybackStatsSnapshot? GetPlaybackStats()
+    {
+        if (!TryGetNativeHandle(out nint ctx))
+        {
+            return null;
+        }
+
+        string? videoCodec = LibMpvNative.GetPropertyString(ctx, "video-format");
+        if (string.IsNullOrWhiteSpace(videoCodec))
+        {
+            videoCodec = LibMpvNative.GetPropertyString(ctx, "video-codec");
+        }
+
+        string? hwdecCurrent = LibMpvNative.GetPropertyString(ctx, "hwdec-current");
+        string? videoGamma = LibMpvNative.GetPropertyString(ctx, "video-params/gamma");
+        string? toneMapping = LibMpvNative.GetPropertyString(ctx, "tone-mapping");
+        string? hdrComputePeakRaw = LibMpvNative.GetPropertyString(ctx, "hdr-compute-peak");
+        string? estimatedFpsRaw = LibMpvNative.GetPropertyString(ctx, "estimated-vf-fps");
+        string? containerFpsRaw = LibMpvNative.GetPropertyString(ctx, "container-fps");
+        string? droppedFramesRaw = LibMpvNative.GetPropertyString(ctx, "frame-drop-count");
+
+        bool hdrComputePeak = !string.Equals(hdrComputePeakRaw?.Trim(), "no", StringComparison.OrdinalIgnoreCase);
+
+        double? estimatedFps = double.TryParse(estimatedFpsRaw, NumberStyles.Float, CultureInfo.InvariantCulture, out double est)
+            ? est
+            : null;
+        double? containerFps = double.TryParse(containerFpsRaw, NumberStyles.Float, CultureInfo.InvariantCulture, out double cont)
+            ? cont
+            : null;
+        long? droppedFrames = long.TryParse(droppedFramesRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out long dropped)
+            ? dropped
+            : null;
+
+        (int videoWidth, int videoHeight) = _videoSize;
+
+        return new PlaybackStatsSnapshot(
+            VideoCodec: string.IsNullOrWhiteSpace(videoCodec) ? null : videoCodec.Trim(),
+            VideoWidth: videoWidth,
+            VideoHeight: videoHeight,
+            HardwareDecoder: string.IsNullOrWhiteSpace(hwdecCurrent) ? null : hwdecCurrent.Trim(),
+            IsHdr: _isHdrContent,
+            VideoGamma: string.IsNullOrWhiteSpace(videoGamma) ? null : videoGamma.Trim(),
+            ToneMapping: string.IsNullOrWhiteSpace(toneMapping) ? null : toneMapping.Trim(),
+            HdrComputePeak: hdrComputePeak,
+            EstimatedFps: estimatedFps,
+            ContainerFps: containerFps,
+            DroppedFrames: droppedFrames);
+    }
+
     public ValueTask DisposeAsync()
     {
         if (_disposed)
@@ -705,6 +754,19 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
                 IReadOnlyDictionary<string, string> options = MpvOptionBuilder.BuildInitialOptions(
                     initialSettings,
                     _activeRenderingBackend);
+                if (options.TryGetValue("gpu-shader-cache-dir", out string? shaderCacheDir) &&
+                    !string.IsNullOrWhiteSpace(shaderCacheDir))
+                {
+                    try
+                    {
+                        Directory.CreateDirectory(shaderCacheDir);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+                    {
+                        Trace.WriteLine($"[AvioX.Mpv] Failed to create shader cache directory '{shaderCacheDir}': {ex.Message}");
+                    }
+                }
+
                 foreach (KeyValuePair<string, string> option in options)
                 {
                     _ = LibMpvNative.SetOptionString(rawHandle, option.Key, option.Value);

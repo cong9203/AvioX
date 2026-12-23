@@ -67,6 +67,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly DispatcherTimer _uncloakFallbackTimer;
     private readonly DispatcherTimer _statusPillTimer;
     private readonly DispatcherTimer _videoClickPlayPauseTimer;
+    private readonly DispatcherTimer _statsOverlayTimer;
     private readonly InWindowTooltipController _tooltipController;
     private readonly TranslateTransform _playlistDrawerTranslate = new(PlaylistDrawerSlideOffsetX, 0.0);
     private readonly ScaleTransform _overlayMenuScale = new(OverlayMenuClosedScale, OverlayMenuClosedScale);
@@ -129,6 +130,12 @@ public sealed partial class MainWindow : Window, IDisposable
         };
         _videoClickPlayPauseTimer.Tick += OnVideoClickPlayPauseTimerTick;
 
+        _statsOverlayTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(500)
+        };
+        _statsOverlayTimer.Tick += OnStatsOverlayTimerTick;
+
         PlaylistDrawer.RenderTransform = _playlistDrawerTranslate;
         TransformGroup overlayMenuTransform = new();
         overlayMenuTransform.Children.Add(_overlayMenuScale);
@@ -138,7 +145,6 @@ public sealed partial class MainWindow : Window, IDisposable
 
         _tooltipController = new InWindowTooltipController(this, RootGrid, InWindowTooltip, InWindowTooltipText);
         SettingsOverlay.CloseRequested += OnSettingsOverlayCloseRequested;
-        SettingsOverlay.RestartRequested += OnSettingsOverlayRestartRequested;
 
         PropertyChanged += OnWindowPropertyChanged;
         ActualThemeVariantChanged += OnWindowThemeVariantChanged;
@@ -322,8 +328,9 @@ public sealed partial class MainWindow : Window, IDisposable
         _statusPillTimer.Tick -= OnStatusPillTimerTick;
         _videoClickPlayPauseTimer.Stop();
         _videoClickPlayPauseTimer.Tick -= OnVideoClickPlayPauseTimerTick;
+        _statsOverlayTimer.Stop();
+        _statsOverlayTimer.Tick -= OnStatsOverlayTimerTick;
         SettingsOverlay.CloseRequested -= OnSettingsOverlayCloseRequested;
-        SettingsOverlay.RestartRequested -= OnSettingsOverlayRestartRequested;
         SettingsOverlay.Dispose();
         _tooltipController.Dispose();
 
@@ -566,6 +573,12 @@ public sealed partial class MainWindow : Window, IDisposable
                 ToggleFullscreen();
                 break;
 
+            case Key.I:
+            case Key.Tab:
+                e.Handled = true;
+                _viewModel.ToggleStatsOverlay();
+                break;
+
             case Key.Escape:
                 if (CloseOverlayMenu())
                 {
@@ -691,50 +704,16 @@ public sealed partial class MainWindow : Window, IDisposable
         CloseSettingsOverlay();
     }
 
-    private void OnSettingsOverlayRestartRequested(object? sender, EventArgs e)
+    private void OnStatsOverlayTimerTick(object? sender, EventArgs e)
     {
-        RestartApplication();
-    }
-
-    private void RestartApplication()
-    {
-        string? processPath = Environment.ProcessPath;
-        if (string.IsNullOrWhiteSpace(processPath))
+        if (_viewModel is { IsStatsOverlayVisible: true })
         {
-            return;
+            _viewModel.RefreshPlaybackStats();
         }
-
-        string? activeMediaPath = _viewModel?.CurrentLocalFilePath;
-        SettingsOverlay.FlushPendingSettingsSync();
-        Win32WindowHelper.SetCloaked(this, cloaked: true);
-        PrepareShutdownOnce();
-
-        // Release the single-instance Named Pipe synchronously so the relaunched process becomes primary.
-        _ipcService?.Dispose();
-
-        try
+        else
         {
-            ProcessStartInfo startInfo = new()
-            {
-                FileName = processPath,
-                UseShellExecute = false
-            };
-
-            if (!string.IsNullOrWhiteSpace(activeMediaPath) && File.Exists(activeMediaPath))
-            {
-                startInfo.ArgumentList.Add(activeMediaPath);
-            }
-
-            _ = Process.Start(startInfo);
+            _statsOverlayTimer.Stop();
         }
-        catch (Exception ex) when (ex is IOException or InvalidOperationException or Win32Exception)
-        {
-            Win32WindowHelper.SetCloaked(this, cloaked: false);
-            _viewModel?.ReportRenderError($"Failed to restart AvioX: {ex.Message}");
-            return;
-        }
-
-        Close();
     }
 
     private async Task JumpToPreviousChapterAsync()
@@ -2336,6 +2315,18 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             PlaybackIsland.IsVisible = _viewModel.IsPlaybackIslandVisible &&
                                        (_viewModel.AreControlsVisible || PlaybackIsland.Opacity > 0.001);
+        }
+        else if (e.PropertyName == nameof(MainWindowViewModel.IsStatsOverlayVisible))
+        {
+            if (_viewModel.IsStatsOverlayVisible)
+            {
+                _viewModel.RefreshPlaybackStats();
+                _statsOverlayTimer.Start();
+            }
+            else
+            {
+                _statsOverlayTimer.Stop();
+            }
         }
         else if (e.PropertyName == nameof(MainWindowViewModel.IsPlaylistDrawerOpen))
         {

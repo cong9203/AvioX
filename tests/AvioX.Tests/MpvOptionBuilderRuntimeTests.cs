@@ -13,6 +13,7 @@ public sealed class MpvOptionBuilderRuntimeTests
         {
             HardwareDecodingMode = HardwareDecodingMode.Software,
             HdrToneMapping = HdrToneMapping.Clip,
+            HdrComputePeak = false,
             ExternalSubtitleAutoLoad = ExternalSubtitleAutoLoad.Off,
             SubtitleFontFamily = "Cascadia Mono",
             SubtitleFontScalePercent = 135,
@@ -24,9 +25,10 @@ public sealed class MpvOptionBuilderRuntimeTests
 
         IReadOnlyDictionary<string, string> props = MpvOptionBuilder.BuildRuntimeProperties(settings);
 
-        Assert.Equal(9, props.Count);
+        Assert.Equal(10, props.Count);
         Assert.Equal("no", props["hwdec"]);
         Assert.Equal("clip", props["tone-mapping"]);
+        Assert.Equal("no", props["hdr-compute-peak"]);
         Assert.Equal("no", props["sub-auto"]);
         Assert.Equal("Cascadia Mono", props["sub-font"]);
         Assert.Equal("1.35", props["sub-scale"]);
@@ -45,6 +47,7 @@ public sealed class MpvOptionBuilderRuntimeTests
         Assert.True(props.ContainsKey("slang"));
         Assert.Equal(string.Empty, props["alang"]);
         Assert.Equal(string.Empty, props["slang"]);
+        Assert.Equal("auto", props["hdr-compute-peak"]);
         Assert.False(props.ContainsKey("af"));
     }
 

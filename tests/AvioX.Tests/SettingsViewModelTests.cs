@@ -20,9 +20,9 @@ public sealed class SettingsViewModelTests
         vm.EndOfPlaybackAction = EndOfPlaybackAction.Repeat;
         vm.PauseOnMinimize = false;
 
-        vm.RenderingBackend = RenderingBackend.Angle;
         vm.HardwareDecodingMode = HardwareDecodingMode.Software;
         vm.HdrToneMapping = HdrToneMapping.Spline;
+        vm.HdrComputePeak = false;
         vm.PreferredAudioLanguages = "jpn,eng";
         vm.MaxVolumePercent = 150;
         vm.EnableStableVolume = true;
@@ -55,6 +55,7 @@ public sealed class SettingsViewModelTests
         Assert.Equal(RenderingBackend.Angle, saved.RenderingBackend);
         Assert.Equal(HardwareDecodingMode.Software, saved.HardwareDecodingMode);
         Assert.Equal(HdrToneMapping.Spline, saved.HdrToneMapping);
+        Assert.False(saved.HdrComputePeak);
         Assert.Equal("jpn,eng", saved.PreferredAudioLanguages);
         Assert.Equal(150, saved.MaxVolumePercent);
         Assert.True(saved.EnableStableVolume);
@@ -114,32 +115,6 @@ public sealed class SettingsViewModelTests
         Assert.True(vm.ShowResolutionBadge);
         Assert.True(vm.ShowHdrBadge);
         Assert.False(vm.IsResetConfirmationVisible);
-    }
-
-    [Fact]
-    public void RestartPromptTracksActiveLaunchBackendAndSupportsDismissAndRevert()
-    {
-        RenderingBackend launchBackend = AvioX.App.App.ActiveRenderingBackend;
-        RenderingBackend alternateBackend = launchBackend == RenderingBackend.Wgl
-            ? RenderingBackend.Angle
-            : RenderingBackend.Wgl;
-
-        InMemorySettingsStore store = new();
-        SettingsViewModel vm = new(store);
-
-        Assert.False(vm.IsRestartPromptVisible);
-
-        vm.RenderingBackend = alternateBackend;
-        Assert.True(vm.IsRestartPromptVisible);
-
-        vm.DismissRestartPrompt();
-        Assert.False(vm.IsRestartPromptVisible);
-
-        vm.RenderingBackend = launchBackend;
-        Assert.False(vm.IsRestartPromptVisible);
-
-        vm.RenderingBackend = alternateBackend;
-        Assert.True(vm.IsRestartPromptVisible);
     }
 
     [Fact]
@@ -267,6 +242,7 @@ public sealed class SettingsViewModelTests
         public Task AddExternalSubtitleAsync(string filePath, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task SetAbLoopAsync(TimeSpan? pointA, TimeSpan? pointB, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task ApplySettingsAsync(AppSettings settings, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public PlaybackStatsSnapshot? GetPlaybackStats() => null;
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 

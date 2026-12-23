@@ -416,6 +416,7 @@ public sealed class MpvMediaEngineShutdownTests : IDisposable
         public Task AddExternalSubtitleAsync(string filePath, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task SetAbLoopAsync(TimeSpan? pointA, TimeSpan? pointB, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task ApplySettingsAsync(AppSettings settings, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public PlaybackStatsSnapshot? GetPlaybackStats() => null;
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

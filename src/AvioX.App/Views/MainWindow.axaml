@@ -218,6 +218,12 @@
       </Panel>
     </Panel>
 
+    <!-- Minimal Top-Left Stats Overlay (toggled via I or Tab; zero polling overhead when hidden) -->
+    <islandControls:AvioStatsOverlay x:Name="StatsOverlay"
+                                     HorizontalAlignment="Left"
+                                     VerticalAlignment="Top"
+                                     Margin="16,64,0,0" />
+
     <!-- Transient Chapter / A-B Loop / Fullscreen OSD Feedback Pill -->
     <Border x:Name="PlaybackStatusPill"
             HorizontalAlignment="Center"

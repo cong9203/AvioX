@@ -6,12 +6,18 @@ namespace AvioX.Media.Mpv;
 
 public static class MpvOptionBuilder
 {
-    public const string LocalDemuxerMaxBytes = "48MiB";
-    public const string LocalDemuxerMaxBackBytes = "16MiB";
+    public const string LocalDemuxerMaxBytes = "16MiB";
+    public const string LocalDemuxerMaxBackBytes = "8MiB";
     public const string StreamDemuxerMaxBytes = "128MiB";
     public const string StreamDemuxerMaxBackBytes = "32MiB";
     public const string StableVolumeFilterLabel = "@stablevol";
     public const string StableVolumeAudioFilter = "@stablevol:lavfi=[dynaudnorm=f=150:g=15]";
+
+    public static string GetDefaultShaderCacheDirectory()
+    {
+        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return Path.Combine(localAppData, "AvioX", "shader-cache");
+    }
 
     public static IReadOnlyDictionary<string, string> BuildInitialOptions(AppSettings settings)
     {
@@ -40,6 +46,10 @@ public static class MpvOptionBuilder
             ["input-default-bindings"] = "no",
             ["input-vo-keyboard"] = "no",
 
+            // Disk shader cache (background, zero-config startup speedup)
+            ["gpu-shader-cache"] = "yes",
+            ["gpu-shader-cache-dir"] = GetDefaultShaderCacheDirectory(),
+
             // Hardware decoding (copy-back on WGL to avoid WGL_NV_DX_interop2 stalls; auto-safe zero-copy on ANGLE)
             ["hwdec"] = ResolveHardwareDecodingOption(normalized.HardwareDecodingMode, activeBackend),
 
@@ -50,6 +60,7 @@ public static class MpvOptionBuilder
                 HdrToneMapping.Clip => "clip",
                 _ => "bt.2390"
             },
+            ["hdr-compute-peak"] = normalized.HdrComputePeak ? "auto" : "no",
             ["target-prim"] = "bt.709",
             ["target-trc"] = "srgb",
 
@@ -122,6 +133,7 @@ public static class MpvOptionBuilder
                 HdrToneMapping.Clip => "clip",
                 _ => "bt.2390"
             },
+            ["hdr-compute-peak"] = normalized.HdrComputePeak ? "auto" : "no",
             ["sub-auto"] = normalized.ExternalSubtitleAutoLoad switch
             {
                 ExternalSubtitleAutoLoad.Exact => "exact",

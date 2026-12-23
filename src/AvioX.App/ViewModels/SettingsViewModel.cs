@@ -38,9 +38,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private bool _isResetConfirmationVisible;
 
     [ObservableProperty]
-    private bool _isRestartPromptDismissed;
-
-    [ObservableProperty]
     private bool _areVideoFilesAssociated;
 
     [ObservableProperty]
@@ -73,13 +70,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     // Video & Audio (6)
     [ObservableProperty]
-    private RenderingBackend _renderingBackend;
-
-    [ObservableProperty]
     private HardwareDecodingMode _hardwareDecodingMode;
 
     [ObservableProperty]
     private HdrToneMapping _hdrToneMapping;
+
+    [ObservableProperty]
+    private bool _hdrComputePeak;
 
     [ObservableProperty]
     private string _preferredAudioLanguages = string.Empty;
@@ -206,6 +203,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         new("Alt + Left / Right", "Previous / next track"),
         new("PageUp / PageDown", "Previous / next chapter"),
         new("B", "Cycle A–B loop (A → B → Off)"),
+        new("I / Tab", "Toggle Stats Overlay"),
         new("Ctrl + ,", "Open / focus Settings")
     ];
 
@@ -251,12 +249,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public bool IsEndPause => EndOfPlaybackAction == EndOfPlaybackAction.Pause;
     public bool IsEndRepeat => EndOfPlaybackAction == EndOfPlaybackAction.Repeat;
 
-    public bool IsBackendWgl => RenderingBackend == RenderingBackend.Wgl;
-    public bool IsBackendAngle => RenderingBackend == RenderingBackend.Angle;
-
-    public bool IsRestartPromptVisible =>
-        !IsRestartPromptDismissed && RenderingBackend != App.ActiveRenderingBackend;
-
     public bool IsHwDecAutoSafe => HardwareDecodingMode == HardwareDecodingMode.AutoSafe;
     public bool IsHwDecSoftware => HardwareDecodingMode == HardwareDecodingMode.Software;
 
@@ -290,9 +282,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             SeekStepSeconds = SeekStepSeconds,
             EndOfPlaybackAction = EndOfPlaybackAction,
             PauseOnMinimize = PauseOnMinimize,
-            RenderingBackend = RenderingBackend,
+            RenderingBackend = RenderingBackend.Angle,
             HardwareDecodingMode = HardwareDecodingMode,
             HdrToneMapping = HdrToneMapping,
+            HdrComputePeak = HdrComputePeak,
             PreferredAudioLanguages = PreferredAudioLanguages,
             MaxVolumePercent = MaxVolumePercent,
             EnableStableVolume = EnableStableVolume,
@@ -343,11 +336,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public void CloseLicensesViewer()
     {
         IsLicensesViewerOpen = false;
-    }
-
-    public void DismissRestartPrompt()
-    {
-        IsRestartPromptDismissed = true;
     }
 
     public Task CheckForUpdatesAsync(CancellationToken cancellationToken = default)
@@ -427,9 +415,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             EndOfPlaybackAction = normalized.EndOfPlaybackAction;
             PauseOnMinimize = normalized.PauseOnMinimize;
 
-            RenderingBackend = normalized.RenderingBackend;
             HardwareDecodingMode = normalized.HardwareDecodingMode;
             HdrToneMapping = normalized.HdrToneMapping;
+            HdrComputePeak = normalized.HdrComputePeak;
             PreferredAudioLanguages = normalized.PreferredAudioLanguages;
             MaxVolumePercent = normalized.MaxVolumePercent;
             EnableStableVolume = normalized.EnableStableVolume;
@@ -518,24 +506,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         PersistIfInteractive();
     }
 
-    partial void OnIsRestartPromptDismissedChanged(bool value)
-    {
-        OnPropertyChanged(nameof(IsRestartPromptVisible));
-    }
-
-    partial void OnRenderingBackendChanged(RenderingBackend value)
-    {
-        OnPropertyChanged(nameof(IsBackendWgl));
-        OnPropertyChanged(nameof(IsBackendAngle));
-        if (!_isLoading)
-        {
-            IsRestartPromptDismissed = false;
-        }
-
-        OnPropertyChanged(nameof(IsRestartPromptVisible));
-        PersistIfInteractive();
-    }
-
     partial void OnHardwareDecodingModeChanged(HardwareDecodingMode value)
     {
         OnPropertyChanged(nameof(IsHwDecAutoSafe));
@@ -550,6 +520,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsHdrClip));
         PersistIfInteractive();
     }
+
+    partial void OnHdrComputePeakChanged(bool value) => PersistIfInteractive();
 
     partial void OnSeekStepSecondsChanged(int value)
     {

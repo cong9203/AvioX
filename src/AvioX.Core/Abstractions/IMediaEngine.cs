@@ -47,4 +47,5 @@ public interface IMediaEngine : IAsyncDisposable
     Task AddExternalSubtitleAsync(string filePath, CancellationToken cancellationToken = default);
     Task SetAbLoopAsync(TimeSpan? pointA, TimeSpan? pointB, CancellationToken cancellationToken = default);
     Task ApplySettingsAsync(AppSettings settings, CancellationToken cancellationToken = default);
+    PlaybackStatsSnapshot? GetPlaybackStats();
 }

@@ -21,8 +21,13 @@ public sealed class MpvOptionBuilderTests
         Assert.Equal("no", options["input-default-bindings"]);
         Assert.Equal("no", options["input-vo-keyboard"]);
 
-        Assert.Equal("d3d11va-copy", options["hwdec"]);
+        Assert.Equal("yes", options["gpu-shader-cache"]);
+        Assert.Equal(MpvOptionBuilder.GetDefaultShaderCacheDirectory(), options["gpu-shader-cache-dir"]);
+        Assert.EndsWith(Path.Combine("AvioX", "shader-cache"), options["gpu-shader-cache-dir"], StringComparison.OrdinalIgnoreCase);
+
+        Assert.Equal("auto-safe", options["hwdec"]);
         Assert.Equal("bt.2390", options["tone-mapping"]);
+        Assert.Equal("auto", options["hdr-compute-peak"]);
         Assert.Equal("bt.709", options["target-prim"]);
         Assert.Equal("srgb", options["target-trc"]);
 
@@ -34,8 +39,8 @@ public sealed class MpvOptionBuilderTests
         Assert.Equal("36", options["sub-margin-y"]);
 
         Assert.Equal("100", options["volume-max"]);
-        Assert.Equal("48MiB", options["demuxer-max-bytes"]);
-        Assert.Equal("16MiB", options["demuxer-max-back-bytes"]);
+        Assert.Equal("16MiB", options["demuxer-max-bytes"]);
+        Assert.Equal("8MiB", options["demuxer-max-back-bytes"]);
 
         Assert.False(options.ContainsKey("alang"));
         Assert.False(options.ContainsKey("slang"));
@@ -49,6 +54,7 @@ public sealed class MpvOptionBuilderTests
         {
             HardwareDecodingMode = HardwareDecodingMode.Software,
             HdrToneMapping = HdrToneMapping.Spline,
+            HdrComputePeak = false,
             ExternalSubtitleAutoLoad = ExternalSubtitleAutoLoad.Exact,
             SubtitleFontFamily = "Segoe UI",
             SubtitleFontScalePercent = 125,
@@ -63,6 +69,7 @@ public sealed class MpvOptionBuilderTests
 
         Assert.Equal("no", options["hwdec"]);
         Assert.Equal("spline", options["tone-mapping"]);
+        Assert.Equal("no", options["hdr-compute-peak"]);
         Assert.Equal("exact", options["sub-auto"]);
         Assert.Equal("Segoe UI", options["sub-font"]);
         Assert.Equal("1.25", options["sub-scale"]);
@@ -125,8 +132,8 @@ public sealed class MpvOptionBuilderTests
         LocalFileSource local = new(@"C:\Videos\sample.mkv");
         IReadOnlyDictionary<string, string> options = MpvOptionBuilder.BuildSourceOptions(local);
 
-        Assert.Equal("48MiB", options["demuxer-max-bytes"]);
-        Assert.Equal("16MiB", options["demuxer-max-back-bytes"]);
+        Assert.Equal("16MiB", options["demuxer-max-bytes"]);
+        Assert.Equal("8MiB", options["demuxer-max-back-bytes"]);
         Assert.Equal("auto", options["cache"]);
     }
 

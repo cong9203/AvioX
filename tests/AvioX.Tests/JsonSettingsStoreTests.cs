@@ -42,6 +42,7 @@ public sealed class JsonSettingsStoreTests : IDisposable
             RenderingBackend = RenderingBackend.Angle,
             HardwareDecodingMode = HardwareDecodingMode.Software,
             HdrToneMapping = HdrToneMapping.Spline,
+            HdrComputePeak = false,
             PreferredAudioLanguages = "jpn,eng",
             MaxVolumePercent = 150,
             EnableStableVolume = true,
@@ -72,6 +73,7 @@ public sealed class JsonSettingsStoreTests : IDisposable
         string rawJson = await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken);
         Assert.Contains("\"RenderingBackend\": \"Angle\"", rawJson, StringComparison.Ordinal);
         Assert.Contains("\"HdrToneMapping\": \"Spline\"", rawJson, StringComparison.Ordinal);
+        Assert.Contains("\"HdrComputePeak\": false", rawJson, StringComparison.Ordinal);
         Assert.Contains("\"GlassTransparency\": \"Frosted\"", rawJson, StringComparison.Ordinal);
 
         JsonSettingsStore reloadedStore = new(path);
@@ -160,6 +162,8 @@ public sealed class JsonSettingsStoreTests : IDisposable
         AppSettings loaded = await store.LoadAsync(TestContext.Current.CancellationToken);
 
         Assert.False(loaded.EnableStableVolume);
+        Assert.Equal(RenderingBackend.Angle, loaded.RenderingBackend);
+        Assert.True(loaded.HdrComputePeak);
         Assert.Equal(AppTheme.Dark, loaded.AppTheme);
         Assert.Equal(GlassTransparencyMode.Default, loaded.GlassTransparency);
         Assert.False(loaded.ShowSpeedBadge);
@@ -256,6 +260,23 @@ public sealed class JsonSettingsStoreTests : IDisposable
 
         Assert.Equal(GlassTransparencyMode.Transparent, asyncLoaded.GlassTransparency);
         Assert.Equal(GlassTransparencyMode.Transparent, syncLoaded.GlassTransparency);
+    }
+
+    [Theory]
+    [InlineData("{ \"RenderingBackend\": \"Wgl\" }")]
+    [InlineData("{ \"RenderingBackend\": \"wgl\" }")]
+    [InlineData("{ \"RenderingBackend\": 0 }")]
+    public async Task LoadMigratesLegacyWglRenderingBackendToAngle(string json)
+    {
+        string path = Path.Combine(_tempDir, $"migrate-wgl-{Guid.NewGuid():N}.json");
+        await File.WriteAllTextAsync(path, json, TestContext.Current.CancellationToken);
+
+        using JsonSettingsStore store = new(path);
+        AppSettings asyncLoaded = await store.LoadAsync(TestContext.Current.CancellationToken);
+        AppSettings syncLoaded = store.LoadSync();
+
+        Assert.Equal(RenderingBackend.Angle, asyncLoaded.RenderingBackend);
+        Assert.Equal(RenderingBackend.Angle, syncLoaded.RenderingBackend);
     }
 
     public void Dispose()

@@ -1,0 +1,101 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:dsControls="using:AvioX.App.DesignSystem.Controls"
+             xmlns:vm="using:AvioX.App.ViewModels"
+             x:Class="AvioX.App.Views.Controls.AvioStatsOverlay"
+             x:DataType="vm:MainWindowViewModel"
+             IsHitTestVisible="False"
+             IsVisible="{Binding IsStatsOverlayVisible}">
+  <dsControls:GlassSurface Padding="12,10"
+                           CornerRadius="10"
+                           IsBlurEnabled="{Binding IsStatsOverlayBlurEnabled}">
+    <Grid ColumnDefinitions="Auto,Auto"
+          RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto"
+          ColumnSpacing="14"
+          RowSpacing="4">
+      <TextBlock Grid.Row="0" Grid.Column="0"
+                 Classes="tnum"
+                 FontFeatures="+tnum"
+                 FontSize="{StaticResource FontSizeXs}"
+                 Foreground="{DynamicResource TextMutedBrush}"
+                 Text="Backend" />
+      <TextBlock Grid.Row="0" Grid.Column="1"
+                 Classes="tnum"
+                 FontFeatures="+tnum"
+                 FontSize="{StaticResource FontSizeXs}"
+                 FontWeight="Medium"
+                 Foreground="{DynamicResource TextPrimaryBrush}"
+                 Text="{Binding ActiveBackendLabel}" />
+
+      <TextBlock Grid.Row="1" Grid.Column="0"
+                 Classes="tnum"
+                 FontFeatures="+tnum"
+                 FontSize="{StaticResource FontSizeXs}"
+                 Foreground="{DynamicResource TextMutedBrush}"
+                 Text="Video" />
+      <TextBlock Grid.Row="1" Grid.Column="1"
+                 Classes="tnum"
+                 FontFeatures="+tnum"
+                 FontSize="{StaticResource FontSizeXs}"
+                 FontWeight="Medium"
+                 Foreground="{DynamicResource TextPrimaryBrush}"
+                 Text="{Binding StatsCodecResolution}" />
+
+      <TextBlock Grid.Row="2" Grid.Column="0"
+                 Classes="tnum"
+                 FontFeatures="+tnum"
+                 FontSize="{StaticResource FontSizeXs}"
+                 Foreground="{DynamicResource TextMutedBrush}"
+                 Text="hwdec" />
+      <TextBlock Grid.Row="2" Grid.Column="1"
+                 Classes="tnum"
+                 FontFeatures="+tnum"
+                 FontSize="{StaticResource FontSizeXs}"
+                 FontWeight="Medium"
+                 Foreground="{DynamicResource TextPrimaryBrush}"
+                 Text="{Binding StatsHwdec}" />
+
+      <TextBlock Grid.Row="3" Grid.Column="0"
+                 Classes="tnum"
+                 FontFeatures="+tnum"
+                 FontSize="{StaticResource FontSizeXs}"
+                 Foreground="{DynamicResource TextMutedBrush}"
+                 Text="HDR" />
+      <TextBlock Grid.Row="3" Grid.Column="1"
+                 Classes="tnum"
+                 FontFeatures="+tnum"
+                 FontSize="{StaticResource FontSizeXs}"
+                 FontWeight="Medium"
+                 Foreground="{DynamicResource TextPrimaryBrush}"
+                 Text="{Binding StatsHdrToneMapping}" />
+
+      <TextBlock Grid.Row="4" Grid.Column="0"
+                 Classes="tnum"
+                 FontFeatures="+tnum"
+                 FontSize="{StaticResource FontSizeXs}"
+                 Foreground="{DynamicResource TextMutedBrush}"
+                 Text="FPS" />
+      <TextBlock Grid.Row="4" Grid.Column="1"
+                 Classes="tnum"
+                 FontFeatures="+tnum"
+                 FontSize="{StaticResource FontSizeXs}"
+                 FontWeight="Medium"
+                 Foreground="{DynamicResource TextPrimaryBrush}"
+                 Text="{Binding StatsFps}" />
+
+      <TextBlock Grid.Row="5" Grid.Column="0"
+                 Classes="tnum"
+                 FontFeatures="+tnum"
+                 FontSize="{StaticResource FontSizeXs}"
+                 Foreground="{DynamicResource TextMutedBrush}"
+                 Text="Dropped" />
+      <TextBlock Grid.Row="5" Grid.Column="1"
+                 Classes="tnum"
+                 FontFeatures="+tnum"
+                 FontSize="{StaticResource FontSizeXs}"
+                 FontWeight="Medium"
+                 Foreground="{DynamicResource TextPrimaryBrush}"
+                 Text="{Binding StatsDroppedFrames}" />
+    </Grid>
+  </dsControls:GlassSurface>
+</UserControl>

@@ -37,8 +37,6 @@ public sealed partial class AvioSettingsOverlay : UserControl, IDisposable
 
     public event EventHandler? CloseRequested;
 
-    public event EventHandler? RestartRequested;
-
     public void Open(SettingsViewModel viewModel)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
@@ -310,15 +308,6 @@ public sealed partial class AvioSettingsOverlay : UserControl, IDisposable
         }
     }
 
-    private void OnBackendClick(object? sender, RoutedEventArgs e)
-    {
-        if (_viewModel is not null && sender is Button { Tag: string tag } &&
-            Enum.TryParse(tag, out RenderingBackend backend))
-        {
-            _viewModel.RenderingBackend = backend;
-        }
-    }
-
     private void OnHwDecClick(object? sender, RoutedEventArgs e)
     {
         if (_viewModel is not null && sender is Button { Tag: string tag } &&
@@ -396,16 +385,6 @@ public sealed partial class AvioSettingsOverlay : UserControl, IDisposable
         {
             _ = _viewModel.CommitTextSettingsAsync();
         }
-    }
-
-    private void OnRestartLaterClick(object? sender, RoutedEventArgs e)
-    {
-        _viewModel?.DismissRestartPrompt();
-    }
-
-    private void OnRestartNowClick(object? sender, RoutedEventArgs e)
-    {
-        RestartRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void OnCheckUpdatesClick(object? sender, RoutedEventArgs e)

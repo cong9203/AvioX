@@ -16,6 +16,8 @@ namespace AvioX.App.ViewModels;
 
 public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 {
+    public static readonly TimeSpan HiddenHudPositionThrottleInterval = TimeSpan.FromSeconds(1);
+
     private static readonly TimeSpan PeriodicResumeSaveInterval = TimeSpan.FromSeconds(10);
 
     private readonly ISettingsStore _settingsStore;
@@ -23,6 +25,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly IPlaylistService _playlistService;
     private readonly IResumeStore _resumeStore;
     private readonly IUpdateService? _updateService;
+    private readonly TimeProvider _timeProvider;
     private readonly AutoHideController _autoHideController;
     private readonly AbLoopStateMachine _abLoop = new();
 
@@ -31,6 +34,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private DateTimeOffset _lastResumeSaveUtc = DateTimeOffset.MinValue;
     private double _pendingPositionSeconds;
     private int _positionDispatchPending;
+    private int _hasUnappliedPosition;
+    private bool _isHudVisible = true;
+    private long _lastPositionUiUpdateTicks = DateTimeOffset.MinValue.UtcTicks;
     private long _lastFormattedPositionSecond = -1;
     private long _lastFormattedDurationSecond = -1;
     private bool _lastFormattedForceHours;
@@ -180,18 +186,38 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private bool _isUpdateAvailable;
 
+    [ObservableProperty]
+    private bool _isStatsOverlayVisible;
+
+    [ObservableProperty]
+    private string _statsCodecResolution = "—";
+
+    [ObservableProperty]
+    private string _statsHwdec = "—";
+
+    [ObservableProperty]
+    private string _statsHdrToneMapping = "—";
+
+    [ObservableProperty]
+    private string _statsFps = "—";
+
+    [ObservableProperty]
+    private string _statsDroppedFrames = "0";
+
     public MainWindowViewModel(
         ISettingsStore settingsStore,
         IMediaEngine mediaEngine,
         IPlaylistService playlistService,
         IResumeStore resumeStore,
-        IUpdateService? updateService = null)
+        IUpdateService? updateService = null,
+        TimeProvider? timeProvider = null)
     {
         _settingsStore = settingsStore;
         _mediaEngine = mediaEngine;
         _playlistService = playlistService;
         _resumeStore = resumeStore;
         _updateService = updateService;
+        _timeProvider = timeProvider ?? TimeProvider.System;
 
         AppSettings settings = _settingsStore.Current.Normalize();
         _glassTransparency = settings.GlassTransparency;
@@ -266,6 +292,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public bool IsPlaylistDrawerBlurEnabled => IsGlassEffectEnabled && IsPlaylistDrawerBlurActive;
 
     public bool IsOverlayMenuBlurEnabled => IsGlassEffectEnabled && IsOverlayMenuOpen;
+
+    public bool IsStatsOverlayBlurEnabled => IsGlassEffectEnabled && IsStatsOverlayVisible;
 
     public bool ShowPrevNextControls => PlaylistItems.Count > 1;
 
@@ -535,6 +563,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             ? Math.Clamp(seconds, 0.0, DurationSeconds)
             : Math.Max(0.0, seconds);
 
+        Volatile.Write(ref _pendingPositionSeconds, clamped);
+        Volatile.Write(ref _hasUnappliedPosition, 0);
+        Interlocked.Exchange(ref _lastPositionUiUpdateTicks, _timeProvider.GetUtcNow().UtcTicks);
         PositionSeconds = clamped;
         UpdateFormattedTimestamps();
         return _mediaEngine.SeekAsync(TimeSpan.FromSeconds(clamped));
@@ -542,7 +573,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public Task SeekRelativeAsync(double deltaSeconds)
     {
-        return SeekToSecondsAsync(PositionSeconds + deltaSeconds);
+        return SeekToSecondsAsync(GetLatestPositionSeconds() + deltaSeconds);
     }
 
     public async Task<ChapterInfo?> SeekPreviousChapterAsync()
@@ -552,7 +583,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return null;
         }
 
-        ChapterInfo? target = ChapterNavigator.GetPreviousChapter(Chapters, TimeSpan.FromSeconds(PositionSeconds));
+        ChapterInfo? target = ChapterNavigator.GetPreviousChapter(Chapters, TimeSpan.FromSeconds(GetLatestPositionSeconds()));
         if (target is null)
         {
             return null;
@@ -569,7 +600,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return null;
         }
 
-        ChapterInfo? target = ChapterNavigator.GetNextChapter(Chapters, TimeSpan.FromSeconds(PositionSeconds));
+        ChapterInfo? target = ChapterNavigator.GetNextChapter(Chapters, TimeSpan.FromSeconds(GetLatestPositionSeconds()));
         if (target is null)
         {
             return null;
@@ -586,7 +617,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return null;
         }
 
-        AbLoopTransition transition = _abLoop.Cycle(PositionSeconds);
+        AbLoopTransition transition = _abLoop.Cycle(GetLatestPositionSeconds());
         LoopPointASeconds = transition.PointASeconds;
         LoopPointBSeconds = transition.PointBSeconds;
 
@@ -783,13 +814,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsPlaybackBlurEnabled));
         OnPropertyChanged(nameof(IsPlaylistDrawerBlurEnabled));
         OnPropertyChanged(nameof(IsOverlayMenuBlurEnabled));
+        OnPropertyChanged(nameof(IsStatsOverlayBlurEnabled));
+    }
+
+    partial void OnIsStatsOverlayVisibleChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsStatsOverlayBlurEnabled));
+        if (value)
+        {
+            RefreshPlaybackStats();
+        }
     }
 
     partial void OnAreControlsVisibleChanged(bool value)
     {
+        Volatile.Write(ref _isHudVisible, value);
         if (value)
         {
             IsControlsBlurActive = true;
+            SynchronizePositionFromPending();
         }
     }
 
@@ -1115,6 +1158,105 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
+    public void ToggleStatsOverlay()
+    {
+        IsStatsOverlayVisible = !IsStatsOverlayVisible;
+    }
+
+    public void RefreshPlaybackStats()
+    {
+        if (!IsStatsOverlayVisible || _disposed)
+        {
+            return;
+        }
+
+        PlaybackStatsSnapshot? stats = _mediaEngine.GetPlaybackStats();
+        if (stats is null || !HasActiveMedia)
+        {
+            StatsCodecResolution = "—";
+            StatsHwdec = "—";
+            StatsHdrToneMapping = "—";
+            StatsFps = "—";
+            StatsDroppedFrames = "0";
+            return;
+        }
+
+        string codecLabel = !string.IsNullOrWhiteSpace(stats.VideoCodec)
+            ? stats.VideoCodec.ToUpperInvariant()
+            : string.Empty;
+        string resolutionLabel = stats.VideoWidth > 0 && stats.VideoHeight > 0
+            ? string.Create(CultureInfo.InvariantCulture, $"{stats.VideoWidth}×{stats.VideoHeight}")
+            : string.Empty;
+
+        StatsCodecResolution = (codecLabel.Length > 0, resolutionLabel.Length > 0) switch
+        {
+            (true, true) => $"{codecLabel} · {resolutionLabel}",
+            (true, false) => codecLabel,
+            (false, true) => resolutionLabel,
+            _ => "—"
+        };
+
+        StatsHwdec = MpvOptionBuilder.IsHardwareDecodingActiveValue(stats.HardwareDecoder)
+            ? stats.HardwareDecoder!
+            : "Software";
+
+        if (stats.IsHdr)
+        {
+            string gammaLabel = string.IsNullOrWhiteSpace(stats.VideoGamma)
+                ? "HDR"
+                : stats.VideoGamma.ToUpperInvariant();
+            string tmLabel = string.IsNullOrWhiteSpace(stats.ToneMapping)
+                ? "bt.2390"
+                : stats.ToneMapping;
+            string peakSuffix = stats.HdrComputePeak ? " · peak" : string.Empty;
+            StatsHdrToneMapping = $"{gammaLabel} · {tmLabel}{peakSuffix}";
+        }
+        else
+        {
+            StatsHdrToneMapping = "SDR";
+        }
+
+        StatsFps = (stats.EstimatedFps, stats.ContainerFps) switch
+        {
+            ({ } est, { } cont) when est > 0.0 && cont > 0.0 =>
+                string.Create(CultureInfo.InvariantCulture, $"{est:0.00} / {cont:0.00}"),
+            ({ } est, _) when est > 0.0 =>
+                string.Create(CultureInfo.InvariantCulture, $"{est:0.00}"),
+            (_, { } cont) when cont > 0.0 =>
+                string.Create(CultureInfo.InvariantCulture, $"{cont:0.00}"),
+            _ => "—"
+        };
+
+        StatsDroppedFrames = stats.DroppedFrames.HasValue
+            ? stats.DroppedFrames.Value.ToString(CultureInfo.InvariantCulture)
+            : "0";
+    }
+
+    private double GetLatestPositionSeconds()
+    {
+        return Volatile.Read(ref _hasUnappliedPosition) != 0
+            ? Volatile.Read(ref _pendingPositionSeconds)
+            : PositionSeconds;
+    }
+
+    private void SynchronizePositionFromPending()
+    {
+        if (Volatile.Read(ref _hasUnappliedPosition) == 0)
+        {
+            return;
+        }
+
+        Interlocked.Exchange(ref _lastPositionUiUpdateTicks, _timeProvider.GetUtcNow().UtcTicks);
+        ApplyPendingPositionToUi();
+    }
+
+    private void ApplyPendingPositionToUi()
+    {
+        Volatile.Write(ref _hasUnappliedPosition, 0);
+        PositionSeconds = Volatile.Read(ref _pendingPositionSeconds);
+        UpdateFormattedTimestamps();
+    }
+
     private void OnEnginePositionChanged(object? sender, TimeSpan position)
     {
         if (_disposed)
@@ -1122,17 +1264,32 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
+        DateTimeOffset nowUtc = _timeProvider.GetUtcNow();
         if (PlaybackState == PlaybackState.Playing &&
-            DateTimeOffset.UtcNow - _lastResumeSaveUtc >= PeriodicResumeSaveInterval)
+            nowUtc - _lastResumeSaveUtc >= PeriodicResumeSaveInterval)
         {
-            _lastResumeSaveUtc = DateTimeOffset.UtcNow;
+            _lastResumeSaveUtc = nowUtc;
             _ = SaveCurrentPositionAsync();
         }
 
         Volatile.Write(ref _pendingPositionSeconds, position.TotalSeconds);
+        Volatile.Write(ref _hasUnappliedPosition, 1);
+
+        if (!Volatile.Read(ref _isHudVisible))
+        {
+            long lastTicks = Interlocked.Read(ref _lastPositionUiUpdateTicks);
+            if (lastTicks != DateTimeOffset.MinValue.UtcTicks &&
+                (nowUtc.UtcTicks - lastTicks) < HiddenHudPositionThrottleInterval.Ticks)
+            {
+                return;
+            }
+        }
+
+        Interlocked.Exchange(ref _lastPositionUiUpdateTicks, nowUtc.UtcTicks);
+
         if (Interlocked.Exchange(ref _positionDispatchPending, 1) == 0)
         {
-            Dispatcher.UIThread.Post(() =>
+            RunOnUiThread(() =>
             {
                 Interlocked.Exchange(ref _positionDispatchPending, 0);
                 if (_disposed)
@@ -1140,9 +1297,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     return;
                 }
 
-                PositionSeconds = Volatile.Read(ref _pendingPositionSeconds);
-                UpdateFormattedTimestamps();
-            }, DispatcherPriority.Normal);
+                ApplyPendingPositionToUi();
+            });
+        }
+    }
+
+    private static void RunOnUiThread(Action action)
+    {
+        if (Application.Current is null || Dispatcher.UIThread.CheckAccess())
+        {
+            action();
+        }
+        else
+        {
+            Dispatcher.UIThread.Post(action, DispatcherPriority.Normal);
         }
     }
 

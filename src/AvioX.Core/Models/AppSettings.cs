@@ -14,10 +14,11 @@ public sealed record AppSettings
     public EndOfPlaybackAction EndOfPlaybackAction { get; init; } = EndOfPlaybackAction.PlayNext;
     public bool PauseOnMinimize { get; init; } = true;
 
-    // Video & Audio (6)
-    public RenderingBackend RenderingBackend { get; init; } = RenderingBackend.Wgl;
+    // Video & Audio (7)
+    public RenderingBackend RenderingBackend { get; init; } = RenderingBackend.Angle;
     public HardwareDecodingMode HardwareDecodingMode { get; init; } = HardwareDecodingMode.AutoSafe;
     public HdrToneMapping HdrToneMapping { get; init; } = HdrToneMapping.Bt2390;
+    public bool HdrComputePeak { get; init; } = true;
     public string PreferredAudioLanguages { get; init; } = string.Empty;
     public int MaxVolumePercent { get; init; } = 100;
     public bool EnableStableVolume { get; init; }
@@ -75,7 +76,7 @@ public sealed record AppSettings
                 : EndOfPlaybackAction.PlayNext,
             RenderingBackend = Enum.IsDefined(RenderingBackend)
                 ? RenderingBackend
-                : RenderingBackend.Wgl,
+                : RenderingBackend.Angle,
             HardwareDecodingMode = Enum.IsDefined(HardwareDecodingMode)
                 ? HardwareDecodingMode
                 : HardwareDecodingMode.AutoSafe,

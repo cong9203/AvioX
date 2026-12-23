@@ -17,10 +17,11 @@ public sealed class AppSettingsTests
         Assert.Equal(EndOfPlaybackAction.PlayNext, settings.EndOfPlaybackAction);
         Assert.True(settings.PauseOnMinimize);
 
-        // Video & Audio (6)
-        Assert.Equal(RenderingBackend.Wgl, settings.RenderingBackend);
+        // Video & Audio (7)
+        Assert.Equal(RenderingBackend.Angle, settings.RenderingBackend);
         Assert.Equal(HardwareDecodingMode.AutoSafe, settings.HardwareDecodingMode);
         Assert.Equal(HdrToneMapping.Bt2390, settings.HdrToneMapping);
+        Assert.True(settings.HdrComputePeak);
         Assert.Equal(string.Empty, settings.PreferredAudioLanguages);
         Assert.Equal(100, settings.MaxVolumePercent);
         Assert.False(settings.EnableStableVolume);

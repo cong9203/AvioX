@@ -369,67 +369,6 @@
                                FontWeight="SemiBold"
                                Foreground="{DynamicResource TextSecondaryBrush}" />
 
-                    <!-- 9. RenderingBackend -->
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                      <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                          <TextBlock Text="Rendering Backend" Foreground="{DynamicResource TextPrimaryBrush}" />
-                          <Border Background="{DynamicResource BadgeSurfaceBrush}"
-                                  BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                  BorderThickness="1"
-                                  CornerRadius="{StaticResource RadiusPill}"
-                                  Padding="6,1"
-                                  VerticalAlignment="Center">
-                            <TextBlock Text="Restart required"
-                                       FontSize="10"
-                                       Foreground="{DynamicResource TextSecondaryBrush}" />
-                          </Border>
-                        </StackPanel>
-                        <TextBlock Text="Change only if video doesn't display correctly"
-                                   FontSize="{StaticResource FontSizeXs}"
-                                   Foreground="{DynamicResource TextMutedBrush}" />
-                      </StackPanel>
-                      <controls:AvioSegmentedPill Grid.Column="1">
-                        <Button Classes="segment" Classes.active="{Binding IsBackendWgl}" Tag="Wgl" Click="OnBackendClick" Content="WGL" />
-                        <Button Classes="segment" Classes.active="{Binding IsBackendAngle}" Tag="Angle" Click="OnBackendClick" Content="ANGLE" />
-                      </controls:AvioSegmentedPill>
-                    </Grid>
-
-                    <!-- Inline Restart Prompt (shown only when selected backend differs from active launch backend) -->
-                    <Border IsVisible="{Binding IsRestartPromptVisible}"
-                            Background="{DynamicResource BadgeSurfaceBrush}"
-                            BorderBrush="{DynamicResource BorderHairlineBrush}"
-                            BorderThickness="1"
-                            CornerRadius="{StaticResource RadiusControl}"
-                            Padding="12,8">
-                      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-                        <materialIcons:MaterialIcon Grid.Column="0"
-                                                    Kind="Restart"
-                                                    Width="16"
-                                                    Height="16"
-                                                    Foreground="{DynamicResource TextPrimaryBrush}" />
-                        <TextBlock Grid.Column="1"
-                                   Text="Restart AvioX to apply the new rendering backend."
-                                   FontSize="{StaticResource FontSizeXs}"
-                                   TextWrapping="Wrap"
-                                   VerticalAlignment="Center"
-                                   Foreground="{DynamicResource TextSecondaryBrush}" />
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                          <Button Classes="pill"
-                                  Height="26"
-                                  Padding="10,2"
-                                  FontSize="{StaticResource FontSizeXs}"
-                                  Click="OnRestartLaterClick"
-                                  Content="Later" />
-                          <Button Classes="primary-action"
-                                  Padding="12,4"
-                                  FontSize="{StaticResource FontSizeXs}"
-                                  Click="OnRestartNowClick"
-                                  Content="Restart Now" />
-                        </StackPanel>
-                      </Grid>
-                    </Border>
-
                     <!-- 10. HardwareDecodingMode -->
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                       <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
@@ -457,6 +396,19 @@
                         <Button Classes="segment" Classes.active="{Binding IsHdrSpline}" Tag="Spline" Click="OnHdrClick" Content="Spline" />
                         <Button Classes="segment" Classes.active="{Binding IsHdrClip}" Tag="Clip" Click="OnHdrClick" Content="Clip" />
                       </controls:AvioSegmentedPill>
+                    </Grid>
+
+                    <!-- HdrComputePeak -->
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                      <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                        <TextBlock Text="HDR Peak Detection" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Text="Compute dynamic scene peak luminance (disable to lower GPU usage)"
+                                   FontSize="{StaticResource FontSizeXs}"
+                                   Foreground="{DynamicResource TextMutedBrush}" />
+                      </StackPanel>
+                      <ToggleButton Grid.Column="1"
+                                    Classes="switch"
+                                    IsChecked="{Binding HdrComputePeak}" />
                     </Grid>
                   </StackPanel>
                 </Border>
