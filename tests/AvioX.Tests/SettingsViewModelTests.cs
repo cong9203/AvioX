@@ -34,7 +34,7 @@ public sealed class SettingsViewModelTests
         vm.SubtitleVerticalMarginPercent = 12;
 
         vm.AppTheme = AppTheme.Light;
-        vm.EnableLiveBlur = false;
+        vm.GlassTransparency = GlassTransparencyMode.Frosted;
         vm.ControlsAutoHideSeconds = 4.0;
         vm.ShowChapterMarkers = false;
         vm.WindowResizeBehavior = WindowResizeBehavior.FitVideoAspectRatio;
@@ -66,7 +66,9 @@ public sealed class SettingsViewModelTests
         Assert.Equal(12, saved.SubtitleVerticalMarginPercent);
 
         Assert.Equal(AppTheme.Light, saved.AppTheme);
-        Assert.False(saved.EnableLiveBlur);
+        Assert.Equal(GlassTransparencyMode.Frosted, saved.GlassTransparency);
+        Assert.True(vm.IsTransparencyFrosted);
+        Assert.False(vm.IsTransparencyDefault);
         Assert.Equal(4.0, saved.ControlsAutoHideSeconds);
         Assert.False(saved.ShowChapterMarkers);
         Assert.Equal(WindowResizeBehavior.FitVideoAspectRatio, saved.WindowResizeBehavior);
@@ -210,6 +212,7 @@ public sealed class SettingsViewModelTests
         vm.OpenLicensesViewer();
         Assert.True(vm.IsLicensesViewerOpen);
         Assert.Contains("Inter", vm.ThirdPartyNoticesText, StringComparison.Ordinal);
+        Assert.Contains("LiquidGlassAvaloniaUI", vm.ThirdPartyNoticesText, StringComparison.Ordinal);
 
         vm.SelectedTabIndex = 0;
         Assert.False(vm.IsLicensesViewerOpen);

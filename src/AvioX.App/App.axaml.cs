@@ -38,6 +38,7 @@ public sealed partial class App : Application
         AppSettings settings = settingsStore.Current;
 
         ApplyTheme(settings.AppTheme);
+        DesignSystem.Controls.GlassSurface.SetGlobalTransparencyMode(settings.GlassTransparency);
 
         ServiceCollection services = new();
         ConfigureServices(services, settingsStore, ipcService);

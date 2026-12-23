@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Threading;
+using AvioX.App.DesignSystem.Controls;
 using AvioX.Core.Abstractions;
 using AvioX.Core.Controllers;
 using AvioX.Core.Formatting;
@@ -42,7 +43,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private string _displayTitle = "AvioX";
 
     [ObservableProperty]
-    private bool _isLiveBlurEnabled;
+    private GlassTransparencyMode _glassTransparency = GlassTransparencyMode.Default;
 
     [ObservableProperty]
     private bool _isMaximized;
@@ -187,7 +188,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _updateService = updateService;
 
         AppSettings settings = _settingsStore.Current.Normalize();
-        _isLiveBlurEnabled = settings.EnableLiveBlur;
+        _glassTransparency = settings.GlassTransparency;
+        GlassSurface.SetGlobalTransparencyMode(settings.GlassTransparency);
         _maxVolume = settings.MaxVolumePercent;
         _showChapterMarkers = settings.ShowChapterMarkers;
         _showSpeedBadge = settings.ShowSpeedBadge;
@@ -248,13 +250,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public bool IsPlaybackIslandVisible => HasActiveMedia;
 
-    public bool IsTitleBarBlurEnabled => IsLiveBlurEnabled && IsControlsBlurActive;
+    public bool IsGlassEffectEnabled => GlassTransparency != GlassTransparencyMode.Off;
 
-    public bool IsPlaybackBlurEnabled => IsLiveBlurEnabled && IsControlsBlurActive && IsPlaybackIslandVisible;
+    public bool IsTitleBarBlurEnabled => IsGlassEffectEnabled && IsControlsBlurActive;
 
-    public bool IsPlaylistDrawerBlurEnabled => IsLiveBlurEnabled && IsPlaylistDrawerOpen;
+    public bool IsPlaybackBlurEnabled => IsGlassEffectEnabled && IsControlsBlurActive && IsPlaybackIslandVisible;
 
-    public bool IsOverlayMenuBlurEnabled => IsLiveBlurEnabled && IsOverlayMenuOpen;
+    public bool IsPlaylistDrawerBlurEnabled => IsGlassEffectEnabled && IsPlaylistDrawerOpen;
+
+    public bool IsOverlayMenuBlurEnabled => IsGlassEffectEnabled && IsOverlayMenuOpen;
 
     public bool ShowPrevNextControls => PlaylistItems.Count > 1;
 
@@ -754,8 +758,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         TransportIconsInvalidated?.Invoke(this, EventArgs.Empty);
     }
 
-    partial void OnIsLiveBlurEnabledChanged(bool value)
+    partial void OnGlassTransparencyChanged(GlassTransparencyMode value)
     {
+        GlassSurface.SetGlobalTransparencyMode(value);
+        OnPropertyChanged(nameof(IsGlassEffectEnabled));
         OnPropertyChanged(nameof(IsTitleBarBlurEnabled));
         OnPropertyChanged(nameof(IsPlaybackBlurEnabled));
         OnPropertyChanged(nameof(IsPlaylistDrawerBlurEnabled));
@@ -929,7 +935,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 app.ApplyTheme(normalized.AppTheme);
             }
 
-            IsLiveBlurEnabled = normalized.EnableLiveBlur;
+            GlassTransparency = normalized.GlassTransparency;
             MaxVolume = normalized.MaxVolumePercent;
             if (Volume > MaxVolume)
             {

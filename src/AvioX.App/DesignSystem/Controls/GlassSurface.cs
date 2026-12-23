@@ -3,14 +3,26 @@ using Avalonia.Controls;
 using Avalonia.Controls.Metadata;
 using Avalonia.Controls.Primitives;
 using Avalonia.Media;
+using Avalonia.Styling;
+using AvioX.Core.Models;
+using LiquidGlassAvaloniaUI;
 
 namespace AvioX.App.DesignSystem.Controls;
 
 [PseudoClasses(":blur-enabled")]
 public partial class GlassSurface : ContentControl
 {
-    private Border? _backdropLayer;
-    private LiquidGlassEffectLayer? _liquidEffectLayer;
+    private static readonly Color FinalDarkTint = Color.Parse("#8018181C");
+    private static readonly Color FinalLightTint = Color.Parse("#40F8F8FC");
+
+    private static GlassTransparencyMode s_globalTransparencyMode = GlassTransparencyMode.Default;
+
+    private Panel? _liquidBackdropHost;
+    private LiquidGlassSurface? _liquidGlassBackdrop;
+
+    public static event EventHandler? GlobalTransparencyModeChanged;
+
+    public static GlassTransparencyMode GlobalTransparencyMode => s_globalTransparencyMode;
 
     [GeneratedStyledProperty(DefaultValue = true)]
     public partial bool IsBlurEnabled { get; set; }
@@ -20,40 +32,40 @@ public partial class GlassSurface : ContentControl
 
     public GlassSurface()
     {
-        ActualThemeVariantChanged += (_, _) => _liquidEffectLayer?.InvalidateVisual();
+        ActualThemeVariantChanged += (_, _) => UpdateBackdropEffect();
+    }
+
+    public static void SetGlobalTransparencyMode(GlassTransparencyMode mode)
+    {
+        GlassTransparencyMode normalized = Enum.IsDefined(mode) ? mode : GlassTransparencyMode.Default;
+        if (s_globalTransparencyMode == normalized)
+        {
+            return;
+        }
+
+        s_globalTransparencyMode = normalized;
+        GlobalTransparencyModeChanged?.Invoke(null, EventArgs.Empty);
     }
 
     protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
     {
-        if (_backdropLayer is not null)
-        {
-            _backdropLayer.BackdropEffect = null;
-        }
-
+        DetachLiquidBackdrop();
         base.OnApplyTemplate(e);
-        _backdropLayer = e.NameScope.Find<Border>("PART_BackdropLayer");
-        _liquidEffectLayer = e.NameScope.Find<LiquidGlassEffectLayer>("PART_LiquidEffectLayer");
+        _liquidBackdropHost = e.NameScope.Find<Panel>("PART_LiquidBackdropHost");
         UpdateBackdropEffect();
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        GlobalTransparencyModeChanged += OnGlobalTransparencyModeChanged;
         UpdateBackdropEffect();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        if (_backdropLayer is not null)
-        {
-            _backdropLayer.BackdropEffect = null;
-        }
-
-        if (_liquidEffectLayer is not null)
-        {
-            _liquidEffectLayer.IsEffectActive = false;
-        }
-
+        GlobalTransparencyModeChanged -= OnGlobalTransparencyModeChanged;
+        DetachLiquidBackdrop();
         BackdropEffect = null;
         base.OnDetachedFromVisualTree(e);
     }
@@ -64,6 +76,7 @@ public partial class GlassSurface : ContentControl
 
         if (change.Property == IsBlurEnabledProperty ||
             change.Property == BlurRadiusProperty ||
+            change.Property == CornerRadiusProperty ||
             change.Property == IsVisibleProperty ||
             change.Property == OpacityProperty)
         {
@@ -71,35 +84,117 @@ public partial class GlassSurface : ContentControl
         }
     }
 
+    private void OnGlobalTransparencyModeChanged(object? sender, EventArgs e)
+    {
+        UpdateBackdropEffect();
+    }
+
     private void UpdateBackdropEffect()
     {
-        double effectiveRadius = BlurRadius;
-        bool shouldBlur = IsBlurEnabled && IsVisible && Opacity > 0.0 && effectiveRadius > 0.0;
-        PseudoClasses.Set(":blur-enabled", shouldBlur);
+        GlassTransparencyMode mode = s_globalTransparencyMode;
+        bool shouldRenderGlass = IsBlurEnabled &&
+                                 IsVisible &&
+                                 Opacity > 0.0 &&
+                                 mode != GlassTransparencyMode.Off;
+        PseudoClasses.Set(":blur-enabled", shouldRenderGlass);
 
-        if (_liquidEffectLayer is not null)
-        {
-            _liquidEffectLayer.IsEffectActive = shouldBlur;
-        }
-
-        if (_backdropLayer is null)
+        if (_liquidBackdropHost is null)
         {
             return;
         }
 
-        if (shouldBlur)
+        if (!shouldRenderGlass)
         {
-            if (_backdropLayer.BackdropEffect is BlurEffect existing &&
-                Math.Abs(existing.Radius - effectiveRadius) < 0.01)
+            DetachLiquidBackdrop();
+            return;
+        }
+
+        _liquidGlassBackdrop ??= CreateLiquidGlassBackdrop();
+        ApplyMonochromeCinemaParameters(_liquidGlassBackdrop, mode);
+
+        if (!_liquidBackdropHost.Children.Contains(_liquidGlassBackdrop))
+        {
+            _liquidBackdropHost.Children.Add(_liquidGlassBackdrop);
+        }
+
+        _liquidGlassBackdrop.InvalidateVisual();
+        _liquidBackdropHost.InvalidateVisual();
+        InvalidateVisual();
+    }
+
+    private void DetachLiquidBackdrop()
+    {
+        if (_liquidBackdropHost is not null && _liquidGlassBackdrop is not null)
+        {
+            _liquidBackdropHost.Children.Remove(_liquidGlassBackdrop);
+        }
+
+        // LiquidGlassSurface.OnDetachedFromVisualTree permanently disposes its internal
+        // LiquidGlassBlurEngine (_disposed = true). Discard the detached instance so
+        // re-attaching creates a fresh LiquidGlassSurface with an active blur engine.
+        _liquidGlassBackdrop = null;
+    }
+
+    private static LiquidGlassSurface CreateLiquidGlassBackdrop()
+    {
+        return new LiquidGlassSurface
+        {
+            IsHitTestVisible = false,
+            IsInteractive = false,
+            CornerSmoothing = 0.70,
+            BlurEdge = true,
+            GlareAngle = -45.0,
+            ShadowIntensity = 0.0
+        };
+    }
+
+    private void ApplyMonochromeCinemaParameters(LiquidGlassSurface surface, GlassTransparencyMode mode)
+    {
+        bool isLight = ActualThemeVariant == ThemeVariant.Light;
+        double effectiveBlurRadius = mode switch
+        {
+            GlassTransparencyMode.Transparent => 0.0,
+            GlassTransparencyMode.Frosted => 40.0,
+            _ => isLight ? 12.0 : 8.0
+        };
+
+        surface.CornerRadius = CornerRadius;
+        surface.CornerSmoothing = 0.70;
+        surface.BlurEdge = true;
+
+        if (isLight)
+        {
+            if (surface.Preset != LiquidGlassPreset.Subtle)
             {
-                return;
+                surface.Preset = LiquidGlassPreset.Subtle;
             }
 
-            _backdropLayer.BackdropEffect = new BlurEffect { Radius = effectiveRadius };
+            surface.BlurRadius = effectiveBlurRadius;
+            surface.IndexOfRefraction = 1.40;
+            surface.Dispersion = 5.0;
+            surface.Tint = FinalLightTint;
+            surface.RefractionThickness = 7.0;
+            surface.RefractionDistance = 0.070;
+            surface.FresnelIntensity = 0.10;
+            surface.GlareIntensity = 0.36;
+            surface.DarkEdgeIntensity = 0.36;
         }
-        else if (_backdropLayer.BackdropEffect is not null)
+        else
         {
-            _backdropLayer.BackdropEffect = null;
+            if (surface.Preset != LiquidGlassPreset.Dark)
+            {
+                surface.Preset = LiquidGlassPreset.Dark;
+            }
+
+            surface.BlurRadius = effectiveBlurRadius;
+            surface.IndexOfRefraction = 1.20;
+            surface.Dispersion = 5.0;
+            surface.Tint = FinalDarkTint;
+            surface.RefractionThickness = 10.0;
+            surface.RefractionDistance = 0.122;
+            surface.FresnelIntensity = 0.30;
+            surface.GlareIntensity = 0.36;
+            surface.DarkEdgeIntensity = 0.26;
         }
     }
 }

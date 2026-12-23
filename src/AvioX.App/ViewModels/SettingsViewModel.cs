@@ -111,7 +111,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private AppTheme _appTheme;
 
     [ObservableProperty]
-    private bool _enableLiveBlur;
+    private GlassTransparencyMode _glassTransparency;
 
     [ObservableProperty]
     private double _controlsAutoHideSeconds;
@@ -234,6 +234,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public bool IsThemeLight => AppTheme == AppTheme.Light;
     public bool IsThemeSystem => AppTheme == AppTheme.System;
 
+    public bool IsTransparencyOff => GlassTransparency == GlassTransparencyMode.Off;
+    public bool IsTransparencyTransparent => GlassTransparency == GlassTransparencyMode.Transparent;
+    public bool IsTransparencyDefault => GlassTransparency == GlassTransparencyMode.Default;
+    public bool IsTransparencyFrosted => GlassTransparency == GlassTransparencyMode.Frosted;
+
     public bool IsAutoHideNever => ControlsAutoHideSeconds <= 0.0;
     public bool IsAutoHide15 => Math.Abs(ControlsAutoHideSeconds - 1.5) < 0.01;
     public bool IsAutoHide25 => Math.Abs(ControlsAutoHideSeconds - 2.5) < 0.01;
@@ -297,7 +302,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             SubtitleFontScalePercent = SubtitleFontScalePercent,
             SubtitleVerticalMarginPercent = SubtitleVerticalMarginPercent,
             AppTheme = AppTheme,
-            EnableLiveBlur = EnableLiveBlur,
+            GlassTransparency = GlassTransparency,
             ControlsAutoHideSeconds = ControlsAutoHideSeconds,
             ShowChapterMarkers = ShowChapterMarkers,
             WindowResizeBehavior = WindowResizeBehavior,
@@ -436,7 +441,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             SubtitleVerticalMarginPercent = normalized.SubtitleVerticalMarginPercent;
 
             AppTheme = normalized.AppTheme;
-            EnableLiveBlur = normalized.EnableLiveBlur;
+            GlassTransparency = normalized.GlassTransparency;
             ControlsAutoHideSeconds = normalized.ControlsAutoHideSeconds;
             ShowChapterMarkers = normalized.ShowChapterMarkers;
             WindowResizeBehavior = normalized.WindowResizeBehavior;
@@ -476,7 +481,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HasUpdateStatusMessage));
     }
 
-    partial void OnEnableLiveBlurChanged(bool value) => PersistIfInteractive();
+    partial void OnGlassTransparencyChanged(GlassTransparencyMode value)
+    {
+        OnPropertyChanged(nameof(IsTransparencyOff));
+        OnPropertyChanged(nameof(IsTransparencyTransparent));
+        OnPropertyChanged(nameof(IsTransparencyDefault));
+        OnPropertyChanged(nameof(IsTransparencyFrosted));
+        PersistIfInteractive();
+    }
 
     partial void OnControlsAutoHideSecondsChanged(double value)
     {

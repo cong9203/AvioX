@@ -15,40 +15,17 @@
         <Panel Name="PART_RootPanel"
                TextOptions.TextRenderingMode="Antialias"
                TextOptions.TextHintingMode="None">
-          <!-- Parent Border pushes a native RoundedRect clip BEFORE PART_BackdropLayer's BackdropEffect runs,
-               eliminating rectangular bottom-corner bleed and per-frame RectangleGeometry allocations. -->
-          <Border Name="PART_BackdropClipHost"
+          <!-- Optical Liquid Glass backdrop host: attached ONLY when :blur-enabled so hidden HUD incurs 0 snapshots/draws -->
+          <Panel Name="PART_LiquidBackdropHost"
+                 IsHitTestVisible="False" />
+
+          <!-- Solid Monochrome Cinema fallback surface when Live Blur is OFF or detached -->
+          <Border Name="PART_SolidFallbackLayer"
+                  Background="{TemplateBinding Background}"
                   CornerRadius="{TemplateBinding CornerRadius}"
-                  ClipToBounds="True"
-                  IsHitTestVisible="False">
-            <Panel>
-              <!-- 1. Pure Backdrop Blur (transparent fill so LiquidGlassEffectLayer lifts/refracts raw blurred video) -->
-              <Border Name="PART_BackdropLayer"
-                      Background="Transparent"
-                      CornerRadius="{TemplateBinding CornerRadius}"
-                      IsHitTestVisible="False" />
+                  IsHitTestVisible="False" />
 
-              <!-- 2. Liquid Glass Skia vibrancy + brightness lift + optical edge refraction (active when :blur-enabled) -->
-              <controls:LiquidGlassEffectLayer Name="PART_LiquidEffectLayer"
-                                               CornerRadius="{TemplateBinding CornerRadius}"
-                                               IsHitTestVisible="False" />
-
-              <!-- 3. Translucent SurfaceOpacity tint layer painted ABOVE LiquidGlassEffectLayer -->
-              <Border Name="PART_TintLayer"
-                      Background="{TemplateBinding Background}"
-                      CornerRadius="{TemplateBinding CornerRadius}"
-                      IsHitTestVisible="False" />
-
-              <!-- 4. Upper-surface liquid sheen overlay -->
-              <Border Name="PART_SheenLayer"
-                      Background="{DynamicResource GlassSheenBrush}"
-                      Opacity="{DynamicResource GlassSheenOpacity}"
-                      CornerRadius="{TemplateBinding CornerRadius}"
-                      IsHitTestVisible="False" />
-            </Panel>
-          </Border>
-
-          <!-- Unclipped chrome layer: two-layer drop shadow + directional specular rim border + content -->
+          <!-- Unclipped chrome layer: drop shadow + subtle directional rim border + content -->
           <Border Name="PART_ChromeBorder"
                   Background="Transparent"
                   BorderBrush="{TemplateBinding BorderBrush}"
@@ -70,6 +47,10 @@
       <Setter Property="Background" Value="{DynamicResource GlassSurfaceBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource GlassBorderBrush}" />
       <Setter Property="BlurRadius" Value="{DynamicResource GlassBlurRadius}" />
+    </Style>
+
+    <Style Selector="^:blur-enabled /template/ Border#PART_SolidFallbackLayer">
+      <Setter Property="IsVisible" Value="False" />
     </Style>
   </ControlTheme>
 </ResourceDictionary>

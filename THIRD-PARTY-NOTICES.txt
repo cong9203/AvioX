@@ -73,3 +73,10 @@ Notes:   AvioX loads libmpv-2.dll dynamically at runtime via P/Invoke.
 Version: 1.2.161
 License: MIT License
 Project: https://velopack.io / https://github.com/velopack/velopack
+
+-------------------------------------------------------------------------------
+9. LiquidGlassAvaloniaUI
+-------------------------------------------------------------------------------
+Version: 1.2.0
+License: MIT License
+Project: https://github.com/KaranocaVe/LiquidGlassAvaloniaUI

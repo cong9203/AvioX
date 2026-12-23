@@ -114,7 +114,7 @@ public sealed class MpvMediaEngineShutdownTests : IDisposable
     {
         string resumePath = Path.Combine(_tempDir, "resume-blur.json");
         using JsonPlaybackResumeStore resumeStore = new(resumePath);
-        InMemorySettingsStore settingsStore = new(AppSettings.Default with { EnableLiveBlur = true });
+        InMemorySettingsStore settingsStore = new(AppSettings.Default with { GlassTransparency = GlassTransparencyMode.Default });
         FakeMediaEngine fakeEngine = new(
             new LocalFileSource(Path.Combine(_tempDir, "clip.mp4")),
             position: TimeSpan.FromSeconds(10),
@@ -131,11 +131,11 @@ public sealed class MpvMediaEngineShutdownTests : IDisposable
         Assert.True(vm.IsOverlayMenuBlurEnabled);
         Assert.True(vm.AutoHide.IsPopupOpen);
 
-        vm.IsLiveBlurEnabled = false;
+        vm.GlassTransparency = GlassTransparencyMode.Off;
         Assert.False(vm.IsOverlayMenuBlurEnabled);
         Assert.False(vm.IsPlaybackBlurEnabled);
 
-        vm.IsLiveBlurEnabled = true;
+        vm.GlassTransparency = GlassTransparencyMode.Frosted;
         Assert.True(vm.IsOverlayMenuBlurEnabled);
 
         vm.IsOverlayMenuOpen = false;
@@ -211,7 +211,7 @@ public sealed class MpvMediaEngineShutdownTests : IDisposable
     {
         string resumePath = Path.Combine(_tempDir, "resume-blur-settings.json");
         using JsonPlaybackResumeStore resumeStore = new(resumePath);
-        InMemorySettingsStore store = new(AppSettings.Default with { EnableLiveBlur = true });
+        InMemorySettingsStore store = new(AppSettings.Default with { GlassTransparency = GlassTransparencyMode.Default });
         FakeMediaEngine fakeEngine = new(null, TimeSpan.Zero, TimeSpan.Zero);
         PlaylistController playlist = new(new EmptyDirectoryScanner());
 
@@ -237,8 +237,8 @@ public sealed class MpvMediaEngineShutdownTests : IDisposable
         Assert.True(vm.IsTitleBarBlurEnabled);
         Assert.True(vm.IsPlaybackBlurEnabled);
 
-        // Disabling Live Blur in Settings detaches blur immediately.
-        vm.IsLiveBlurEnabled = false;
+        // Disabling Transparency in Settings detaches glass immediately.
+        vm.GlassTransparency = GlassTransparencyMode.Off;
         Assert.False(vm.IsTitleBarBlurEnabled);
         Assert.False(vm.IsPlaybackBlurEnabled);
 
