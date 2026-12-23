@@ -231,9 +231,12 @@ public sealed class JsonSettingsStore : ISettingsStore, IDisposable
             parsed = parsed with { GlassTransparency = GlassTransparencyMode.Off };
         }
 
-        if (parsed.RenderingBackend == RenderingBackend.Wgl)
+        // Rendering Backend picker was removed from Settings UI; migrate any legacy persisted
+        // WGL/ANGLE value to native D3D11 so upgraded users are never trapped on ANGLE
+        // (explicit overrides remain available via CLI --backend=d3d11|angle|wgl).
+        if (parsed.RenderingBackend != RenderingBackend.D3D11)
         {
-            parsed = parsed with { RenderingBackend = RenderingBackend.Angle };
+            parsed = parsed with { RenderingBackend = RenderingBackend.D3D11 };
         }
 
         return parsed.Normalize();

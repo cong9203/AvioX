@@ -282,7 +282,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             SeekStepSeconds = SeekStepSeconds,
             EndOfPlaybackAction = EndOfPlaybackAction,
             PauseOnMinimize = PauseOnMinimize,
-            RenderingBackend = RenderingBackend.Angle,
+            RenderingBackend = _settingsStore.Current.RenderingBackend,
             HardwareDecodingMode = HardwareDecodingMode,
             HdrToneMapping = HdrToneMapping,
             HdrComputePeak = HdrComputePeak,

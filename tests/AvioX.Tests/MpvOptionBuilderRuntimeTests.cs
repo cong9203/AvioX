@@ -54,8 +54,10 @@ public sealed class MpvOptionBuilderRuntimeTests
     [Theory]
     [InlineData(HardwareDecodingMode.AutoSafe, RenderingBackend.Wgl, "d3d11va-copy")]
     [InlineData(HardwareDecodingMode.AutoSafe, RenderingBackend.Angle, "auto-safe")]
+    [InlineData(HardwareDecodingMode.AutoSafe, RenderingBackend.D3D11, "auto-safe")]
     [InlineData(HardwareDecodingMode.Software, RenderingBackend.Wgl, "no")]
     [InlineData(HardwareDecodingMode.Software, RenderingBackend.Angle, "no")]
+    [InlineData(HardwareDecodingMode.Software, RenderingBackend.D3D11, "no")]
     public void BuildRuntimePropertiesMapsHwdecByModeAndRenderingBackend(
         HardwareDecodingMode mode,
         RenderingBackend activeBackend,

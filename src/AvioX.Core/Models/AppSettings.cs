@@ -15,7 +15,7 @@ public sealed record AppSettings
     public bool PauseOnMinimize { get; init; } = true;
 
     // Video & Audio (7)
-    public RenderingBackend RenderingBackend { get; init; } = RenderingBackend.Angle;
+    public RenderingBackend RenderingBackend { get; init; } = RenderingBackend.D3D11;
     public HardwareDecodingMode HardwareDecodingMode { get; init; } = HardwareDecodingMode.AutoSafe;
     public HdrToneMapping HdrToneMapping { get; init; } = HdrToneMapping.Bt2390;
     public bool HdrComputePeak { get; init; } = true;
@@ -76,7 +76,7 @@ public sealed record AppSettings
                 : EndOfPlaybackAction.PlayNext,
             RenderingBackend = Enum.IsDefined(RenderingBackend)
                 ? RenderingBackend
-                : RenderingBackend.Angle,
+                : RenderingBackend.D3D11,
             HardwareDecodingMode = Enum.IsDefined(HardwareDecodingMode)
                 ? HardwareDecodingMode
                 : HardwareDecodingMode.AutoSafe,

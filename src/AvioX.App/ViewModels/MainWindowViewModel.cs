@@ -228,7 +228,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _showSpeedBadge = settings.ShowSpeedBadge;
         _showResolutionBadge = settings.ShowResolutionBadge;
         _showHdrBadge = settings.ShowHdrBadge;
-        _activeBackendLabel = App.ActiveRenderingBackend == RenderingBackend.Angle ? "ANGLE" : "WGL";
+        _activeBackendLabel = RenderingBackendResolver.ToDisplayLabel(App.ActiveRenderingBackend);
 
         _autoHideController = new AutoHideController
         {
@@ -1156,6 +1156,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             await MoveNextTrackAsync(isAutoAdvance: true);
         }
+    }
+
+    public void UpdateActiveRenderingBackend(RenderingBackend backend)
+    {
+        ActiveBackendLabel = RenderingBackendResolver.ToDisplayLabel(backend);
     }
 
     public void ToggleStatsOverlay()

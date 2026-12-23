@@ -33,5 +33,6 @@
   <ItemGroup>
     <ProjectReference Include="..\AvioX.Core\AvioX.Core.csproj" />
     <ProjectReference Include="..\AvioX.Media.Mpv\AvioX.Media.Mpv.csproj" />
+    <InternalsVisibleTo Include="AvioX.Tests" />
   </ItemGroup>
 </Project>

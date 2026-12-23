@@ -61,7 +61,9 @@ internal enum MpvRenderParamType
     AdvancedControl = 10,
     NextFrameInfo = 11,
     BlockForTargetTime = 12,
-    SkipRendering = 13
+    SkipRendering = 13,
+    D3D11InitParams = 21,
+    D3D11Fbo = 22
 }
 
 [Flags]
@@ -158,4 +160,16 @@ internal struct MpvOpenGlFbo
     public int W;
     public int H;
     public int InternalFormat;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct MpvD3D11InitParams
+{
+    public nint Device;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct MpvD3D11Fbo
+{
+    public nint Tex;
 }

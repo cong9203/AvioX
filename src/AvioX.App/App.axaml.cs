@@ -18,7 +18,7 @@ public sealed partial class App : Application
 {
     private ServiceProvider? _serviceProvider;
 
-    public static RenderingBackend ActiveRenderingBackend { get; set; } = RenderingBackend.Angle;
+    public static RenderingBackend ActiveRenderingBackend { get; set; } = RenderingBackend.D3D11;
 
     public static JsonSettingsStore? BootstrapSettingsStore { get; set; }
 

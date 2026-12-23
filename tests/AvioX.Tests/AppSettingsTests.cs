@@ -18,7 +18,7 @@ public sealed class AppSettingsTests
         Assert.True(settings.PauseOnMinimize);
 
         // Video & Audio (7)
-        Assert.Equal(RenderingBackend.Angle, settings.RenderingBackend);
+        Assert.Equal(RenderingBackend.D3D11, settings.RenderingBackend);
         Assert.Equal(HardwareDecodingMode.AutoSafe, settings.HardwareDecodingMode);
         Assert.Equal(HdrToneMapping.Bt2390, settings.HdrToneMapping);
         Assert.True(settings.HdrComputePeak);
@@ -58,6 +58,7 @@ public sealed class AppSettingsTests
             SubtitleVerticalMarginPercent = -10,
             ControlsAutoHideSeconds = -5,
             GlassTransparency = (GlassTransparencyMode)99,
+            RenderingBackend = (RenderingBackend)99,
             PreferredAudioLanguages = "  eng,jpn  ",
             PreferredSubtitleLanguages = "  vie,eng  "
         };
@@ -71,6 +72,7 @@ public sealed class AppSettingsTests
         Assert.Equal(AppSettings.MinSubtitleVerticalMarginPercent, normalized.SubtitleVerticalMarginPercent);
         Assert.Equal(0, normalized.ControlsAutoHideSeconds);
         Assert.Equal(GlassTransparencyMode.Default, normalized.GlassTransparency);
+        Assert.Equal(RenderingBackend.D3D11, normalized.RenderingBackend);
         Assert.Equal("eng,jpn", normalized.PreferredAudioLanguages);
         Assert.Equal("vie,eng", normalized.PreferredSubtitleLanguages);
     }

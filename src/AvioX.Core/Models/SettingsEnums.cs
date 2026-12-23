@@ -10,7 +10,8 @@ public enum EndOfPlaybackAction
 public enum RenderingBackend
 {
     Wgl = 0,
-    Angle = 1
+    Angle = 1,
+    D3D11 = 2
 }
 
 public enum HardwareDecodingMode

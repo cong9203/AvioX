@@ -9,13 +9,13 @@ This document describes the architecture of **AvioX**, a minimalist Windows x64 
 AvioX is designed around three core engineering principles:
 
 1. **Strict Layer Isolation:** Pure `.NET 11` domain logic (`AvioX.Core`) has zero UI, Win32, Velopack, or `libmpv` dependencies.
-2. **CI Purity:** The entire xUnit v3 test suite (**199 tests**) runs cleanly on Windows CI without `libmpv-2.dll`, network access, or live Windows Registry writes.
+2. **CI Purity:** The entire xUnit v3 test suite (**259 tests**) runs cleanly on Windows CI without `libmpv-2.dll`, network access, or live Windows Registry writes.
 3. **Deterministic `< 1s` Lifecycle:** Startup avoids single-frame white flashes via DWM cloaking, and close/restart paths deterministically flush settings, tear down `libmpv`, and release single-instance IPC before exit.
 
 ```mermaid
 flowchart TD
     App["AvioX.App<br/>(Avalonia 12.2.2 UI, DI Root, Win32/DWM, Velopack)"]
-    Mpv["AvioX.Media.Mpv<br/>(libmpv P/Invoke, OpenGL Render Host)"]
+    Mpv["AvioX.Media.Mpv<br/>(libmpv P/Invoke, D3D11 & OpenGL Render Host)"]
     Core["AvioX.Core<br/>(Pure .NET 11 Domain, State Machines, Storage)"]
     Tests["AvioX.Tests<br/>(xUnit v3 on Microsoft.Testing.Platform)"]
 
@@ -35,10 +35,10 @@ flowchart TD
 
 | Project | Path | Responsibilities |
 | :--- | :--- | :--- |
-| **AvioX.Core** | `src/AvioX.Core` | Pure `.NET 11` abstractions (`IMediaEngine`, `IMediaSource`, `IPlaylistService`, `IResumeStore`, `ISettingsStore`, `IUpdateService`, `IFileAssociationService`), models (`AppSettings`, `ChapterInfo`, `MediaTrack`, `PlaybackState`, `PlaylistItem`, `ResumeEntry`, `TrackType`), state machines/controllers (`AutoHideController`, `ChapterNavigator`, `AbLoopStateMachine`, `PlaylistController`), formatters (`TimeFormatter`, `VideoBadgeFormatter`, `MediaFileFormats`), `FileAssociationSpec`, and atomic JSON stores (`JsonSettingsStore`, `JsonPlaybackResumeStore`). |
-| **AvioX.Media.Mpv** | `src/AvioX.Media.Mpv` | Source-generated `[LibraryImport]` P/Invoke bindings to `libmpv-2.dll` (`LibMpvNative`, `LibMpvTypes`, `MpvHandle`, `MpvRenderContextHandle`), `MpvMediaEngine`, `MpvOptionBuilder`, `MpvNodeParser`, `IMpvRenderHost`, and graceful `MpvLibraryNotFoundException` handling. |
-| **AvioX.App** | `src/AvioX.App` | Avalonia `12.2.2` Zero-Theme Base desktop shell (`MainWindow`, floating islands, `AvioSettingsOverlay`), Monochrome Cinema design system (`src/AvioX.App/DesignSystem/`), `MpvVideoView` OpenGL control, DI composition root (`Microsoft.Extensions.DependencyInjection 10.0.0`), `Win32WindowHelper`, `SingleInstanceIpcService`, `AppUpdateService` (`Velopack 1.2.161`), and `FileAssociationService`. |
-| **AvioX.Tests** | `tests/AvioX.Tests` | xUnit v3 (`3.2.2`) test suite on `Microsoft.Testing.Platform` covering settings normalization/backward compatibility, `MpvOptionBuilder` initial/runtime options and audio filters, shutdown safety, `GlRenderPipelineTests`, `AutoHideController`, `ChapterNavigator`, `AbLoopStateMachine`, `PlaylistController`, `SingleInstanceIpcService`, `FileAssociationSpec`, `SettingsViewModel` update states, and app/icon/font asset integrity. |
+| **AvioX.Core** | `src/AvioX.Core` | Pure `.NET 11` abstractions (`IMediaEngine`, `IMediaSource`, `IPlaylistService`, `IResumeStore`, `ISettingsStore`, `IUpdateService`, `IFileAssociationService`), models (`AppSettings`, `RenderingBackend`, `RenderingBackendResolver`, `ChapterInfo`, `MediaTrack`, `PlaybackState`, `PlaybackStatsSnapshot`, `PlaylistItem`, `ResumeEntry`, `TrackType`), state machines/controllers (`AutoHideController`, `ChapterNavigator`, `AbLoopStateMachine`, `PlaylistController`), formatters (`TimeFormatter`, `VideoBadgeFormatter`, `MediaFileFormats`, `MpvVersionFormatter`), `FileAssociationSpec`, and atomic JSON stores (`JsonSettingsStore`, `JsonPlaybackResumeStore`). |
+| **AvioX.Media.Mpv** | `src/AvioX.Media.Mpv` | Source-generated `[LibraryImport]` P/Invoke bindings to `libmpv-2.dll` (`LibMpvNative`, `LibMpvTypes`, `MpvHandle`, `MpvRenderContextHandle`) covering both native `MPV_RENDER_API_TYPE_D3D11` (`mpv 0.42.0+` / Client API `2.6`) and OpenGL render contexts, `MpvMediaEngine`, `MpvOptionBuilder`, `MpvNodeParser`, `IMpvRenderHost`, and graceful `MpvLibraryNotFoundException` handling. |
+| **AvioX.App** | `src/AvioX.App` | Avalonia `12.2.2` Zero-Theme Base desktop shell (`MainWindow`, floating islands, `AvioStatsOverlay`, `AvioSettingsOverlay`), Monochrome Cinema design system (`src/AvioX.App/DesignSystem/`), `MpvD3D11VideoView` (`ICompositionGpuInterop` + `CompositionDrawingSurface` + `D3D11SharedSurfacePool` + zero-dependency `D3D11NativeInterop`), intact `MpvVideoView` OpenGL/ANGLE fallback control, DI composition root (`Microsoft.Extensions.DependencyInjection 10.0.0`), `Win32WindowHelper`, `SingleInstanceIpcService`, `AppUpdateService` (`Velopack 1.2.161`), and `FileAssociationService`. |
+| **AvioX.Tests** | `tests/AvioX.Tests` | xUnit v3 (`3.2.2`) test suite on `Microsoft.Testing.Platform` covering settings normalization/backward compatibility, `RenderingBackendResolverTests`, `MpvD3D11InteropTests`, `MpvOptionBuilder` initial/runtime options and audio filters, shutdown safety, `GlRenderPipelineTests`, `AutoHideController`, `ChapterNavigator`, `AbLoopStateMachine`, `PlaylistController`, `SingleInstanceIpcService`, `FileAssociationSpec`, `SettingsViewModel` update states, and app/icon/font asset integrity. |
 
 ---
 
@@ -47,10 +47,10 @@ flowchart TD
 ### Startup Sequence (`src/AvioX.App/Program.cs`)
 1. **Velopack Lifecycle Hooks First:** `VelopackApp.Build()` runs before IPC, Avalonia, or `libmpv` initialization. On Windows, it wires `try/catch`-guarded `OnAfterUpdateFastCallback` (`FileAssociationService.RefreshIfRegisteredSafe`) and `OnBeforeUninstallFastCallback` (`FileAssociationService.UnregisterSafe`).
 2. **Single-Instance Named Pipe IPC (`SingleInstanceIpcService`):** Unless `--new-instance` is passed, AvioX attempts to forward CLI file paths (UTF-8 JSON over a `PipeOptions.CurrentUserOnly` Named Pipe) to an existing primary instance and exits with `0` if forwarded. Otherwise, it starts listening as the primary instance.
-3. **Settings & Rendering Backend Resolution:** `JsonSettingsStore.LoadSync()` reads `%APPDATA%\AvioX\settings.json` synchronously and resolves `RenderingBackend` (`WGL` default, overridable via `--backend=wgl|angle`).
+3. **Settings & Rendering Backend Resolution:** `JsonSettingsStore.LoadSync()` reads `%APPDATA%\AvioX\settings.json` synchronously (migrating legacy `"Wgl"` / `0` and `"Angle"` / `1` persisted values to `D3D11` so upgraded users are never trapped on `ANGLE`) and resolves `RenderingBackend` via `RenderingBackendResolver.Resolve(...)` (`D3D11` default, overridable via `--backend=d3d11|angle|wgl`).
 4. **Avalonia Bootstrap:** Configures `AppBuilder` with `.UsePlatformDetect()` and ordered `Win32PlatformOptions.RenderingMode`:
-   - `WGL` (default): `[Wgl, AngleEgl, Software]`
-   - `ANGLE`: `[AngleEgl, Wgl, Software]`
+   - `D3D11` (default) & `ANGLE`: `[AngleEgl, Wgl, Software]` (ANGLE enables Avalonia `12.2.2` `ICompositionGpuInterop` D3D11 shared-texture import and allows zero-restart runtime fallback to `MpvVideoView`)
+   - `WGL`: `[Wgl, AngleEgl, Software]`
 
 ### Anti-Flash Startup & Atomic Close (`src/AvioX.App/Views/MainWindow.axaml.cs`)
 - **Startup:** `Win32WindowHelper.ApplyInitialThemeBackground`, `ApplyImmersiveDarkMode` (`DWMWA_USE_IMMERSIVE_DARK_MODE`), and `SetCloaked(this, true)` (`DWMWA_CLOAK`) run as soon as the native handle is available (guarded by `!_initialUncloakCompleted && !_shutdownPrepared`). The window uncloaks cleanly via nested `RequestAnimationFrame` after frame 1 commits, backed by a bounded `200ms` `_uncloakFallbackTimer` so it can never remain hidden.
@@ -62,11 +62,17 @@ flowchart TD
 
 ## 4. Media Playback & Rendering Pipeline
 
-- **OpenGL Compositor Bridge (`src/AvioX.App/Controls/MpvVideoView.cs`):** Inherits from Avalonia's `OpenGlControlBase` (no `NativeControlHost`) so `GlassSurface` `BackdropEffect` blur composites cleanly over playing video. `OnOpenGlRender` synchronizes `gl.Viewport(0, 0, pixelWidth, pixelHeight)` using cached `RenderScaling` and isolates `libmpv` from Avalonia's shared swapchain framebuffer:
+- **Native D3D11 Compositor Bridge (Default — `src/AvioX.App/Controls/MpvD3D11VideoView.cs`):**
+  - Renders `libmpv` directly via **`MPV_RENDER_API_TYPE_D3D11`** (`mpv 0.42.0+` / Client API `2.6`) on an adapter-LUID-matched `ID3D11Device` (`D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT`, zero external DirectX NuGet packages via `[LibraryImport]` + `unsafe` COM vtable calls in `D3D11NativeInterop.cs`) with zero-copy `d3d11va` (`hwdec=auto-safe`).
+  - Double-buffers shared `DXGI_FORMAT_R8G8B8A8_UNORM` textures (`D3D11SharedSurfacePool.cs`) synchronized with `IDXGIKeyedMutex` (NT handle preferred via `D3D11TextureNtHandle`, falling back to `D3D11TextureGlobalSharedHandle`), imported into Avalonia `12.2.2` via `ICompositionGpuInterop` and presented into `CompositionDrawingSurface` + `CompositionSurfaceVisual` (`ElementComposition.SetElementChildVisual`).
+  - **Zero Airspace + Liquid Glass:** `CompositionSurfaceVisual` draws directly into Avalonia's Skia `SKCanvas` (identical compositor path to `OpenGlControlBase`), invalidating dirty rects on every `UpdateWithKeyedMutexAsync` so `LiquidGlassAvaloniaUI` (`BackdropEffect`) blurs and refracts live video.
+  - **Idle RAM Release & Atomic Teardown:** Releases shared 4K textures when returning to the idle canvas (`SetMediaActive(false)` / `ReleaseIdleSurfaces()`) and tears down in strict reverse order (visual -> surface -> bounded drain of imported images -> `mpv_render_context_free` -> D3D11 context/device).
+  - **Automatic In-Process Fallback to `ANGLE`:** Any D3D11 device, interop, shared-texture, keyed-mutex (`WAIT_ABANDONED` / repeated `WAIT_TIMEOUT`), or `UpdateWithKeyedMutexAsync` failure cleanly detaches `MpvD3D11VideoView`, notifies `IMpvRenderHost.NotifyBackendFallback(RenderingBackend.Angle)` and `MainWindowViewModel.UpdateActiveRenderingBackend(RenderingBackend.Angle)` (updating `AvioStatsOverlay` to `ANGLE`), and mounts `MpvVideoView` on Avalonia's already-running `AngleEgl` session with zero restart and zero black screen.
+- **OpenGL/ANGLE Compositor Bridge (`src/AvioX.App/Controls/MpvVideoView.cs`):** Preserved completely intact for `--backend=angle|wgl` and automatic D3D11 fallback. Inherits from Avalonia's `OpenGlControlBase` (no `NativeControlHost`) so `GlassSurface` `BackdropEffect` blur composites cleanly over playing video. `OnOpenGlRender` synchronizes `gl.Viewport(0, 0, pixelWidth, pixelHeight)` using cached `RenderScaling` and isolates `libmpv` from Avalonia's shared swapchain framebuffer:
   - **`GlRenderStateHelper`:** Resets dirty Skia GL/GLES state (raster, mask, blend, and pixel-unpack state) before `libmpv` renders and before blitting.
   - **`OffscreenVideoFbo`:** Isolates `libmpv` into a physical-viewport offscreen FBO and blits 1:1 to Avalonia's framebuffer (`glBlitFramebuffer` or textured quad fallback).
   - **`IMpvRenderHost.ShouldRenderFrame()`:** Triggers `mpv_render_context_render` only on `MPV_RENDER_UPDATE_FRAME`, FBO create/resize, or explicit redraw (`Initialize`/`FileLoaded`/`PlaybackRestart`).
-  - **Backend Selection (`v0.2.7`):** Still allows `WGL` (`d3d11va-copy`) / `ANGLE` (`auto-safe`) switching in Settings and `--backend=wgl|angle`; locking `ANGLE` default & hiding `WGL` in UI is planned for `v0.2.8`.
+  - **Hardware Decoding Mapping:** `D3D11` and `ANGLE` use zero-copy `auto-safe` (`d3d11va`); `WGL` uses copy-back `d3d11va-copy` to avoid `WGL_NV_DX_interop2` stalls.
 - **Decoupled `libmpv` Engine (`src/AvioX.Media.Mpv/MpvMediaEngine.cs`):**
   - Strictly invokes `libmpv` commands via structured `argv` arrays (`mpv_command_async`) — never command strings.
   - Runs a dedicated background `mpv_wait_event` thread (`AvioX.MpvEvents`) observing playback state, `time-pos` (throttled/coalesced), `duration`, `volume`, `mute`, `speed`, `track-list`, `chapter-list`, `video-params/*` (resolution & HDR metadata), `media-title`, and `hwdec-current`.

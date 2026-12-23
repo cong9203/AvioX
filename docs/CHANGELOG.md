@@ -5,6 +5,14 @@ All notable changes to **AvioX** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Native `MPV_RENDER_API_TYPE_D3D11` Rendering Backend (Default for `v0.3.0`):**
+  - Added source-generated `[LibraryImport]` bindings for `mpv 0.42.0+` (Client API `2.6`) D3D11 render contexts (`MPV_RENDER_API_TYPE_D3D11`, `MPV_RENDER_PARAM_D3D11_INIT_PARAMS`, `MPV_RENDER_PARAM_D3D11_FBO`) in `AvioX.Media.Mpv`.
+  - Implemented zero-airspace `MpvD3D11VideoView` using Avalonia `12.2.2` `ICompositionGpuInterop` + `CompositionDrawingSurface` + `CompositionSurfaceVisual`, zero-dependency `[LibraryImport]` D3D11/DXGI interop (`D3D11NativeInterop`), and double-buffered `IDXGIKeyedMutex` shared surfaces (`D3D11SharedSurfacePool`) with full `LiquidGlassAvaloniaUI` live backdrop refraction/blur and idle 4K VRAM release.
+  - Added `RenderingBackend.D3D11` (default, migrating legacy persisted `"Wgl"`/`"Angle"` settings to `D3D11` while preserving CLI `--backend=d3d11|angle|wgl` overrides), automatic zero-restart runtime fallback to `ANGLE` (`MpvVideoView`), and live `AvioStatsOverlay` backend label updates.
+
 ## [0.2.7] - 2026-12-22
 
 ### Fixed

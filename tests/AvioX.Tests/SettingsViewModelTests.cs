@@ -52,7 +52,7 @@ public sealed class SettingsViewModelTests
         Assert.Equal(EndOfPlaybackAction.Repeat, saved.EndOfPlaybackAction);
         Assert.False(saved.PauseOnMinimize);
 
-        Assert.Equal(RenderingBackend.Angle, saved.RenderingBackend);
+        Assert.Equal(RenderingBackend.D3D11, saved.RenderingBackend);
         Assert.Equal(HardwareDecodingMode.Software, saved.HardwareDecodingMode);
         Assert.Equal(HdrToneMapping.Spline, saved.HdrToneMapping);
         Assert.False(saved.HdrComputePeak);
@@ -197,6 +197,23 @@ public sealed class SettingsViewModelTests
         Assert.False(vm.IsLicensesViewerOpen);
     }
 
+    [Theory]
+    [InlineData(RenderingBackend.D3D11)]
+    [InlineData(RenderingBackend.Angle)]
+    public async Task SavingUnrelatedSettingsPreservesConfiguredRenderingBackend(RenderingBackend configuredBackend)
+    {
+        InMemorySettingsStore store = new(AppSettings.Default with { RenderingBackend = configuredBackend });
+        SettingsViewModel vm = new(store)
+        {
+            SeekStepSeconds = 10
+        };
+
+        await vm.SaveCurrentAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(configuredBackend, store.Current.RenderingBackend);
+        Assert.Equal(10, store.Current.SeekStepSeconds);
+    }
+
     private sealed class StubMediaEngine : IMediaEngine
     {
         public PlaybackState State => PlaybackState.Idle;
@@ -248,7 +265,12 @@ public sealed class SettingsViewModelTests
 
     private sealed class InMemorySettingsStore : ISettingsStore
     {
-        public AppSettings Current { get; private set; } = AppSettings.Default;
+        public InMemorySettingsStore(AppSettings? initial = null)
+        {
+            Current = (initial ?? AppSettings.Default).Normalize();
+        }
+
+        public AppSettings Current { get; private set; }
 
         public event EventHandler<AppSettings>? SettingsChanged;
 

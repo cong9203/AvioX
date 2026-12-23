@@ -27,10 +27,10 @@
             IsHitTestVisible="False"
             IsVisible="{Binding HasActiveMedia}" />
 
-    <!-- Full-Bleed OpenGL libmpv Video Surface (stays attached for frame-1 init and mpv-version query) -->
-    <appControls:MpvVideoView x:Name="VideoView"
-                              HorizontalAlignment="Stretch"
-                              VerticalAlignment="Stretch" />
+    <!-- Full-Bleed libmpv Video Surface Host (D3D11 CompositionDrawingSurface or ANGLE/WGL OpenGlControlBase) -->
+    <Grid x:Name="VideoSurfaceHost"
+          HorizontalAlignment="Stretch"
+          VerticalAlignment="Stretch" />
 
     <!-- Opaque Idle Canvas Backdrop (#F4F4F6 in Light mode, #0B0B0C in Dark mode) -->
     <Border x:Name="IdleCanvasBackdrop"

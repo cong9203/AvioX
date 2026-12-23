@@ -13,7 +13,7 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
     private const double PositionEmitIntervalMs = 50.0;
 
     private readonly ISettingsStore _settingsStore;
-    private readonly RenderingBackend _activeRenderingBackend;
+    private int _activeRenderingBackend;
     private readonly Lock _lifecycleLock = new();
     private readonly Lock _renderLock = new();
 
@@ -62,14 +62,16 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
     private long _lastPositionEmitTimestamp;
     private double _lastEmittedPositionSeconds = double.NaN;
 
-    public MpvMediaEngine(ISettingsStore settingsStore, RenderingBackend activeRenderingBackend = RenderingBackend.Wgl)
+    public MpvMediaEngine(ISettingsStore settingsStore, RenderingBackend activeRenderingBackend = RenderingBackend.D3D11)
     {
         ArgumentNullException.ThrowIfNull(settingsStore);
         _settingsStore = settingsStore;
-        _activeRenderingBackend = activeRenderingBackend;
+        _activeRenderingBackend = (int)activeRenderingBackend;
     }
 
     public bool IsInitialized => _isInitialized;
+
+    public RenderingBackend ActiveRenderingBackend => (RenderingBackend)Volatile.Read(ref _activeRenderingBackend);
 
     public PlaybackState State => _state;
 
@@ -204,6 +206,99 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
         }
     }
 
+    public void InitializeD3D11(nint d3d11Device)
+    {
+        if (d3d11Device == nint.Zero)
+        {
+            throw new ArgumentException("D3D11 device pointer cannot be null.", nameof(d3d11Device));
+        }
+
+        if (_disposed || _disposing || _shuttingDown)
+        {
+            return;
+        }
+
+        EnsureEngineCreated();
+
+        ulong apiVersion = LibMpvNative.ClientApiVersion();
+        if (apiVersion < LibMpvNative.MinimumD3D11ClientApiVersion)
+        {
+            ulong major = apiVersion >> 16;
+            ulong minor = apiVersion & 0xFFFF;
+            throw new NotSupportedException(
+                $"libmpv client API {major}.{minor} does not support MPV_RENDER_API_TYPE_D3D11 (requires 2.6+ / mpv 0.42.0+).");
+        }
+
+        bool initializedNow = false;
+        lock (_renderLock)
+        {
+            if (_isInitialized || _mpvHandle is null || _mpvHandle.IsInvalid)
+            {
+                return;
+            }
+
+            _managedGetProcAddress = null;
+            _nativeGetProcAddressDelegate = null;
+            _nativeRenderUpdateDelegate = OnRenderUpdateCallback;
+
+            nint apiTypePtr = Marshal.StringToCoTaskMemUTF8(LibMpvNative.D3D11ApiType);
+            try
+            {
+                MpvD3D11InitParams d3d11InitParams = new()
+                {
+                    Device = d3d11Device
+                };
+
+                MpvRenderParam* renderParams = stackalloc MpvRenderParam[3];
+                renderParams[0] = new MpvRenderParam
+                {
+                    Type = MpvRenderParamType.ApiType,
+                    Data = apiTypePtr
+                };
+                renderParams[1] = new MpvRenderParam
+                {
+                    Type = MpvRenderParamType.D3D11InitParams,
+                    Data = (nint)(&d3d11InitParams)
+                };
+                renderParams[2] = new MpvRenderParam
+                {
+                    Type = MpvRenderParamType.Invalid,
+                    Data = nint.Zero
+                };
+
+                int status = LibMpvNative.RenderContextCreate(
+                    out nint renderCtxPtr,
+                    _mpvHandle.DangerousGetHandle(),
+                    renderParams);
+
+                if (status < 0 || renderCtxPtr == nint.Zero)
+                {
+                    _nativeRenderUpdateDelegate = null;
+                    throw new InvalidOperationException(
+                        $"Failed to create libmpv D3D11 render context: {LibMpvNative.GetErrorString(status)}");
+                }
+
+                _renderContext = new MpvRenderContextHandle(renderCtxPtr);
+
+                nint updateCallbackPtr = Marshal.GetFunctionPointerForDelegate(_nativeRenderUpdateDelegate);
+                LibMpvNative.RenderContextSetUpdateCallback(renderCtxPtr, updateCallbackPtr, nint.Zero);
+
+                _isInitialized = true;
+                initializedNow = true;
+            }
+            finally
+            {
+                Marshal.ZeroFreeCoTaskMemUTF8(apiTypePtr);
+            }
+        }
+
+        if (initializedNow && !_disposing && !_shuttingDown)
+        {
+            RenderInitialized?.Invoke(this, EventArgs.Empty);
+            RequestRedraw();
+        }
+    }
+
     public bool ShouldRenderFrame()
     {
         if (!_isInitialized || _disposing || _shuttingDown)
@@ -284,6 +379,77 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
             };
 
             _ = LibMpvNative.RenderContextRender(ctx, renderParams);
+        }
+    }
+
+    public void RenderD3D11(nint d3d11Texture2D)
+    {
+        if (!_isInitialized || _disposing || _shuttingDown || d3d11Texture2D == nint.Zero)
+        {
+            return;
+        }
+
+        lock (_renderLock)
+        {
+            if (_renderContext is null || _renderContext.IsInvalid || _renderContext.IsClosed)
+            {
+                return;
+            }
+
+            nint ctx = _renderContext.DangerousGetHandle();
+
+            // D3D11 textures use top-left origin matching PlatformGraphicsExternalImageProperties.TopLeftOrigin = true.
+            MpvD3D11Fbo fbo = new()
+            {
+                Tex = d3d11Texture2D
+            };
+
+            int blockForTargetTime = 0;
+
+            MpvRenderParam* renderParams = stackalloc MpvRenderParam[3];
+            renderParams[0] = new MpvRenderParam
+            {
+                Type = MpvRenderParamType.D3D11Fbo,
+                Data = (nint)(&fbo)
+            };
+            renderParams[1] = new MpvRenderParam
+            {
+                Type = MpvRenderParamType.BlockForTargetTime,
+                Data = (nint)(&blockForTargetTime)
+            };
+            renderParams[2] = new MpvRenderParam
+            {
+                Type = MpvRenderParamType.Invalid,
+                Data = nint.Zero
+            };
+
+            _ = LibMpvNative.RenderContextRender(ctx, renderParams);
+        }
+    }
+
+    public void NotifyBackendFallback(RenderingBackend fallbackBackend)
+    {
+        RenderingBackend normalized = Enum.IsDefined(fallbackBackend)
+            ? fallbackBackend
+            : RenderingBackend.Angle;
+
+        RenderingBackend previous = (RenderingBackend)Interlocked.Exchange(
+            ref _activeRenderingBackend,
+            (int)normalized);
+
+        if (previous == normalized)
+        {
+            return;
+        }
+
+        Trace.WriteLine(
+            $"[AvioX.Mpv] Active rendering backend switched via fallback: {previous} -> {normalized}.");
+
+        if (TryGetNativeHandle(out nint ctx))
+        {
+            AppSettings settings = _settingsStore.Current.Normalize();
+            string hwdec = MpvOptionBuilder.ResolveHardwareDecodingOption(settings.HardwareDecodingMode, normalized);
+            _ = LibMpvNative.SetPropertyString(ctx, "hwdec", hwdec);
         }
     }
 
@@ -579,7 +745,7 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
         AppSettings normalized = settings.Normalize();
         IReadOnlyDictionary<string, string> runtimeProps = MpvOptionBuilder.BuildRuntimeProperties(
             normalized,
-            _activeRenderingBackend);
+            ActiveRenderingBackend);
         foreach (KeyValuePair<string, string> prop in runtimeProps)
         {
             _ = LibMpvNative.SetPropertyString(ctx, prop.Key, prop.Value);
@@ -751,9 +917,10 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
             try
             {
                 AppSettings initialSettings = _settingsStore.Current.Normalize();
+                RenderingBackend activeBackend = ActiveRenderingBackend;
                 IReadOnlyDictionary<string, string> options = MpvOptionBuilder.BuildInitialOptions(
                     initialSettings,
-                    _activeRenderingBackend);
+                    activeBackend);
                 if (options.TryGetValue("gpu-shader-cache-dir", out string? shaderCacheDir) &&
                     !string.IsNullOrWhiteSpace(shaderCacheDir))
                 {
@@ -773,7 +940,7 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
                 }
 
                 Trace.WriteLine(
-                    $"[AvioX.Mpv] Configured libmpv (backend={_activeRenderingBackend}, hwdec={options["hwdec"]}).");
+                    $"[AvioX.Mpv] Configured libmpv (backend={activeBackend}, hwdec={options["hwdec"]}).");
 
                 _stableVolumeApplied = initialSettings.EnableStableVolume;
 
@@ -1058,7 +1225,7 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
                 {
                     _activeHardwareDecoder = normalizedHwdec;
                     Trace.WriteLine(
-                        $"[AvioX.Mpv] hwdec-current={normalizedHwdec ?? "<none>"} (backend={_activeRenderingBackend}, active={hwActive})");
+                        $"[AvioX.Mpv] hwdec-current={normalizedHwdec ?? "<none>"} (backend={ActiveRenderingBackend}, active={hwActive})");
                 }
 
                 if (_isHardwareDecodingActive != hwActive)

@@ -143,6 +143,38 @@ public sealed class MpvMediaEngineShutdownTests : IDisposable
         Assert.False(vm.AutoHide.IsPopupOpen);
     }
 
+    [Fact]
+    public void UpdateActiveRenderingBackendUpdatesStatsOverlayLabelOnFallback()
+    {
+        RenderingBackend previous = AvioX.App.App.ActiveRenderingBackend;
+        try
+        {
+            AvioX.App.App.ActiveRenderingBackend = RenderingBackend.D3D11;
+            string resumePath = Path.Combine(_tempDir, "resume-backend-label.json");
+            using JsonPlaybackResumeStore resumeStore = new(resumePath);
+            InMemorySettingsStore settingsStore = new(AppSettings.Default);
+            FakeMediaEngine fakeEngine = new(
+                new LocalFileSource(Path.Combine(_tempDir, "clip.mp4")),
+                position: TimeSpan.Zero,
+                duration: TimeSpan.FromSeconds(60));
+            PlaylistController playlist = new(new EmptyDirectoryScanner());
+
+            using MainWindowViewModel vm = new(settingsStore, fakeEngine, playlist, resumeStore);
+
+            Assert.Equal("D3D11", vm.ActiveBackendLabel);
+
+            vm.UpdateActiveRenderingBackend(RenderingBackend.Angle);
+            Assert.Equal("ANGLE", vm.ActiveBackendLabel);
+
+            vm.UpdateActiveRenderingBackend(RenderingBackend.Wgl);
+            Assert.Equal("WGL", vm.ActiveBackendLabel);
+        }
+        finally
+        {
+            AvioX.App.App.ActiveRenderingBackend = previous;
+        }
+    }
+
     [Theory]
     [InlineData("d3d11va", true)]
     [InlineData("d3d11va-copy", true)]

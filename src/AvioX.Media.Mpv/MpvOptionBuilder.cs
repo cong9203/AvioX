@@ -50,7 +50,7 @@ public static class MpvOptionBuilder
             ["gpu-shader-cache"] = "yes",
             ["gpu-shader-cache-dir"] = GetDefaultShaderCacheDirectory(),
 
-            // Hardware decoding (copy-back on WGL to avoid WGL_NV_DX_interop2 stalls; auto-safe zero-copy on ANGLE)
+            // Hardware decoding (copy-back on WGL to avoid WGL_NV_DX_interop2 stalls; auto-safe zero-copy on D3D11/ANGLE)
             ["hwdec"] = ResolveHardwareDecodingOption(normalized.HardwareDecodingMode, activeBackend),
 
             // HDR-to-SDR tone mapping
@@ -201,7 +201,7 @@ public static class MpvOptionBuilder
             return "no";
         }
 
-        return activeBackend == RenderingBackend.Angle
+        return activeBackend is RenderingBackend.D3D11 or RenderingBackend.Angle
             ? "auto-safe"
             : "d3d11va-copy";
     }

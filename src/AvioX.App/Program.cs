@@ -49,14 +49,14 @@ internal static class Program
 
     public static AppBuilder BuildAvaloniaApp()
     {
-        return BuildAvaloniaApp(RenderingBackend.Angle);
+        return BuildAvaloniaApp(RenderingBackend.D3D11);
     }
 
     private static AppBuilder BuildAvaloniaApp(RenderingBackend backend)
     {
         IReadOnlyList<Win32RenderingMode> renderingModes = backend switch
         {
-            RenderingBackend.Angle =>
+            RenderingBackend.D3D11 or RenderingBackend.Angle =>
             [
                 Win32RenderingMode.AngleEgl,
                 Win32RenderingMode.Wgl,
@@ -80,24 +80,7 @@ internal static class Program
 
     private static RenderingBackend ResolveRenderingBackend(string[] args, RenderingBackend configuredBackend)
     {
-        foreach (string arg in args)
-        {
-            if (arg.StartsWith("--backend=", StringComparison.OrdinalIgnoreCase))
-            {
-                string value = arg["--backend=".Length..].Trim();
-                if (string.Equals(value, "angle", StringComparison.OrdinalIgnoreCase))
-                {
-                    return RenderingBackend.Angle;
-                }
-
-                if (string.Equals(value, "wgl", StringComparison.OrdinalIgnoreCase))
-                {
-                    return RenderingBackend.Wgl;
-                }
-            }
-        }
-
-        return configuredBackend;
+        return RenderingBackendResolver.Resolve(args, configuredBackend);
     }
 
     private static bool HasFlag(string[] args, string flag)

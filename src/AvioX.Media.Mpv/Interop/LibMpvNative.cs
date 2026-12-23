@@ -8,6 +8,13 @@ internal static unsafe partial class LibMpvNative
 
     public const string OpenGlApiType = "opengl";
 
+    public const string D3D11ApiType = "d3d11";
+
+    public const ulong MinimumD3D11ClientApiVersion = (2UL << 16) | 6UL;
+
+    [LibraryImport(LibraryName, EntryPoint = "mpv_client_api_version")]
+    public static partial ulong ClientApiVersion();
+
     [LibraryImport(LibraryName, EntryPoint = "mpv_create")]
     public static partial nint Create();
 

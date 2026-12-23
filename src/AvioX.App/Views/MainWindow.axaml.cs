@@ -13,6 +13,7 @@ using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using AvioX.App.Controls;
 using AvioX.App.DesignSystem.Controls;
 using AvioX.App.Services;
 using AvioX.App.ViewModels;
@@ -90,6 +91,9 @@ public sealed partial class MainWindow : Window, IDisposable
     private bool _shutdownPrepared;
     private bool _initialUncloakCompleted;
     private bool _backgroundUpdateCheckStarted;
+    private MpvVideoView? _glVideoView;
+    private MpvD3D11VideoView? _d3d11VideoView;
+    private bool _fallbackToAngleCompleted;
 
     public MainWindow()
     {
@@ -179,9 +183,7 @@ public sealed partial class MainWindow : Window, IDisposable
             paths => Dispatcher.UIThread.Post(() => _ = OpenPathsAndRedrawAsync(paths)));
         DataContext = viewModel;
 
-        VideoView.RenderHost = renderHost;
-        VideoView.NativeLibraryMissing += OnNativeLibraryMissing;
-        VideoView.RenderInitializationFailed += OnRenderInitializationFailed;
+        MountVideoSurface(App.ActiveRenderingBackend);
         renderHost.RenderInitialized += OnRenderHostInitialized;
 
         viewModel.VideoSizeAvailable += OnVideoSizeAvailable;
@@ -339,8 +341,7 @@ public sealed partial class MainWindow : Window, IDisposable
         PointerExited -= OnWindowPointerExited;
         RemoveHandler(KeyDownEvent, OnPreviewKeyDown);
 
-        VideoView.NativeLibraryMissing -= OnNativeLibraryMissing;
-        VideoView.RenderInitializationFailed -= OnRenderInitializationFailed;
+        DetachVideoSurfaces();
 
         if (_renderHost is not null)
         {
@@ -866,6 +867,86 @@ public sealed partial class MainWindow : Window, IDisposable
         _viewModel?.ReportRenderError(message);
     }
 
+    private void OnD3D11FallbackToAngleRequested(object? sender, string reason)
+    {
+        if (_shutdownPrepared || _fallbackToAngleCompleted)
+        {
+            return;
+        }
+
+        _fallbackToAngleCompleted = true;
+        Trace.WriteLine($"[AvioX] Falling back from native D3D11 to ANGLE: {reason}");
+
+        App.ActiveRenderingBackend = RenderingBackend.Angle;
+        DetachVideoSurfaces();
+        _renderHost?.NotifyBackendFallback(RenderingBackend.Angle);
+        _viewModel?.UpdateActiveRenderingBackend(RenderingBackend.Angle);
+        MountVideoSurface(RenderingBackend.Angle);
+    }
+
+    private void MountVideoSurface(RenderingBackend backend)
+    {
+        DetachVideoSurfaces();
+
+        if (_renderHost is null)
+        {
+            return;
+        }
+
+        if (backend == RenderingBackend.D3D11)
+        {
+            MpvD3D11VideoView d3d11View = new()
+            {
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                VerticalAlignment = VerticalAlignment.Stretch,
+                RenderHost = _renderHost
+            };
+            d3d11View.SetMediaActive(_viewModel?.HasActiveMedia == true);
+            d3d11View.NativeLibraryMissing += OnNativeLibraryMissing;
+            d3d11View.FallbackToAngleRequested += OnD3D11FallbackToAngleRequested;
+            _d3d11VideoView = d3d11View;
+            VideoSurfaceHost.Children.Add(d3d11View);
+            return;
+        }
+
+        MpvVideoView glView = new()
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            RenderHost = _renderHost
+        };
+        glView.NativeLibraryMissing += OnNativeLibraryMissing;
+        glView.RenderInitializationFailed += OnRenderInitializationFailed;
+        _glVideoView = glView;
+        VideoSurfaceHost.Children.Add(glView);
+    }
+
+    private void DetachVideoSurfaces()
+    {
+        if (_d3d11VideoView is not null)
+        {
+            _d3d11VideoView.NativeLibraryMissing -= OnNativeLibraryMissing;
+            _d3d11VideoView.FallbackToAngleRequested -= OnD3D11FallbackToAngleRequested;
+            _d3d11VideoView.Dispose();
+            _d3d11VideoView = null;
+        }
+
+        if (_glVideoView is not null)
+        {
+            _glVideoView.NativeLibraryMissing -= OnNativeLibraryMissing;
+            _glVideoView.RenderInitializationFailed -= OnRenderInitializationFailed;
+            _glVideoView = null;
+        }
+
+        VideoSurfaceHost.Children.Clear();
+    }
+
+    private void RequestVideoImmediateRedraw()
+    {
+        _d3d11VideoView?.RequestImmediateRedraw();
+        _glVideoView?.RequestImmediateRedraw();
+    }
+
     private void OnIdleOpenVideoClick(object? sender, RoutedEventArgs e)
     {
         _ = OpenVideoPickerAsync();
@@ -1157,7 +1238,7 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             if (!_shutdownPrepared)
             {
-                VideoView.RequestImmediateRedraw();
+                RequestVideoImmediateRedraw();
             }
         }, DispatcherPriority.Render);
     }
@@ -1172,7 +1253,7 @@ public sealed partial class MainWindow : Window, IDisposable
         await _viewModel.OpenPathsAsync(paths);
         if (!_shutdownPrepared)
         {
-            VideoView.RequestImmediateRedraw();
+            RequestVideoImmediateRedraw();
         }
     }
 
@@ -1290,7 +1371,7 @@ public sealed partial class MainWindow : Window, IDisposable
             throw;
         }
 
-        VideoView.RequestImmediateRedraw();
+        RequestVideoImmediateRedraw();
 
         if (_fullscreenTransitionGeneration == generation)
         {
@@ -1307,7 +1388,7 @@ public sealed partial class MainWindow : Window, IDisposable
         Win32WindowHelper.ApplyImmersiveDarkMode(this);
         Win32WindowHelper.ApplyWindowCornerPreference(this);
         Win32WindowHelper.SetTransitionsDisabled(this, disabled: false);
-        VideoView.RequestImmediateRedraw();
+        RequestVideoImmediateRedraw();
     }
 
     private void RestoreFullscreenTransitionGuard()
@@ -1358,7 +1439,7 @@ public sealed partial class MainWindow : Window, IDisposable
         }
 
         TitleBarIsland.UpdateMaximizeRestoreIcon(isMaximized);
-        VideoView.RequestImmediateRedraw();
+        RequestVideoImmediateRedraw();
 
         Win32WindowHelper.ApplyWindowCornerPreference(this);
         if (!isFullscreen && !_isFullscreenTransitionInProgress)
@@ -2311,7 +2392,11 @@ public sealed partial class MainWindow : Window, IDisposable
             return;
         }
 
-        if (e.PropertyName == nameof(MainWindowViewModel.IsPlaybackIslandVisible))
+        if (e.PropertyName == nameof(MainWindowViewModel.HasActiveMedia))
+        {
+            _d3d11VideoView?.SetMediaActive(_viewModel.HasActiveMedia);
+        }
+        else if (e.PropertyName == nameof(MainWindowViewModel.IsPlaybackIslandVisible))
         {
             PlaybackIsland.IsVisible = _viewModel.IsPlaybackIslandVisible &&
                                        (_viewModel.AreControlsVisible || PlaybackIsland.Opacity > 0.001);

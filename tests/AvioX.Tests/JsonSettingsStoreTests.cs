@@ -39,7 +39,7 @@ public sealed class JsonSettingsStoreTests : IDisposable
             SeekStepSeconds = 15,
             EndOfPlaybackAction = EndOfPlaybackAction.Repeat,
             PauseOnMinimize = false,
-            RenderingBackend = RenderingBackend.Angle,
+            RenderingBackend = RenderingBackend.D3D11,
             HardwareDecodingMode = HardwareDecodingMode.Software,
             HdrToneMapping = HdrToneMapping.Spline,
             HdrComputePeak = false,
@@ -71,7 +71,7 @@ public sealed class JsonSettingsStoreTests : IDisposable
         Assert.Empty(Directory.GetFiles(_tempDir, "*.tmp"));
 
         string rawJson = await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken);
-        Assert.Contains("\"RenderingBackend\": \"Angle\"", rawJson, StringComparison.Ordinal);
+        Assert.Contains("\"RenderingBackend\": \"D3D11\"", rawJson, StringComparison.Ordinal);
         Assert.Contains("\"HdrToneMapping\": \"Spline\"", rawJson, StringComparison.Ordinal);
         Assert.Contains("\"HdrComputePeak\": false", rawJson, StringComparison.Ordinal);
         Assert.Contains("\"GlassTransparency\": \"Frosted\"", rawJson, StringComparison.Ordinal);
@@ -115,7 +115,7 @@ public sealed class JsonSettingsStoreTests : IDisposable
         JsonSettingsStore store = new(path);
         AppSettings loaded = await store.LoadAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(RenderingBackend.Angle, loaded.RenderingBackend);
+        Assert.Equal(RenderingBackend.D3D11, loaded.RenderingBackend);
         Assert.Equal(AppTheme.Light, loaded.AppTheme);
         Assert.Equal(GlassTransparencyMode.Off, loaded.GlassTransparency);
         Assert.False(loaded.EnableStableVolume);
@@ -162,7 +162,7 @@ public sealed class JsonSettingsStoreTests : IDisposable
         AppSettings loaded = await store.LoadAsync(TestContext.Current.CancellationToken);
 
         Assert.False(loaded.EnableStableVolume);
-        Assert.Equal(RenderingBackend.Angle, loaded.RenderingBackend);
+        Assert.Equal(RenderingBackend.D3D11, loaded.RenderingBackend);
         Assert.True(loaded.HdrComputePeak);
         Assert.Equal(AppTheme.Dark, loaded.AppTheme);
         Assert.Equal(GlassTransparencyMode.Default, loaded.GlassTransparency);
@@ -266,17 +266,40 @@ public sealed class JsonSettingsStoreTests : IDisposable
     [InlineData("{ \"RenderingBackend\": \"Wgl\" }")]
     [InlineData("{ \"RenderingBackend\": \"wgl\" }")]
     [InlineData("{ \"RenderingBackend\": 0 }")]
-    public async Task LoadMigratesLegacyWglRenderingBackendToAngle(string json)
+    [InlineData("{ \"RenderingBackend\": \"Angle\" }")]
+    [InlineData("{ \"RenderingBackend\": \"angle\" }")]
+    [InlineData("{ \"RenderingBackend\": 1 }")]
+    public async Task LoadMigratesLegacyWglAndAngleRenderingBackendsToD3D11(string json)
     {
-        string path = Path.Combine(_tempDir, $"migrate-wgl-{Guid.NewGuid():N}.json");
+        string path = Path.Combine(_tempDir, $"migrate-backend-{Guid.NewGuid():N}.json");
         await File.WriteAllTextAsync(path, json, TestContext.Current.CancellationToken);
 
         using JsonSettingsStore store = new(path);
         AppSettings asyncLoaded = await store.LoadAsync(TestContext.Current.CancellationToken);
         AppSettings syncLoaded = store.LoadSync();
 
-        Assert.Equal(RenderingBackend.Angle, asyncLoaded.RenderingBackend);
-        Assert.Equal(RenderingBackend.Angle, syncLoaded.RenderingBackend);
+        Assert.Equal(RenderingBackend.D3D11, asyncLoaded.RenderingBackend);
+        Assert.Equal(RenderingBackend.D3D11, syncLoaded.RenderingBackend);
+    }
+
+    [Fact]
+    public async Task SaveAndLoadRoundTripsD3D11RenderingBackend()
+    {
+        string path = Path.Combine(_tempDir, "backend-d3d11.json");
+        using JsonSettingsStore store = new(path);
+
+        AppSettings expected = AppSettings.Default with { RenderingBackend = RenderingBackend.D3D11 };
+        await store.SaveAsync(expected, TestContext.Current.CancellationToken);
+
+        string rawJson = await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken);
+        Assert.Contains("\"RenderingBackend\": \"D3D11\"", rawJson, StringComparison.Ordinal);
+
+        using JsonSettingsStore reloadStore = new(path);
+        AppSettings asyncLoaded = await reloadStore.LoadAsync(TestContext.Current.CancellationToken);
+        AppSettings syncLoaded = reloadStore.LoadSync();
+
+        Assert.Equal(RenderingBackend.D3D11, asyncLoaded.RenderingBackend);
+        Assert.Equal(RenderingBackend.D3D11, syncLoaded.RenderingBackend);
     }
 
     public void Dispose()
