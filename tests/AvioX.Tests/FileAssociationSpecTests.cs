@@ -30,7 +30,17 @@ public sealed class FileAssociationSpecTests
             FileAssociationSpec.BuildRegistrationStringEntries(exePath, iconPath);
 
         Assert.Contains(entries, e =>
+            e.SubKey == FileAssociationSpec.ProgIdKey &&
+            e.ValueName == "TypeOverlay" &&
+            e.ValueData == $"\"{iconPath}\",0");
+
+        Assert.Contains(entries, e =>
             e.SubKey == FileAssociationSpec.ProgIdKey + @"\DefaultIcon" &&
+            e.ValueData == $"\"{iconPath}\",0");
+
+        Assert.Contains(entries, e =>
+            e.SubKey == FileAssociationSpec.AppRegistrationKey &&
+            e.ValueName == "TypeOverlay" &&
             e.ValueData == $"\"{iconPath}\",0");
 
         Assert.Contains(entries, e =>

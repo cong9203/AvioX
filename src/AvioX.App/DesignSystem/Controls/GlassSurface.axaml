@@ -13,6 +13,7 @@
     <Setter Property="Template">
       <ControlTemplate>
         <Panel Name="PART_RootPanel"
+               RenderOptions.RequiresFullOpacityHandling="True"
                TextOptions.TextRenderingMode="Antialias"
                TextOptions.TextHintingMode="None">
           <!-- Optical Liquid Glass backdrop host: attached ONLY when :blur-enabled so hidden HUD incurs 0 snapshots/draws -->

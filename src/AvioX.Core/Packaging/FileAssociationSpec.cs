@@ -62,10 +62,12 @@ public static class FileAssociationSpec
         List<RegistryStringEntry> entries =
         [
             new(ProgIdKey, string.Empty, ProgIdDescription),
+            new(ProgIdKey, "TypeOverlay", defaultIcon),
             new(ProgIdKey + @"\DefaultIcon", string.Empty, defaultIcon),
             new(ProgIdKey + @"\shell\open\command", string.Empty, openCommand),
 
             new(AppRegistrationKey, "FriendlyAppName", AppName),
+            new(AppRegistrationKey, "TypeOverlay", defaultIcon),
             new(AppRegistrationKey + @"\DefaultIcon", string.Empty, defaultIcon),
             new(AppRegistrationKey + @"\shell\open\command", string.Empty, openCommand),
 

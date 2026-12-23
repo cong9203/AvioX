@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using AvioX.Core.Playlist;
 using Material.Icons;
 
@@ -7,6 +8,8 @@ namespace AvioX.App.Views.Controls;
 
 public sealed partial class AvioPlaylistDrawer : UserControl
 {
+    private static readonly BitmapCache AnimationBitmapCache = new();
+
     public AvioPlaylistDrawer()
     {
         InitializeComponent();
@@ -25,6 +28,11 @@ public sealed partial class AvioPlaylistDrawer : UserControl
         RepeatIcon.Kind = repeatMode == RepeatMode.RepeatOne
             ? MaterialIconKind.RepeatOnce
             : MaterialIconKind.Repeat;
+    }
+
+    public void SetAnimationCacheEnabled(bool enabled)
+    {
+        DrawerContentGrid.CacheMode = enabled ? AnimationBitmapCache : null;
     }
 
     private void OnCloseClick(object? sender, RoutedEventArgs e)

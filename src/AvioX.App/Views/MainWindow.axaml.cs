@@ -3,12 +3,12 @@ using System.Diagnostics;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
-using Avalonia.Media.Transformation;
 using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
@@ -33,6 +33,29 @@ public sealed partial class MainWindow : Window, IDisposable
     private static readonly Cursor HiddenCursor = new(StandardCursorType.None);
     private static readonly double[] SpeedPresets = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 
+    private enum TuneMenuPage
+    {
+        Main,
+        Speed,
+        Audio
+    }
+
+    private const double ControlsFadeInDurationMs = 180.0;
+    private const double ControlsFadeOutDurationMs = 200.0;
+    private const double PlaylistDrawerOpenDurationMs = 180.0;
+    private const double PlaylistDrawerCloseDurationMs = 160.0;
+    private const double PlaylistDrawerSlideOffsetX = 18.0;
+    private const double WarmupOpacityEpsilon = 0.002;
+    private const double OverlayMenuOpenDurationMs = 180.0;
+    private const double OverlayMenuCloseDurationMs = 150.0;
+    private const double OverlayMenuOpenOffsetY = 10.0;
+    private const double OverlayMenuCloseOffsetY = 8.0;
+    private const double OverlayMenuClosedScale = 0.96;
+    private const double TuneSubmenuDurationMs = 150.0;
+    private const double TuneSubmenuSlideOffsetX = 16.0;
+    private const double StatusPillFadeInDurationMs = 120.0;
+    private const double StatusPillFadeOutDurationMs = 150.0;
+
     private readonly MainWindowViewModel? _viewModel;
     private readonly IMpvRenderHost? _renderHost;
     private readonly SingleInstanceIpcService? _ipcService;
@@ -40,17 +63,29 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly Func<SettingsViewModel>? _settingsViewModelFactory;
     private readonly DeferredMediaOpener? _deferredMediaOpener;
     private readonly DispatcherTimer _autoHideTimer;
-    private readonly DispatcherTimer _blurDetachTimer;
     private readonly DispatcherTimer _fullscreenSettleTimer;
     private readonly DispatcherTimer _uncloakFallbackTimer;
     private readonly DispatcherTimer _statusPillTimer;
+    private readonly DispatcherTimer _videoClickPlayPauseTimer;
     private readonly InWindowTooltipController _tooltipController;
+    private readonly TranslateTransform _playlistDrawerTranslate = new(PlaylistDrawerSlideOffsetX, 0.0);
+    private readonly ScaleTransform _overlayMenuScale = new(OverlayMenuClosedScale, OverlayMenuClosedScale);
+    private readonly TranslateTransform _overlayMenuTranslate = new(0.0, OverlayMenuOpenOffsetY);
+    private readonly TranslateTransform _overlaySubmenuTranslate = new(0.0, 0.0);
     private Bitmap? _idleBrandLogoBitmap;
     private WindowState _preFullscreenState = WindowState.Normal;
     private bool _isFullscreenTransitionInProgress;
     private int _fullscreenTransitionGeneration;
+    private int _controlsFadeGeneration;
+    private bool? _lastAppliedControlsVisible;
+    private int _playlistDrawerAnimGeneration;
+    private int _overlayMenuAnimGeneration;
+    private int _tuneSubmenuAnimGeneration;
+    private int _statusPillAnimGeneration;
     private int _hoveredIslandCount;
     private PlaybackOverlayMenuKind? _activeOverlayMenuKind;
+    private TuneMenuPage _activeTunePage = TuneMenuPage.Main;
+    private bool _isOverlayMenuClosing;
     private bool _shutdownPrepared;
     private bool _initialUncloakCompleted;
     private bool _backgroundUpdateCheckStarted;
@@ -67,14 +102,6 @@ public sealed partial class MainWindow : Window, IDisposable
             Interval = TimeSpan.FromMilliseconds(100)
         };
         _autoHideTimer.Tick += OnAutoHideTimerTick;
-
-        // Strictly exceeds the 200ms Opacity DoubleTransition on TitleBarIsland / PlaybackIsland by 30ms
-        // so GlassSurface keeps live BackdropEffect intact throughout fade-out and detaches at Opacity == 0.
-        _blurDetachTimer = new DispatcherTimer
-        {
-            Interval = TimeSpan.FromMilliseconds(230)
-        };
-        _blurDetachTimer.Tick += OnBlurDetachTimerTick;
 
         // Bounded settle timer so DWMWA_TRANSITIONS_FORCEDISABLED stays active across Win32's
         // intermediate SWP_FRAMECHANGED steps during Fullscreen enter/exit, then reliably restores 0.
@@ -95,6 +122,19 @@ public sealed partial class MainWindow : Window, IDisposable
             Interval = TimeSpan.FromMilliseconds(1800)
         };
         _statusPillTimer.Tick += OnStatusPillTimerTick;
+
+        _videoClickPlayPauseTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(200)
+        };
+        _videoClickPlayPauseTimer.Tick += OnVideoClickPlayPauseTimerTick;
+
+        PlaylistDrawer.RenderTransform = _playlistDrawerTranslate;
+        TransformGroup overlayMenuTransform = new();
+        overlayMenuTransform.Children.Add(_overlayMenuScale);
+        overlayMenuTransform.Children.Add(_overlayMenuTranslate);
+        OverlayMenuSurface.RenderTransform = overlayMenuTransform;
+        OverlayMenuItemsPanel.RenderTransform = _overlaySubmenuTranslate;
 
         _tooltipController = new InWindowTooltipController(this, RootGrid, InWindowTooltip, InWindowTooltipText);
         SettingsOverlay.CloseRequested += OnSettingsOverlayCloseRequested;
@@ -244,11 +284,17 @@ public sealed partial class MainWindow : Window, IDisposable
         }
 
         _shutdownPrepared = true;
+        _controlsFadeGeneration++;
+        _playlistDrawerAnimGeneration++;
+        _overlayMenuAnimGeneration++;
+        _tuneSubmenuAnimGeneration++;
+        _statusPillAnimGeneration++;
         _autoHideTimer.Stop();
-        _blurDetachTimer.Stop();
+        _statusPillTimer.Stop();
+        _videoClickPlayPauseTimer.Stop();
         RestoreFullscreenTransitionGuard();
         _tooltipController.Hide();
-        CloseOverlayMenu();
+        CloseOverlayMenu(immediate: true);
         CloseSettingsOverlay(immediate: true);
 
         // Capture plain immutable resume data on UI thread before halting libmpv and persisting off-context.
@@ -268,14 +314,14 @@ public sealed partial class MainWindow : Window, IDisposable
     {
         _autoHideTimer.Stop();
         _autoHideTimer.Tick -= OnAutoHideTimerTick;
-        _blurDetachTimer.Stop();
-        _blurDetachTimer.Tick -= OnBlurDetachTimerTick;
         _fullscreenSettleTimer.Stop();
         _fullscreenSettleTimer.Tick -= OnFullscreenSettleTimerTick;
         _uncloakFallbackTimer.Stop();
         _uncloakFallbackTimer.Tick -= OnUncloakFallbackTimerTick;
         _statusPillTimer.Stop();
         _statusPillTimer.Tick -= OnStatusPillTimerTick;
+        _videoClickPlayPauseTimer.Stop();
+        _videoClickPlayPauseTimer.Tick -= OnVideoClickPlayPauseTimerTick;
         SettingsOverlay.CloseRequested -= OnSettingsOverlayCloseRequested;
         SettingsOverlay.RestartRequested -= OnSettingsOverlayRestartRequested;
         SettingsOverlay.Dispose();
@@ -401,34 +447,97 @@ public sealed partial class MainWindow : Window, IDisposable
                 break;
 
             case Key.Left:
-                e.Handled = true;
-                _viewModel.AutoHide.NotifyUserActivity();
-                _ = _viewModel.SeekRelativeAsync(-_viewModel.CurrentSettings.SeekStepSeconds);
-                break;
+                {
+                    e.Handled = true;
+                    int step = _viewModel.CurrentSettings.SeekStepSeconds;
+                    bool keepHudHidden = _viewModel.IsFullscreen && !_viewModel.AreControlsVisible;
+                    if (!keepHudHidden)
+                    {
+                        _viewModel.AutoHide.NotifyUserActivity();
+                    }
+
+                    _ = _viewModel.SeekRelativeAsync(-step);
+                    if (keepHudHidden)
+                    {
+                        ShowPlaybackStatusPill($"-{step}s");
+                    }
+
+                    break;
+                }
 
             case Key.Right:
-                e.Handled = true;
-                _viewModel.AutoHide.NotifyUserActivity();
-                _ = _viewModel.SeekRelativeAsync(_viewModel.CurrentSettings.SeekStepSeconds);
-                break;
+                {
+                    e.Handled = true;
+                    int step = _viewModel.CurrentSettings.SeekStepSeconds;
+                    bool keepHudHidden = _viewModel.IsFullscreen && !_viewModel.AreControlsVisible;
+                    if (!keepHudHidden)
+                    {
+                        _viewModel.AutoHide.NotifyUserActivity();
+                    }
+
+                    _ = _viewModel.SeekRelativeAsync(step);
+                    if (keepHudHidden)
+                    {
+                        ShowPlaybackStatusPill($"+{step}s");
+                    }
+
+                    break;
+                }
 
             case Key.Up:
-                e.Handled = true;
-                _viewModel.AutoHide.NotifyUserActivity();
-                _ = _viewModel.AdjustVolumeAsync(5.0);
-                break;
+                {
+                    e.Handled = true;
+                    bool keepHudHidden = _viewModel.IsFullscreen && !_viewModel.AreControlsVisible;
+                    if (!keepHudHidden)
+                    {
+                        _viewModel.AutoHide.NotifyUserActivity();
+                    }
+
+                    _ = _viewModel.AdjustVolumeAsync(5.0);
+                    if (keepHudHidden)
+                    {
+                        ShowPlaybackStatusPill($"Volume {(int)Math.Round(_viewModel.Volume)}%");
+                    }
+
+                    break;
+                }
 
             case Key.Down:
-                e.Handled = true;
-                _viewModel.AutoHide.NotifyUserActivity();
-                _ = _viewModel.AdjustVolumeAsync(-5.0);
-                break;
+                {
+                    e.Handled = true;
+                    bool keepHudHidden = _viewModel.IsFullscreen && !_viewModel.AreControlsVisible;
+                    if (!keepHudHidden)
+                    {
+                        _viewModel.AutoHide.NotifyUserActivity();
+                    }
+
+                    _ = _viewModel.AdjustVolumeAsync(-5.0);
+                    if (keepHudHidden)
+                    {
+                        ShowPlaybackStatusPill($"Volume {(int)Math.Round(_viewModel.Volume)}%");
+                    }
+
+                    break;
+                }
 
             case Key.M:
-                e.Handled = true;
-                _viewModel.AutoHide.NotifyUserActivity();
-                _ = _viewModel.ToggleMuteAsync();
-                break;
+                {
+                    e.Handled = true;
+                    bool keepHudHidden = _viewModel.IsFullscreen && !_viewModel.AreControlsVisible;
+                    bool nextMuted = !_viewModel.IsMuted;
+                    if (!keepHudHidden)
+                    {
+                        _viewModel.AutoHide.NotifyUserActivity();
+                    }
+
+                    _ = _viewModel.ToggleMuteAsync();
+                    if (keepHudHidden)
+                    {
+                        ShowPlaybackStatusPill(nextMuted ? "Muted" : $"Volume {(int)Math.Round(_viewModel.Volume)}%");
+                    }
+
+                    break;
+                }
 
             case Key.L:
                 e.Handled = true;
@@ -682,8 +791,19 @@ public sealed partial class MainWindow : Window, IDisposable
     private void ShowPlaybackStatusPill(string message)
     {
         PlaybackStatusPillText.Text = message;
-        PlaybackStatusPill.IsVisible = true;
-        PlaybackStatusPill.Opacity = 1.0;
+        int generation = ++_statusPillAnimGeneration;
+        double startOpacity = PlaybackStatusPill.IsVisible ? PlaybackStatusPill.Opacity : 0.0;
+        if (!PlaybackStatusPill.IsVisible)
+        {
+            PlaybackStatusPill.Opacity = 0.0;
+            PlaybackStatusPill.IsVisible = true;
+        }
+
+        RunCubicEaseOutAnimation(
+            () => _statusPillAnimGeneration == generation,
+            StatusPillFadeInDurationMs,
+            eased => PlaybackStatusPill.Opacity = startOpacity + ((1.0 - startOpacity) * eased));
+
         _statusPillTimer.Stop();
         _statusPillTimer.Start();
     }
@@ -691,8 +811,22 @@ public sealed partial class MainWindow : Window, IDisposable
     private void OnStatusPillTimerTick(object? sender, EventArgs e)
     {
         _statusPillTimer.Stop();
-        PlaybackStatusPill.Opacity = 0.0;
-        PlaybackStatusPill.IsVisible = false;
+        int generation = ++_statusPillAnimGeneration;
+        if (!PlaybackStatusPill.IsVisible)
+        {
+            return;
+        }
+
+        double startOpacity = PlaybackStatusPill.Opacity;
+        RunCubicEaseOutAnimation(
+            () => _statusPillAnimGeneration == generation,
+            StatusPillFadeOutDurationMs,
+            eased => PlaybackStatusPill.Opacity = startOpacity * (1.0 - eased),
+            onCompleted: () =>
+            {
+                PlaybackStatusPill.Opacity = 0.0;
+                PlaybackStatusPill.IsVisible = false;
+            });
     }
 
     private void ToggleSettingsOverlay()
@@ -760,7 +894,8 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private void OnWindowPointerEntered(object? sender, PointerEventArgs e)
     {
-        _viewModel?.AutoHide.NotifyPointerEntered();
+        Point position = e.GetPosition(RootGrid);
+        _viewModel?.AutoHide.NotifyPointerEntered(position.Y, RootGrid.Bounds.Height);
     }
 
     private void OnWindowPointerExited(object? sender, PointerEventArgs e)
@@ -771,16 +906,40 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private void OnVideoPointerMoved(object? sender, PointerEventArgs e)
     {
-        _viewModel?.AutoHide.NotifyUserActivity();
+        Point position = e.GetPosition(RootGrid);
+        _viewModel?.AutoHide.NotifyPointerMoved(position.Y, RootGrid.Bounds.Height);
     }
 
     private void OnVideoPointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        _viewModel?.AutoHide.NotifyUserActivity();
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        _viewModel.AutoHide.NotifyUserActivity();
+
+        if (_viewModel.HasActiveMedia &&
+            e.ClickCount == 1 &&
+            e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            _videoClickPlayPauseTimer.Stop();
+            _videoClickPlayPauseTimer.Start();
+        }
+    }
+
+    private void OnVideoClickPlayPauseTimerTick(object? sender, EventArgs e)
+    {
+        _videoClickPlayPauseTimer.Stop();
+        if (_viewModel is { HasActiveMedia: true })
+        {
+            _ = _viewModel.TogglePlayPauseAsync();
+        }
     }
 
     private void OnVideoDoubleTapped(object? sender, TappedEventArgs e)
     {
+        _videoClickPlayPauseTimer.Stop();
         ToggleFullscreen();
     }
 
@@ -813,15 +972,6 @@ public sealed partial class MainWindow : Window, IDisposable
         ApplyControlsVisibility();
     }
 
-    private void OnBlurDetachTimerTick(object? sender, EventArgs e)
-    {
-        _blurDetachTimer.Stop();
-        if (_viewModel is not null && !_viewModel.AreControlsVisible)
-        {
-            _viewModel.IsControlsBlurActive = false;
-        }
-    }
-
     private void ApplyControlsVisibility()
     {
         if (_viewModel is null)
@@ -829,28 +979,186 @@ public sealed partial class MainWindow : Window, IDisposable
             return;
         }
 
+        VideoHitSurface.Cursor = _viewModel.IsCursorHidden
+            ? HiddenCursor
+            : Cursor.Default;
+
         bool visible = _viewModel.AreControlsVisible;
+        if (_lastAppliedControlsVisible is null)
+        {
+            _lastAppliedControlsVisible = visible;
+            _controlsFadeGeneration++;
+            _viewModel.IsControlsBlurActive = visible;
+            TitleBarIsland.IsVisible = visible;
+            TitleBarIsland.Opacity = visible ? 1.0 : 0.0;
+            TitleBarIsland.IsHitTestVisible = visible;
+            PlaybackIsland.IsVisible = visible && _viewModel.IsPlaybackIslandVisible;
+            PlaybackIsland.Opacity = visible ? 1.0 : 0.0;
+            PlaybackIsland.IsHitTestVisible = visible;
+            return;
+        }
+
+        if (_lastAppliedControlsVisible == visible)
+        {
+            return;
+        }
+
+        _lastAppliedControlsVisible = visible;
+        int generation = ++_controlsFadeGeneration;
+
         if (visible)
         {
-            _blurDetachTimer.Stop();
+            double startOpacity = TitleBarIsland.IsVisible ? TitleBarIsland.Opacity : 0.0;
             _viewModel.IsControlsBlurActive = true;
+            TitleBarIsland.IsVisible = true;
+            TitleBarIsland.IsHitTestVisible = true;
+            PlaybackIsland.IsVisible = _viewModel.IsPlaybackIslandVisible;
+            PlaybackIsland.IsHitTestVisible = true;
+
+            if (startOpacity <= 0.001)
+            {
+                TitleBarIsland.Opacity = 0.0;
+                PlaybackIsland.Opacity = 0.0;
+            }
+
+            double durationMs = Math.Max(60.0, ControlsFadeInDurationMs * (1.0 - startOpacity));
+            RunCubicEaseOutAnimation(
+                () => _controlsFadeGeneration == generation && _viewModel is { AreControlsVisible: true },
+                durationMs,
+                eased =>
+                {
+                    double opacity = startOpacity + ((1.0 - startOpacity) * eased);
+                    TitleBarIsland.Opacity = opacity;
+                    PlaybackIsland.Opacity = opacity;
+                });
         }
         else
         {
             _tooltipController.Hide();
-            _blurDetachTimer.Stop();
-            _blurDetachTimer.Start();
+            TitleBarIsland.IsHitTestVisible = false;
+            PlaybackIsland.IsHitTestVisible = false;
+
+            double startOpacity = TitleBarIsland.IsVisible ? TitleBarIsland.Opacity : 0.0;
+            if (startOpacity <= 0.001)
+            {
+                TitleBarIsland.Opacity = 0.0;
+                PlaybackIsland.Opacity = 0.0;
+                TitleBarIsland.IsVisible = false;
+                PlaybackIsland.IsVisible = false;
+                _viewModel.IsControlsBlurActive = false;
+                return;
+            }
+
+            double durationMs = Math.Max(60.0, ControlsFadeOutDurationMs * startOpacity);
+            RunCubicEaseOutAnimation(
+                () => _controlsFadeGeneration == generation && _viewModel is { AreControlsVisible: false },
+                durationMs,
+                eased =>
+                {
+                    double opacity = startOpacity * (1.0 - eased);
+                    TitleBarIsland.Opacity = opacity;
+                    PlaybackIsland.Opacity = opacity;
+                },
+                onCompleted: () =>
+                {
+                    if (_viewModel is { AreControlsVisible: false })
+                    {
+                        TitleBarIsland.Opacity = 0.0;
+                        PlaybackIsland.Opacity = 0.0;
+                        TitleBarIsland.IsVisible = false;
+                        PlaybackIsland.IsVisible = false;
+                        _viewModel.IsControlsBlurActive = false;
+                    }
+                });
+        }
+    }
+
+    private void RunCubicEaseOutAnimation(
+        Func<bool> isActive,
+        double durationMs,
+        Action<double> applyEasedProgress,
+        Action? onCompleted = null)
+    {
+        RunVSyncAnimation(
+            isActive,
+            durationMs,
+            easeIn: false,
+            warmUpFrame: false,
+            applyEasedProgress,
+            onCompleted);
+    }
+
+    private void RunVSyncAnimation(
+        Func<bool> isActive,
+        double durationMs,
+        bool easeIn,
+        bool warmUpFrame,
+        Action<double> applyEasedProgress,
+        Action? onCompleted = null)
+    {
+        if (durationMs <= 0.0 || _shutdownPrepared)
+        {
+            if (isActive())
+            {
+                applyEasedProgress(1.0);
+                onCompleted?.Invoke();
+            }
+
+            return;
         }
 
-        TitleBarIsland.Opacity = visible ? 1.0 : 0.0;
-        TitleBarIsland.IsHitTestVisible = visible;
+        long startTimestamp = 0;
+        bool warmupRemaining = warmUpFrame;
 
-        PlaybackIsland.Opacity = visible ? 1.0 : 0.0;
-        PlaybackIsland.IsHitTestVisible = visible;
+        void Step(TimeSpan _)
+        {
+            if (_shutdownPrepared || !isActive())
+            {
+                return;
+            }
 
-        VideoHitSurface.Cursor = _viewModel.IsCursorHidden
-            ? HiddenCursor
-            : Cursor.Default;
+            if (warmupRemaining)
+            {
+                warmupRemaining = false;
+                RequestAnimationFrame(Step);
+                return;
+            }
+
+            long now = Stopwatch.GetTimestamp();
+            if (startTimestamp == 0)
+            {
+                startTimestamp = now;
+                applyEasedProgress(0.0);
+                RequestAnimationFrame(Step);
+                return;
+            }
+
+            double elapsedMs = Stopwatch.GetElapsedTime(startTimestamp, now).TotalMilliseconds;
+            double t = Math.Clamp(elapsedMs / durationMs, 0.0, 1.0);
+            double eased;
+            if (easeIn)
+            {
+                eased = t * t * t;
+            }
+            else
+            {
+                double inv = 1.0 - t;
+                eased = 1.0 - (inv * inv * inv);
+            }
+
+            applyEasedProgress(eased);
+
+            if (t < 1.0)
+            {
+                RequestAnimationFrame(Step);
+            }
+            else
+            {
+                onCompleted?.Invoke();
+            }
+        }
+
+        RequestAnimationFrame(Step);
     }
 
     private void OnTransportIconsInvalidated(object? sender, EventArgs e)
@@ -1306,27 +1614,30 @@ public sealed partial class MainWindow : Window, IDisposable
             return;
         }
 
-        if (_viewModel.IsOverlayMenuOpen && _activeOverlayMenuKind == request.Kind)
+        if (_viewModel.IsOverlayMenuOpen && !_isOverlayMenuClosing && _activeOverlayMenuKind == request.Kind)
         {
             _ = CloseOverlayMenu();
             return;
         }
 
         _viewModel.AutoHide.NotifyUserActivity();
+        _isOverlayMenuClosing = false;
+        int generation = ++_overlayMenuAnimGeneration;
+        _tuneSubmenuAnimGeneration++;
+        bool wasVisible = OverlayMenuLayer.IsVisible;
+
+        _activeOverlayMenuKind = request.Kind;
+        _activeTunePage = TuneMenuPage.Main;
+        OverlayMenuItemsPanel.Opacity = 1.0;
+        _overlaySubmenuTranslate.X = 0.0;
         OverlayMenuItemsPanel.Children.Clear();
 
         switch (request.Kind)
         {
-            case PlaybackOverlayMenuKind.Speed:
-                OverlayMenuSurface.MinWidth = 116;
-                OverlayMenuSurface.MaxWidth = 160;
-                BuildSpeedOverlayMenu();
-                break;
-
-            case PlaybackOverlayMenuKind.Audio:
-                OverlayMenuSurface.MinWidth = 210;
-                OverlayMenuSurface.MaxWidth = 320;
-                BuildAudioOverlayMenu();
+            case PlaybackOverlayMenuKind.Tune:
+                OverlayMenuSurface.MinWidth = 256;
+                OverlayMenuSurface.MaxWidth = 310;
+                BuildTuneMainMenu();
                 break;
 
             case PlaybackOverlayMenuKind.Subtitle:
@@ -1336,48 +1647,49 @@ public sealed partial class MainWindow : Window, IDisposable
                 break;
         }
 
-        _activeOverlayMenuKind = request.Kind;
         PlaybackIsland.SetActiveOverlayMenu(request.Kind);
         _tooltipController.Hide();
-        OverlayMenuSurface.Opacity = 0.0;
-        OverlayMenuSurface.RenderTransform = TransformOperations.Parse("translateY(8px)");
         _viewModel.IsOverlayMenuOpen = true;
+        OverlayMenuLayer.IsHitTestVisible = true;
 
-        PositionOverlayMenuAboveAnchor(request.Kind, request.Anchor);
+        double startOpacity = wasVisible ? OverlayMenuSurface.Opacity : 0.0;
+        double startOffsetY = wasVisible ? _overlayMenuTranslate.Y : OverlayMenuOpenOffsetY;
+        double startScale = wasVisible ? _overlayMenuScale.ScaleX : OverlayMenuClosedScale;
 
-        Dispatcher.UIThread.Post(() =>
+        if (!wasVisible)
         {
-            if (_viewModel is { IsOverlayMenuOpen: true })
+            OverlayMenuSurface.Opacity = 0.0;
+            _overlayMenuTranslate.Y = OverlayMenuOpenOffsetY;
+            _overlayMenuScale.ScaleX = OverlayMenuClosedScale;
+            _overlayMenuScale.ScaleY = OverlayMenuClosedScale;
+            OverlayMenuLayer.IsVisible = true;
+        }
+
+        PositionOverlayMenuAboveAnchor();
+
+        double durationMs = wasVisible
+            ? Math.Max(70.0, OverlayMenuOpenDurationMs * (1.0 - startOpacity))
+            : OverlayMenuOpenDurationMs;
+
+        RunCubicEaseOutAnimation(
+            () => _overlayMenuAnimGeneration == generation && _viewModel is { IsOverlayMenuOpen: true } && !_isOverlayMenuClosing,
+            durationMs,
+            eased =>
             {
-                OverlayMenuSurface.Opacity = 1.0;
-                OverlayMenuSurface.RenderTransform = TransformOperations.Parse("translateY(0px)");
-            }
-        }, DispatcherPriority.Render);
+                OverlayMenuSurface.Opacity = startOpacity + ((1.0 - startOpacity) * eased);
+                _overlayMenuTranslate.Y = startOffsetY * (1.0 - eased);
+                double scale = startScale + ((1.0 - startScale) * eased);
+                _overlayMenuScale.ScaleX = scale;
+                _overlayMenuScale.ScaleY = scale;
+            });
     }
 
-    private void PositionOverlayMenuAboveAnchor(PlaybackOverlayMenuKind kind, Control anchor)
+    private void PositionOverlayMenuAboveAnchor()
     {
         OverlayMenuSurface.Measure(new Size(OverlayMenuSurface.MaxWidth, 340));
 
-        double rootWidth = RootGrid.Bounds.Width;
         double rootHeight = RootGrid.Bounds.Height;
-        double menuWidth = Math.Max(OverlayMenuSurface.MinWidth, OverlayMenuSurface.DesiredSize.Width);
-
-        double rightMargin;
-        if (kind == PlaybackOverlayMenuKind.Speed)
-        {
-            Point? anchorTopLeft = anchor.TranslatePoint(new Point(0, 0), RootGrid);
-            double desiredRightMargin = anchorTopLeft.HasValue
-                ? rootWidth - (anchorTopLeft.Value.X + (anchor.Bounds.Width / 2.0) + (menuWidth / 2.0))
-                : 8.0;
-            double maxRightMargin = Math.Max(8.0, rootWidth - menuWidth - 8.0);
-            rightMargin = Math.Clamp(desiredRightMargin, 8.0, maxRightMargin);
-        }
-        else
-        {
-            // Audio & Subtitle popups dock flush to the right window edge (8px inset).
-            rightMargin = 8.0;
-        }
+        const double rightMargin = 8.0;
 
         // Anchor strictly above the detached seekbar + 8px clearance so menus never overlap AvioPlaybackIsland.
         double? seekBarTop = PlaybackIsland.GetSeekBarTopIn(RootGrid);
@@ -1396,46 +1708,368 @@ public sealed partial class MainWindow : Window, IDisposable
         }
     }
 
-    private bool CloseOverlayMenu()
+    private bool CloseOverlayMenu(bool immediate = false)
     {
-        if (_viewModel is null || !_viewModel.IsOverlayMenuOpen)
+        if (_viewModel is null || (!_viewModel.IsOverlayMenuOpen && !OverlayMenuLayer.IsVisible))
         {
             return false;
         }
 
+        if (_isOverlayMenuClosing && !immediate)
+        {
+            return false;
+        }
+
+        int generation = ++_overlayMenuAnimGeneration;
+        _tuneSubmenuAnimGeneration++;
+        _isOverlayMenuClosing = true;
         _activeOverlayMenuKind = null;
+        _activeTunePage = TuneMenuPage.Main;
         PlaybackIsland.SetActiveOverlayMenu(null);
-        _viewModel.IsOverlayMenuOpen = false;
-        OverlayMenuItemsPanel.Children.Clear();
+        OverlayMenuLayer.IsHitTestVisible = false;
+
+        if (immediate || !OverlayMenuLayer.IsVisible || OverlayMenuSurface.Opacity <= 0.001)
+        {
+            FinalizeOverlayMenuClosed();
+            return true;
+        }
+
+        double startOpacity = OverlayMenuSurface.Opacity;
+        double startOffsetY = _overlayMenuTranslate.Y;
+        double startScale = _overlayMenuScale.ScaleX;
+        double durationMs = Math.Max(60.0, OverlayMenuCloseDurationMs * startOpacity);
+
+        RunCubicEaseOutAnimation(
+            () => _overlayMenuAnimGeneration == generation && _isOverlayMenuClosing,
+            durationMs,
+            eased =>
+            {
+                OverlayMenuSurface.Opacity = startOpacity * (1.0 - eased);
+                _overlayMenuTranslate.Y = startOffsetY + ((OverlayMenuCloseOffsetY - startOffsetY) * eased);
+                double scale = startScale + ((OverlayMenuClosedScale - startScale) * eased);
+                _overlayMenuScale.ScaleX = scale;
+                _overlayMenuScale.ScaleY = scale;
+            },
+            onCompleted: FinalizeOverlayMenuClosed);
+
         return true;
     }
 
-    private void BuildSpeedOverlayMenu()
+    private void FinalizeOverlayMenuClosed()
+    {
+        if (!_isOverlayMenuClosing)
+        {
+            return;
+        }
+
+        _isOverlayMenuClosing = false;
+        OverlayMenuSurface.Opacity = 0.0;
+        _overlayMenuTranslate.Y = OverlayMenuOpenOffsetY;
+        _overlayMenuScale.ScaleX = OverlayMenuClosedScale;
+        _overlayMenuScale.ScaleY = OverlayMenuClosedScale;
+        OverlayMenuLayer.IsVisible = false;
+        if (_viewModel is not null)
+        {
+            _viewModel.IsOverlayMenuOpen = false;
+        }
+
+        OverlayMenuItemsPanel.Children.Clear();
+    }
+
+    private void NavigateTuneMenu(TuneMenuPage targetPage, bool isForward)
+    {
+        if (_viewModel is null || !_viewModel.IsOverlayMenuOpen || _isOverlayMenuClosing || _activeOverlayMenuKind != PlaybackOverlayMenuKind.Tune)
+        {
+            return;
+        }
+
+        _activeTunePage = targetPage;
+        int generation = ++_tuneSubmenuAnimGeneration;
+        OverlayMenuItemsPanel.Children.Clear();
+
+        switch (targetPage)
+        {
+            case TuneMenuPage.Main:
+                BuildTuneMainMenu();
+                break;
+
+            case TuneMenuPage.Speed:
+                BuildTuneSpeedSubmenu();
+                break;
+
+            case TuneMenuPage.Audio:
+                BuildTuneAudioSubmenu();
+                break;
+        }
+
+        double startOffsetX = isForward ? TuneSubmenuSlideOffsetX : -TuneSubmenuSlideOffsetX;
+        OverlayMenuItemsPanel.Opacity = 0.0;
+        _overlaySubmenuTranslate.X = startOffsetX;
+
+        RunCubicEaseOutAnimation(
+            () => _tuneSubmenuAnimGeneration == generation && _viewModel is { IsOverlayMenuOpen: true } && !_isOverlayMenuClosing,
+            TuneSubmenuDurationMs,
+            eased =>
+            {
+                OverlayMenuItemsPanel.Opacity = eased;
+                _overlaySubmenuTranslate.X = startOffsetX * (1.0 - eased);
+            });
+    }
+
+    private void BuildTuneMainMenu()
     {
         if (_viewModel is null)
         {
             return;
         }
+
+        // 1. Stable Volume (live toggle switch)
+        OverlayMenuItemsPanel.Children.Add(CreateStableVolumeMenuRow());
+
+        OverlayMenuItemsPanel.Children.Add(new Border
+        {
+            Height = 1,
+            Margin = new Thickness(4, 4),
+            Background = ResolveOverlayBrush("BorderSubtleBrush")
+        });
+
+        // 2. Playback Speed drill-down row
+        string speedSummary = FormatSpeedDisplay(_viewModel.Speed);
+        OverlayMenuItemsPanel.Children.Add(CreateDrillDownMenuItem(
+            MaterialIconKind.PlaySpeed,
+            "Playback Speed",
+            speedSummary,
+            useTabularSummary: true,
+            () => NavigateTuneMenu(TuneMenuPage.Speed, isForward: true)));
+
+        // 3. Audio Track drill-down row
+        string audioSummary = FormatActiveAudioSummary(_viewModel.AudioTracks);
+        OverlayMenuItemsPanel.Children.Add(CreateDrillDownMenuItem(
+            MaterialIconKind.VolumeSource,
+            "Audio Track",
+            audioSummary,
+            useTabularSummary: false,
+            () => NavigateTuneMenu(TuneMenuPage.Audio, isForward: true)));
+    }
+
+    private Button CreateStableVolumeMenuRow()
+    {
+        bool initialChecked = _viewModel?.EnableStableVolume == true;
+
+        ToggleButton toggleSwitch = new()
+        {
+            IsChecked = initialChecked,
+            Focusable = false,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        toggleSwitch.Classes.Add("switch");
+        toggleSwitch.IsCheckedChanged += (_, _) =>
+        {
+            if (_viewModel is not null)
+            {
+                bool next = toggleSwitch.IsChecked == true;
+                if (_viewModel.EnableStableVolume != next)
+                {
+                    _ = _viewModel.SetStableVolumeAsync(next);
+                }
+            }
+        };
+
+        Grid rowGrid = new()
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
+            ColumnSpacing = 10
+        };
+
+        MaterialIcon icon = new()
+        {
+            Kind = MaterialIconKind.Equalizer,
+            Width = 17,
+            Height = 17,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = ResolveOverlayBrush("TextSecondaryBrush")
+        };
+        Grid.SetColumn(icon, 0);
+        rowGrid.Children.Add(icon);
+
+        TextBlock title = new()
+        {
+            Text = "Stable Volume",
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        Grid.SetColumn(title, 1);
+        rowGrid.Children.Add(title);
+
+        Grid.SetColumn(toggleSwitch, 2);
+        rowGrid.Children.Add(toggleSwitch);
+
+        Button rowButton = new()
+        {
+            Content = rowGrid,
+            Focusable = false
+        };
+        rowButton.Classes.Add("menu-item");
+        rowButton.Click += (_, _) =>
+        {
+            toggleSwitch.IsChecked = !(toggleSwitch.IsChecked == true);
+        };
+
+        return rowButton;
+    }
+
+    private Button CreateDrillDownMenuItem(
+        MaterialIconKind leadingIcon,
+        string titleText,
+        string summaryText,
+        bool useTabularSummary,
+        Action onClick)
+    {
+        Grid grid = new()
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto"),
+            ColumnSpacing = 8
+        };
+
+        MaterialIcon icon = new()
+        {
+            Kind = leadingIcon,
+            Width = 17,
+            Height = 17,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = ResolveOverlayBrush("TextSecondaryBrush")
+        };
+        Grid.SetColumn(icon, 0);
+        grid.Children.Add(icon);
+
+        TextBlock title = new()
+        {
+            Text = titleText,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        Grid.SetColumn(title, 1);
+        grid.Children.Add(title);
+
+        TextBlock summary = new()
+        {
+            Text = summaryText,
+            MaxWidth = 108,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Foreground = ResolveOverlayBrush("TextSecondaryBrush")
+        };
+        if (useTabularSummary)
+        {
+            summary.Classes.Add("tnum");
+        }
+
+        Grid.SetColumn(summary, 2);
+        grid.Children.Add(summary);
+
+        MaterialIcon chevron = new()
+        {
+            Kind = MaterialIconKind.ChevronRight,
+            Width = 16,
+            Height = 16,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = ResolveOverlayBrush("TextMutedBrush")
+        };
+        Grid.SetColumn(chevron, 3);
+        grid.Children.Add(chevron);
+
+        Button button = new()
+        {
+            Content = grid,
+            Focusable = false
+        };
+        button.Classes.Add("menu-item");
+        button.Click += (_, _) => onClick();
+        return button;
+    }
+
+    private Button CreateSubmenuBackHeader(string titleText)
+    {
+        Grid grid = new()
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+            ColumnSpacing = 6
+        };
+
+        MaterialIcon backIcon = new()
+        {
+            Kind = MaterialIconKind.ChevronLeft,
+            Width = 17,
+            Height = 17,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = ResolveOverlayBrush("TextSecondaryBrush")
+        };
+        Grid.SetColumn(backIcon, 0);
+        grid.Children.Add(backIcon);
+
+        TextBlock title = new()
+        {
+            Text = titleText,
+            FontWeight = FontWeight.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        Grid.SetColumn(title, 1);
+        grid.Children.Add(title);
+
+        Button button = new()
+        {
+            Content = grid,
+            Focusable = false
+        };
+        button.Classes.Add("menu-item");
+        button.Click += (_, _) => NavigateTuneMenu(TuneMenuPage.Main, isForward: false);
+        return button;
+    }
+
+    private void BuildTuneSpeedSubmenu()
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        OverlayMenuItemsPanel.Children.Add(CreateSubmenuBackHeader("Playback Speed"));
+        OverlayMenuItemsPanel.Children.Add(new Border
+        {
+            Height = 1,
+            Margin = new Thickness(4, 4),
+            Background = ResolveOverlayBrush("BorderSubtleBrush")
+        });
 
         double currentSpeed = _viewModel.Speed;
         foreach (double preset in SpeedPresets)
         {
             bool isSelected = Math.Abs(currentSpeed - preset) < 0.01;
-            string label = string.Create(CultureInfo.InvariantCulture, $"{preset:0.##}x");
+            string label = FormatSpeedDisplay(preset);
             OverlayMenuItemsPanel.Children.Add(CreateOverlayMenuItem(label, isSelected, useTabularNumbers: true, () =>
             {
-                _ = CloseOverlayMenu();
+                _viewModel.Speed = preset;
                 _ = _viewModel.SetSpeedAsync(preset);
+                NavigateTuneMenu(TuneMenuPage.Main, isForward: false);
             }));
         }
     }
 
-    private void BuildAudioOverlayMenu()
+    private void BuildTuneAudioSubmenu()
     {
         if (_viewModel is null)
         {
             return;
         }
+
+        OverlayMenuItemsPanel.Children.Add(CreateSubmenuBackHeader("Audio Track"));
+        OverlayMenuItemsPanel.Children.Add(new Border
+        {
+            Height = 1,
+            Margin = new Thickness(4, 4),
+            Background = ResolveOverlayBrush("BorderSubtleBrush")
+        });
 
         IReadOnlyList<MediaTrack> tracks = _viewModel.AudioTracks;
         if (tracks.Count == 0)
@@ -1456,8 +2090,8 @@ public sealed partial class MainWindow : Window, IDisposable
 
         OverlayMenuItemsPanel.Children.Add(CreateOverlayMenuItem("Off", !anySelected, useTabularNumbers: false, () =>
         {
-            _ = CloseOverlayMenu();
             _ = _viewModel.SelectAudioTrackAsync(null);
+            _ = CloseOverlayMenu();
         }));
 
         foreach (MediaTrack track in tracks)
@@ -1469,10 +2103,45 @@ public sealed partial class MainWindow : Window, IDisposable
                 useTabularNumbers: false,
                 () =>
                 {
-                    _ = CloseOverlayMenu();
                     _ = _viewModel.SelectAudioTrackAsync(trackId);
+                    _ = CloseOverlayMenu();
                 }));
         }
+    }
+
+    private static string FormatSpeedDisplay(double speed)
+    {
+        return Math.Abs(speed - Math.Round(speed)) < 0.001
+            ? string.Create(CultureInfo.InvariantCulture, $"{speed:0.0}x")
+            : string.Create(CultureInfo.InvariantCulture, $"{speed:0.##}x");
+    }
+
+    private static string FormatActiveAudioSummary(IReadOnlyList<MediaTrack> tracks)
+    {
+        if (tracks.Count == 0)
+        {
+            return "None";
+        }
+
+        foreach (MediaTrack track in tracks)
+        {
+            if (track.IsSelected)
+            {
+                if (!string.IsNullOrWhiteSpace(track.Title))
+                {
+                    return track.Title;
+                }
+
+                if (!string.IsNullOrWhiteSpace(track.Language))
+                {
+                    return track.Language.ToUpperInvariant();
+                }
+
+                return $"Track {track.Id}";
+            }
+        }
+
+        return "Off";
     }
 
     private void BuildSubtitleOverlayMenu()
@@ -1639,27 +2308,107 @@ public sealed partial class MainWindow : Window, IDisposable
         Win32WindowHelper.ApplyImmersiveDarkMode(this);
     }
 
+    private void FinalizePlaylistDrawerClosed()
+    {
+        if (_viewModel is { IsPlaylistDrawerOpen: true })
+        {
+            return;
+        }
+
+        PlaylistDrawer.SetAnimationCacheEnabled(false);
+        PlaylistDrawer.Opacity = 0.0;
+        _playlistDrawerTranslate.X = PlaylistDrawerSlideOffsetX;
+        PlaylistDrawer.IsVisible = false;
+        if (_viewModel is not null)
+        {
+            _viewModel.IsPlaylistDrawerBlurActive = false;
+        }
+    }
+
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MainWindowViewModel.IsPlaylistDrawerOpen) && _viewModel is not null)
+        if (_viewModel is null)
         {
+            return;
+        }
+
+        if (e.PropertyName == nameof(MainWindowViewModel.IsPlaybackIslandVisible))
+        {
+            PlaybackIsland.IsVisible = _viewModel.IsPlaybackIslandVisible &&
+                                       (_viewModel.AreControlsVisible || PlaybackIsland.Opacity > 0.001);
+        }
+        else if (e.PropertyName == nameof(MainWindowViewModel.IsPlaylistDrawerOpen))
+        {
+            int generation = ++_playlistDrawerAnimGeneration;
+
             if (_viewModel.IsPlaylistDrawerOpen)
             {
-                PlaylistDrawer.Opacity = 0.0;
-                PlaylistDrawer.RenderTransform = TransformOperations.Parse("translateX(16px)");
-                Dispatcher.UIThread.Post(() =>
+                bool wasVisible = PlaylistDrawer.IsVisible;
+                _viewModel.IsPlaylistDrawerBlurActive = true;
+                PlaylistDrawer.IsHitTestVisible = true;
+                PlaylistDrawer.SetAnimationCacheEnabled(true);
+
+                double startOpacity = wasVisible ? PlaylistDrawer.Opacity : 0.0;
+                double startOffsetX = wasVisible ? _playlistDrawerTranslate.X : PlaylistDrawerSlideOffsetX;
+
+                if (!wasVisible)
                 {
-                    if (_viewModel is { IsPlaylistDrawerOpen: true })
+                    // Render 1 silent warmup frame at sub-1/255 opacity so layout, BitmapCache,
+                    // SaveLayer, and LiquidGlassBlurEngine GPU surfaces initialize before motion begins.
+                    PlaylistDrawer.Opacity = WarmupOpacityEpsilon;
+                    _playlistDrawerTranslate.X = PlaylistDrawerSlideOffsetX;
+                    PlaylistDrawer.IsVisible = true;
+                }
+
+                double durationMs = wasVisible
+                    ? Math.Max(70.0, PlaylistDrawerOpenDurationMs * (1.0 - startOpacity))
+                    : PlaylistDrawerOpenDurationMs;
+
+                RunVSyncAnimation(
+                    () => _playlistDrawerAnimGeneration == generation && _viewModel is { IsPlaylistDrawerOpen: true },
+                    durationMs,
+                    easeIn: false,
+                    warmUpFrame: !wasVisible,
+                    applyEasedProgress: eased =>
                     {
-                        PlaylistDrawer.Opacity = 1.0;
-                        PlaylistDrawer.RenderTransform = TransformOperations.Parse("translateX(0px)");
-                    }
-                }, DispatcherPriority.Render);
+                        PlaylistDrawer.Opacity = startOpacity + ((1.0 - startOpacity) * eased);
+                        _playlistDrawerTranslate.X = startOffsetX * (1.0 - eased);
+                    },
+                    onCompleted: () =>
+                    {
+                        if (_playlistDrawerAnimGeneration == generation && _viewModel is { IsPlaylistDrawerOpen: true })
+                        {
+                            PlaylistDrawer.Opacity = 1.0;
+                            _playlistDrawerTranslate.X = 0.0;
+                            PlaylistDrawer.SetAnimationCacheEnabled(false);
+                        }
+                    });
             }
             else
             {
-                PlaylistDrawer.Opacity = 0.0;
-                PlaylistDrawer.RenderTransform = TransformOperations.Parse("translateX(16px)");
+                PlaylistDrawer.IsHitTestVisible = false;
+                if (!PlaylistDrawer.IsVisible || PlaylistDrawer.Opacity <= 0.001)
+                {
+                    FinalizePlaylistDrawerClosed();
+                    return;
+                }
+
+                PlaylistDrawer.SetAnimationCacheEnabled(true);
+                double startOpacity = PlaylistDrawer.Opacity;
+                double startOffsetX = _playlistDrawerTranslate.X;
+                double durationMs = Math.Max(60.0, PlaylistDrawerCloseDurationMs * startOpacity);
+
+                RunVSyncAnimation(
+                    () => _playlistDrawerAnimGeneration == generation && _viewModel is { IsPlaylistDrawerOpen: false },
+                    durationMs,
+                    easeIn: true,
+                    warmUpFrame: false,
+                    applyEasedProgress: eased =>
+                    {
+                        PlaylistDrawer.Opacity = startOpacity * (1.0 - eased);
+                        _playlistDrawerTranslate.X = startOffsetX + ((PlaylistDrawerSlideOffsetX - startOffsetX) * eased);
+                    },
+                    onCompleted: FinalizePlaylistDrawerClosed);
             }
         }
     }

@@ -5,13 +5,17 @@ namespace AvioX.Core.Controllers;
 public sealed class AutoHideController
 {
     public const double DefaultPointerExitDelayMs = 150.0;
+    public const double FullscreenTopHotZoneHeight = 90.0;
+    public const double FullscreenBottomHotZoneHeight = 130.0;
 
     private readonly Func<DateTimeOffset> _clock;
     private DateTimeOffset _lastActivityUtc;
+    private DateTimeOffset _lastCursorActivityUtc;
     private DateTimeOffset _pointerExitedUtc;
     private PlaybackState _playbackState = PlaybackState.Idle;
     private double _autoHideDelaySeconds = 2.5;
     private double _pointerExitDelayMilliseconds = DefaultPointerExitDelayMs;
+    private bool _isFullscreen;
     private bool _isPointerInWindow = true;
     private bool _isPointerOverControls;
     private bool _isDraggingSlider;
@@ -24,6 +28,7 @@ public sealed class AutoHideController
     {
         _clock = clock ?? (() => DateTimeOffset.UtcNow);
         _lastActivityUtc = _clock();
+        _lastCursorActivityUtc = _lastActivityUtc;
     }
 
     public bool AreControlsVisible => _areControlsVisible;
@@ -56,6 +61,34 @@ public sealed class AutoHideController
 
     public bool IsPointerInWindow => _isPointerInWindow;
 
+    public bool IsFullscreen
+    {
+        get => _isFullscreen;
+        set
+        {
+            if (_isFullscreen == value)
+            {
+                return;
+            }
+
+            _isFullscreen = value;
+            Evaluate();
+        }
+    }
+
+    public static bool IsInFullscreenHotZone(double pointerY, double viewportHeight)
+    {
+        if (double.IsNaN(pointerY) || double.IsInfinity(pointerY) ||
+            double.IsNaN(viewportHeight) || double.IsInfinity(viewportHeight) ||
+            viewportHeight <= 0)
+        {
+            return false;
+        }
+
+        return pointerY <= FullscreenTopHotZoneHeight ||
+               pointerY >= viewportHeight - FullscreenBottomHotZoneHeight;
+    }
+
     public PlaybackState PlaybackState
     {
         get => _playbackState;
@@ -69,7 +102,9 @@ public sealed class AutoHideController
             _playbackState = value;
             if (value == PlaybackState.Playing)
             {
-                _lastActivityUtc = _clock();
+                DateTimeOffset now = _clock();
+                _lastActivityUtc = now;
+                _lastCursorActivityUtc = now;
             }
 
             Evaluate();
@@ -89,7 +124,9 @@ public sealed class AutoHideController
             _isPointerOverControls = value;
             if (!value)
             {
-                _lastActivityUtc = _clock();
+                DateTimeOffset now = _clock();
+                _lastActivityUtc = now;
+                _lastCursorActivityUtc = now;
             }
 
             Evaluate();
@@ -109,7 +146,9 @@ public sealed class AutoHideController
             _isDraggingSlider = value;
             if (!value)
             {
-                _lastActivityUtc = _clock();
+                DateTimeOffset now = _clock();
+                _lastActivityUtc = now;
+                _lastCursorActivityUtc = now;
             }
 
             Evaluate();
@@ -129,7 +168,9 @@ public sealed class AutoHideController
             _isPopupOpen = value;
             if (!value)
             {
-                _lastActivityUtc = _clock();
+                DateTimeOffset now = _clock();
+                _lastActivityUtc = now;
+                _lastCursorActivityUtc = now;
             }
 
             Evaluate();
@@ -149,7 +190,9 @@ public sealed class AutoHideController
             _isDrawerOpen = value;
             if (!value)
             {
-                _lastActivityUtc = _clock();
+                DateTimeOffset now = _clock();
+                _lastActivityUtc = now;
+                _lastCursorActivityUtc = now;
             }
 
             Evaluate();
@@ -161,14 +204,48 @@ public sealed class AutoHideController
     public void NotifyUserActivity()
     {
         _isPointerInWindow = true;
-        _lastActivityUtc = _clock();
+        DateTimeOffset now = _clock();
+        _lastActivityUtc = now;
+        _lastCursorActivityUtc = now;
         SetVisibility(controlsVisible: true, cursorHidden: false);
     }
 
     public void NotifyPointerEntered()
     {
         _isPointerInWindow = true;
-        _lastActivityUtc = _clock();
+        DateTimeOffset now = _clock();
+        _lastActivityUtc = now;
+        _lastCursorActivityUtc = now;
+        SetVisibility(controlsVisible: true, cursorHidden: false);
+    }
+
+    public void NotifyPointerEntered(double pointerY, double viewportHeight)
+    {
+        _isPointerInWindow = true;
+        DateTimeOffset now = _clock();
+        _lastCursorActivityUtc = now;
+        if (_isFullscreen && !_areControlsVisible && !IsInFullscreenHotZone(pointerY, viewportHeight))
+        {
+            SetVisibility(controlsVisible: false, cursorHidden: false);
+            return;
+        }
+
+        _lastActivityUtc = now;
+        SetVisibility(controlsVisible: true, cursorHidden: false);
+    }
+
+    public void NotifyPointerMoved(double pointerY, double viewportHeight)
+    {
+        _isPointerInWindow = true;
+        DateTimeOffset now = _clock();
+        _lastCursorActivityUtc = now;
+        if (_isFullscreen && !_areControlsVisible && !IsInFullscreenHotZone(pointerY, viewportHeight))
+        {
+            SetVisibility(controlsVisible: false, cursorHidden: false);
+            return;
+        }
+
+        _lastActivityUtc = now;
         SetVisibility(controlsVisible: true, cursorHidden: false);
     }
 
@@ -218,10 +295,24 @@ public sealed class AutoHideController
             return;
         }
 
-        double elapsedSeconds = (_clock() - _lastActivityUtc).TotalSeconds;
-        if (elapsedSeconds >= _autoHideDelaySeconds)
+        DateTimeOffset now = _clock();
+        double elapsedSeconds = (now - _lastActivityUtc).TotalSeconds;
+        double cursorElapsedSeconds = (now - _lastCursorActivityUtc).TotalSeconds;
+
+        if (_areControlsVisible)
         {
-            SetVisibility(controlsVisible: false, cursorHidden: true);
+            if (elapsedSeconds >= _autoHideDelaySeconds)
+            {
+                SetVisibility(
+                    controlsVisible: false,
+                    cursorHidden: cursorElapsedSeconds >= _autoHideDelaySeconds);
+            }
+        }
+        else
+        {
+            SetVisibility(
+                controlsVisible: false,
+                cursorHidden: cursorElapsedSeconds >= _autoHideDelaySeconds);
         }
     }
 

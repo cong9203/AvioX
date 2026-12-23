@@ -196,4 +196,112 @@ public sealed class AutoHideControllerTests
         Assert.True(controller.IsPointerInWindow);
         Assert.True(controller.AreControlsVisible);
     }
+
+    [Theory]
+    [InlineData(0.0, 1080.0, true)]
+    [InlineData(90.0, 1080.0, true)]
+    [InlineData(90.1, 1080.0, false)]
+    [InlineData(540.0, 1080.0, false)]
+    [InlineData(949.9, 1080.0, false)]
+    [InlineData(950.0, 1080.0, true)]
+    [InlineData(1080.0, 1080.0, true)]
+    [InlineData(10.0, 0.0, false)]
+    [InlineData(double.NaN, 1080.0, false)]
+    public void IsInFullscreenHotZoneMatchesTopAndBottomThresholds(double pointerY, double viewportHeight, bool expected)
+    {
+        Assert.Equal(expected, AutoHideController.IsInFullscreenHotZone(pointerY, viewportHeight));
+    }
+
+    [Fact]
+    public void FullscreenHiddenHudIgnoresCenterPointerMovementAndWakesInHotZones()
+    {
+        DateTimeOffset now = new(2026, 12, 23, 12, 0, 0, TimeSpan.Zero);
+        AutoHideController controller = new(() => now)
+        {
+            AutoHideDelaySeconds = 2.5,
+            PlaybackState = PlaybackState.Playing,
+            IsFullscreen = true
+        };
+
+        now = now.AddSeconds(3);
+        controller.Evaluate();
+        Assert.False(controller.AreControlsVisible);
+        Assert.True(controller.IsCursorHidden);
+
+        // Moving mouse in center region must NOT wake HUD in fullscreen,
+        // but MUST immediately show the mouse cursor and reset the cursor idle timer.
+        controller.NotifyPointerMoved(pointerY: 540.0, viewportHeight: 1080.0);
+        Assert.False(controller.AreControlsVisible);
+        Assert.False(controller.IsCursorHidden);
+
+        // Cursor stays visible before idle timeout expires while HUD stays hidden.
+        now = now.AddSeconds(2.0);
+        controller.Evaluate();
+        Assert.False(controller.AreControlsVisible);
+        Assert.False(controller.IsCursorHidden);
+
+        // Moving mouse in center again resets the cursor idle timer.
+        controller.NotifyPointerMoved(pointerY: 560.0, viewportHeight: 1080.0);
+        now = now.AddSeconds(2.0);
+        controller.Evaluate();
+        Assert.False(controller.AreControlsVisible);
+        Assert.False(controller.IsCursorHidden);
+
+        // Once the cursor idle timeout expires while HUD is hidden, the cursor hides again.
+        now = now.AddSeconds(0.6);
+        controller.Evaluate();
+        Assert.False(controller.AreControlsVisible);
+        Assert.True(controller.IsCursorHidden);
+
+        // Pointer enter outside hot zones keeps HUD hidden while making cursor visible.
+        controller.NotifyPointerEntered(pointerY: 400.0, viewportHeight: 1080.0);
+        Assert.False(controller.AreControlsVisible);
+        Assert.False(controller.IsCursorHidden);
+
+        // Top hot zone (<= 90px) wakes HUD and keeps cursor visible.
+        controller.NotifyPointerMoved(pointerY: 90.0, viewportHeight: 1080.0);
+        Assert.True(controller.AreControlsVisible);
+        Assert.False(controller.IsCursorHidden);
+
+        // Let HUD and cursor hide again, then test bottom hot zone (<= 130px from bottom).
+        now = now.AddSeconds(3);
+        controller.Evaluate();
+        Assert.False(controller.AreControlsVisible);
+        Assert.True(controller.IsCursorHidden);
+
+        controller.NotifyPointerMoved(pointerY: 950.0, viewportHeight: 1080.0);
+        Assert.True(controller.AreControlsVisible);
+        Assert.False(controller.IsCursorHidden);
+    }
+
+    [Fact]
+    public void FullscreenHiddenHudWakesOnExplicitUserActivityAndWindowedWakesInCenter()
+    {
+        DateTimeOffset now = new(2026, 12, 23, 12, 0, 0, TimeSpan.Zero);
+        AutoHideController controller = new(() => now)
+        {
+            AutoHideDelaySeconds = 2.5,
+            PlaybackState = PlaybackState.Playing,
+            IsFullscreen = true
+        };
+
+        now = now.AddSeconds(3);
+        controller.Evaluate();
+        Assert.False(controller.AreControlsVisible);
+
+        // Explicit user activity (e.g., clicking video to pause/play) wakes HUD in fullscreen.
+        controller.NotifyUserActivity();
+        Assert.True(controller.AreControlsVisible);
+        Assert.False(controller.IsCursorHidden);
+
+        // Switching back to windowed mode restores center-region pointer wake-up.
+        controller.IsFullscreen = false;
+        now = now.AddSeconds(3);
+        controller.Evaluate();
+        Assert.False(controller.AreControlsVisible);
+
+        controller.NotifyPointerMoved(pointerY: 360.0, viewportHeight: 720.0);
+        Assert.True(controller.AreControlsVisible);
+        Assert.False(controller.IsCursorHidden);
+    }
 }

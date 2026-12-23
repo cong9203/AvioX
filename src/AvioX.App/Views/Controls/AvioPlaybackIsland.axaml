@@ -184,7 +184,7 @@
         </controls:GlassSurface>
       </StackPanel>
 
-      <!-- Right Cluster: Unified [Speed | Audio | Sub | Fullscreen] Glass Pill -->
+      <!-- Right Cluster: Unified [Tune | Sub | Fullscreen] Glass Pill -->
       <controls:GlassSurface Grid.Column="2"
                              Height="44"
                              CornerRadius="{StaticResource RadiusPill}"
@@ -193,22 +193,12 @@
         <StackPanel Orientation="Horizontal"
                     VerticalAlignment="Center"
                     Spacing="2">
-          <Button x:Name="SpeedButton"
+          <Button x:Name="TuneButton"
                   Classes="pill-icon"
                   Focusable="False"
-                  Click="OnSpeedButtonClick"
-                  controls:AvioTooltip.Text="{Binding SpeedTooltip}">
-            <materialIcons:MaterialIcon Kind="PlaySpeed"
-                                        Width="22"
-                                        Height="22" />
-          </Button>
-
-          <Button x:Name="AudioButton"
-                  Classes="pill-icon"
-                  Focusable="False"
-                  Click="OnAudioButtonClick"
-                  controls:AvioTooltip.Text="Audio Track">
-            <materialIcons:MaterialIcon Kind="VolumeSource"
+                  Click="OnTuneButtonClick"
+                  controls:AvioTooltip.Text="Playback &amp; Audio">
+            <materialIcons:MaterialIcon Kind="Tune"
                                         Width="22"
                                         Height="22" />
           </Button>

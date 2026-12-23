@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" Condition="Exists('Assets\app.ico') Or Exists('Assets\app.png')" Exclude="Assets\.gitkeep" />
+    <None Include="Assets\app-file.ico" Link="app-file.ico" CopyToOutputDirectory="PreserveNewest" Condition="Exists('Assets\app-file.ico')" />
     <EmbeddedResource Include="..\..\THIRD-PARTY-NOTICES.txt" LogicalName="AvioX.App.Resources.THIRD-PARTY-NOTICES.txt" />
   </ItemGroup>
 

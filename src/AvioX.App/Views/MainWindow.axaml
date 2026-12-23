@@ -161,84 +161,64 @@
                  Foreground="{DynamicResource TextPrimaryBrush}" />
     </Border>
 
-    <!-- Floating Monochrome Glass Title Bar Island (8px outer margins) -->
-    <islandControls:AvioTitleBarIsland x:Name="TitleBarIsland"
-                                       VerticalAlignment="Top"
-                                       Margin="8,8,8,0"
-                                       PointerEntered="OnIslandPointerEntered"
-                                       PointerExited="OnIslandPointerExited">
-      <islandControls:AvioTitleBarIsland.Transitions>
-        <Transitions>
-          <DoubleTransition Property="Opacity" Duration="0:0:0.2" />
-        </Transitions>
-      </islandControls:AvioTitleBarIsland.Transitions>
-    </islandControls:AvioTitleBarIsland>
+    <!-- Floating Monochrome Glass Chrome Host: RequiresFullOpacityHandling forces a GPU SaveLayer during
+         Opacity < 1 so LiquidGlassSurface (raw Skia custom draw op) + rim + shadow + content fade as one unified visual. -->
+    <Panel x:Name="GlassChromeHost"
+           RenderOptions.RequiresFullOpacityHandling="True">
+      <!-- Floating Monochrome Glass Title Bar Island (8px outer margins) -->
+      <islandControls:AvioTitleBarIsland x:Name="TitleBarIsland"
+                                         VerticalAlignment="Top"
+                                         Margin="8,8,8,0"
+                                         PointerEntered="OnIslandPointerEntered"
+                                         PointerExited="OnIslandPointerExited" />
 
-    <!-- Floating Monochrome Glass Playback Control Island (full-width, 8px outer margins) -->
-    <islandControls:AvioPlaybackIsland x:Name="PlaybackIsland"
-                                       VerticalAlignment="Bottom"
-                                       HorizontalAlignment="Stretch"
-                                       Margin="8,0,8,8"
-                                       IsVisible="{Binding IsPlaybackIslandVisible}"
-                                       PointerEntered="OnIslandPointerEntered"
-                                       PointerExited="OnIslandPointerExited">
-      <islandControls:AvioPlaybackIsland.Transitions>
-        <Transitions>
-          <DoubleTransition Property="Opacity" Duration="0:0:0.2" />
-        </Transitions>
-      </islandControls:AvioPlaybackIsland.Transitions>
-    </islandControls:AvioPlaybackIsland>
+      <!-- Floating Monochrome Glass Playback Control Island (full-width, 8px outer margins) -->
+      <islandControls:AvioPlaybackIsland x:Name="PlaybackIsland"
+                                         VerticalAlignment="Bottom"
+                                         HorizontalAlignment="Stretch"
+                                         Margin="8,0,8,8"
+                                         IsVisible="False"
+                                         PointerEntered="OnIslandPointerEntered"
+                                         PointerExited="OnIslandPointerExited" />
 
-    <!-- Slide-out Monochrome Cinema Playlist Drawer (docked strictly between TitleBar and PlaybackIsland) -->
-    <islandControls:AvioPlaylistDrawer x:Name="PlaylistDrawer"
-                                       HorizontalAlignment="Right"
-                                       VerticalAlignment="Stretch"
-                                       Margin="0,62,8,88"
-                                       Opacity="0"
-                                       RenderTransform="translateX(16px)"
-                                       IsVisible="{Binding IsPlaylistDrawerOpen}"
-                                       IsHitTestVisible="{Binding IsPlaylistDrawerOpen}"
-                                       PointerEntered="OnIslandPointerEntered"
-                                       PointerExited="OnIslandPointerExited">
-      <islandControls:AvioPlaylistDrawer.Transitions>
-        <Transitions>
-          <DoubleTransition Property="Opacity" Duration="0:0:0.18" Easing="CubicEaseOut" />
-          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18" Easing="CubicEaseOut" />
-        </Transitions>
-      </islandControls:AvioPlaylistDrawer.Transitions>
-    </islandControls:AvioPlaylistDrawer>
+      <!-- Slide-out Monochrome Cinema Playlist Drawer (docked strictly between TitleBar and PlaybackIsland) -->
+      <islandControls:AvioPlaylistDrawer x:Name="PlaylistDrawer"
+                                         HorizontalAlignment="Right"
+                                         VerticalAlignment="Stretch"
+                                         Margin="0,62,8,88"
+                                         Opacity="0"
+                                         IsVisible="False"
+                                         IsHitTestVisible="False"
+                                         PointerEntered="OnIslandPointerEntered"
+                                         PointerExited="OnIslandPointerExited" />
 
-    <!-- In-Window Blurred Glass Overlay Menu Layer (Speed / Audio / Subtitles) -->
-    <Panel x:Name="OverlayMenuLayer"
-           IsVisible="{Binding IsOverlayMenuOpen}">
-      <Border x:Name="OverlayMenuBackdrop"
-              Background="Transparent"
-              PointerPressed="OnOverlayMenuBackdropPressed" />
+      <!-- In-Window Blurred Glass Overlay Menu Layer (Tune / Subtitles) -->
+      <Panel x:Name="OverlayMenuLayer"
+             IsVisible="False">
+        <Border x:Name="OverlayMenuBackdrop"
+                Background="Transparent"
+                PointerPressed="OnOverlayMenuBackdropPressed" />
 
-      <dsControls:GlassSurface x:Name="OverlayMenuSurface"
-                               HorizontalAlignment="Right"
-                               VerticalAlignment="Bottom"
-                               CornerRadius="12"
-                               Padding="6"
-                               Opacity="0"
-                               RenderTransform="translateY(8px)"
-                               IsBlurEnabled="{Binding IsOverlayMenuBlurEnabled}"
-                               PointerEntered="OnIslandPointerEntered"
-                               PointerExited="OnIslandPointerExited">
-        <dsControls:GlassSurface.Transitions>
-          <Transitions>
-            <DoubleTransition Property="Opacity" Duration="0:0:0.15" Easing="CubicEaseOut" />
-            <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.16" Easing="CubicEaseOut" />
-          </Transitions>
-        </dsControls:GlassSurface.Transitions>
-        <ScrollViewer MaxHeight="300"
-                      HorizontalScrollBarVisibility="Disabled">
-          <StackPanel x:Name="OverlayMenuItemsPanel" Spacing="2" />
-        </ScrollViewer>
-      </dsControls:GlassSurface>
+        <dsControls:GlassSurface x:Name="OverlayMenuSurface"
+                                 HorizontalAlignment="Right"
+                                 VerticalAlignment="Bottom"
+                                 CornerRadius="12"
+                                 Padding="6"
+                                 Opacity="0"
+                                 RenderTransformOrigin="0.5,1"
+                                 IsBlurEnabled="{Binding IsOverlayMenuBlurEnabled}"
+                                 PointerEntered="OnIslandPointerEntered"
+                                 PointerExited="OnIslandPointerExited">
+          <ScrollViewer MaxHeight="320"
+                        HorizontalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="OverlayMenuItemsPanel"
+                        Spacing="2" />
+          </ScrollViewer>
+        </dsControls:GlassSurface>
+      </Panel>
     </Panel>
 
-    <!-- Transient Chapter / A-B Loop Status Feedback Pill -->
+    <!-- Transient Chapter / A-B Loop / Fullscreen OSD Feedback Pill -->
     <Border x:Name="PlaybackStatusPill"
             HorizontalAlignment="Center"
             VerticalAlignment="Bottom"
@@ -252,11 +232,6 @@
             IsHitTestVisible="False"
             IsVisible="False"
             Opacity="0">
-      <Border.Transitions>
-        <Transitions>
-          <DoubleTransition Property="Opacity" Duration="0:0:0.14" Easing="CubicEaseOut" />
-        </Transitions>
-      </Border.Transitions>
       <TextBlock x:Name="PlaybackStatusPillText"
                  Classes="tnum"
                  FontSize="{StaticResource FontSizeXs}"

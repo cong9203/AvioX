@@ -9,8 +9,7 @@ namespace AvioX.App.Views.Controls;
 
 public enum PlaybackOverlayMenuKind
 {
-    Speed,
-    Audio,
+    Tune,
     Subtitle
 }
 
@@ -62,8 +61,7 @@ public sealed partial class AvioPlaybackIsland : UserControl
 
     public void SetActiveOverlayMenu(PlaybackOverlayMenuKind? activeKind)
     {
-        SpeedButton.Classes.Set("active", activeKind == PlaybackOverlayMenuKind.Speed);
-        AudioButton.Classes.Set("active", activeKind == PlaybackOverlayMenuKind.Audio);
+        TuneButton.Classes.Set("active", activeKind == PlaybackOverlayMenuKind.Tune);
         SubtitleButton.Classes.Set("active", activeKind == PlaybackOverlayMenuKind.Subtitle);
     }
 
@@ -147,14 +145,9 @@ public sealed partial class AvioPlaybackIsland : UserControl
         FullscreenToggleRequested?.Invoke(this, EventArgs.Empty);
     }
 
-    private void OnSpeedButtonClick(object? sender, RoutedEventArgs e)
+    private void OnTuneButtonClick(object? sender, RoutedEventArgs e)
     {
-        OverlayMenuRequested?.Invoke(this, new OverlayMenuRequest(PlaybackOverlayMenuKind.Speed, SpeedButton));
-    }
-
-    private void OnAudioButtonClick(object? sender, RoutedEventArgs e)
-    {
-        OverlayMenuRequested?.Invoke(this, new OverlayMenuRequest(PlaybackOverlayMenuKind.Audio, AudioButton));
+        OverlayMenuRequested?.Invoke(this, new OverlayMenuRequest(PlaybackOverlayMenuKind.Tune, TuneButton));
     }
 
     private void OnSubtitleButtonClick(object? sender, RoutedEventArgs e)

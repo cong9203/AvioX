@@ -11,7 +11,7 @@
   <controls:GlassSurface x:Name="DrawerSurface"
                          Padding="12"
                          IsBlurEnabled="{Binding IsPlaylistDrawerBlurEnabled}">
-    <Grid RowDefinitions="Auto,Auto,*" RowSpacing="10">
+    <Grid x:Name="DrawerContentGrid" RowDefinitions="Auto,Auto,*" RowSpacing="10">
       <!-- Header Row: Title + Count + Close -->
       <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
         <StackPanel Grid.Column="0"
@@ -103,7 +103,8 @@
 
       <!-- Virtualized Track List -->
       <Panel Grid.Row="2">
-        <ScrollViewer IsVisible="{Binding HasPlaylistItems}">
+        <ScrollViewer IsVisible="{Binding HasPlaylistItems}"
+                      HorizontalScrollBarVisibility="Disabled">
           <ItemsControl ItemsSource="{Binding PlaylistItems}">
             <ItemsControl.ItemsPanel>
               <ItemsPanelTemplate>
@@ -112,7 +113,7 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:PlaylistRowViewModel">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="2" Margin="0,1">
+                <Grid Height="36" ColumnDefinitions="*,Auto" ColumnSpacing="2" Margin="0,1">
                   <Button Grid.Column="0"
                           Classes="menu-item"
                           Classes.active="{Binding IsActive}"

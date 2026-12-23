@@ -82,6 +82,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool _isMuted;
 
     [ObservableProperty]
+    private bool _enableStableVolume;
+
+    [ObservableProperty]
     private double _speed = 1.0;
 
     [ObservableProperty]
@@ -134,6 +137,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private bool _isPlaylistDrawerOpen;
+
+    [ObservableProperty]
+    private bool _isPlaylistDrawerBlurActive;
 
     [ObservableProperty]
     private bool _isOverlayMenuOpen;
@@ -191,6 +197,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _glassTransparency = settings.GlassTransparency;
         GlassSurface.SetGlobalTransparencyMode(settings.GlassTransparency);
         _maxVolume = settings.MaxVolumePercent;
+        _enableStableVolume = settings.EnableStableVolume;
         _showChapterMarkers = settings.ShowChapterMarkers;
         _showSpeedBadge = settings.ShowSpeedBadge;
         _showResolutionBadge = settings.ShowResolutionBadge;
@@ -256,7 +263,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public bool IsPlaybackBlurEnabled => IsGlassEffectEnabled && IsControlsBlurActive && IsPlaybackIslandVisible;
 
-    public bool IsPlaylistDrawerBlurEnabled => IsGlassEffectEnabled && IsPlaylistDrawerOpen;
+    public bool IsPlaylistDrawerBlurEnabled => IsGlassEffectEnabled && IsPlaylistDrawerBlurActive;
 
     public bool IsOverlayMenuBlurEnabled => IsGlassEffectEnabled && IsOverlayMenuOpen;
 
@@ -624,6 +631,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         return _mediaEngine.SetSpeedAsync(speed);
     }
 
+    public async Task SetStableVolumeAsync(bool enabled)
+    {
+        EnableStableVolume = enabled;
+        AppSettings updated = _settingsStore.Current.Normalize() with
+        {
+            EnableStableVolume = enabled
+        };
+        await _settingsStore.SaveAsync(updated).ConfigureAwait(false);
+    }
+
     public Task SelectAudioTrackAsync(int? trackId)
     {
         return _mediaEngine.SelectTrackAsync(TrackType.Audio, trackId);
@@ -785,6 +802,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     partial void OnIsPlaylistDrawerOpenChanged(bool value)
     {
         _autoHideController.IsDrawerOpen = value;
+        if (value)
+        {
+            IsPlaylistDrawerBlurActive = true;
+        }
+    }
+
+    partial void OnIsPlaylistDrawerBlurActiveChanged(bool value)
+    {
         OnPropertyChanged(nameof(IsPlaylistDrawerBlurEnabled));
     }
 
@@ -861,6 +886,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     partial void OnIsFullscreenChanged(bool value)
     {
+        _autoHideController.IsFullscreen = value;
         TransportIconsInvalidated?.Invoke(this, EventArgs.Empty);
     }
 
@@ -937,6 +963,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
             GlassTransparency = normalized.GlassTransparency;
             MaxVolume = normalized.MaxVolumePercent;
+            EnableStableVolume = normalized.EnableStableVolume;
             if (Volume > MaxVolume)
             {
                 Volume = MaxVolume;

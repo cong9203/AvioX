@@ -19,6 +19,9 @@ public partial class GlassSurface : ContentControl
 
     private Panel? _liquidBackdropHost;
     private LiquidGlassSurface? _liquidGlassBackdrop;
+    private GlassTransparencyMode? _appliedTransparencyMode;
+    private ThemeVariant? _appliedThemeVariant;
+    private CornerRadius? _appliedCornerRadius;
 
     public static event EventHandler? GlobalTransparencyModeChanged;
 
@@ -77,8 +80,7 @@ public partial class GlassSurface : ContentControl
         if (change.Property == IsBlurEnabledProperty ||
             change.Property == BlurRadiusProperty ||
             change.Property == CornerRadiusProperty ||
-            change.Property == IsVisibleProperty ||
-            change.Property == OpacityProperty)
+            change.Property == IsVisibleProperty)
         {
             UpdateBackdropEffect();
         }
@@ -94,7 +96,6 @@ public partial class GlassSurface : ContentControl
         GlassTransparencyMode mode = s_globalTransparencyMode;
         bool shouldRenderGlass = IsBlurEnabled &&
                                  IsVisible &&
-                                 Opacity > 0.0 &&
                                  mode != GlassTransparencyMode.Off;
         PseudoClasses.Set(":blur-enabled", shouldRenderGlass);
 
@@ -109,17 +110,38 @@ public partial class GlassSurface : ContentControl
             return;
         }
 
-        _liquidGlassBackdrop ??= CreateLiquidGlassBackdrop();
-        ApplyMonochromeCinemaParameters(_liquidGlassBackdrop, mode);
+        bool createdNew = false;
+        if (_liquidGlassBackdrop is null)
+        {
+            _liquidGlassBackdrop = CreateLiquidGlassBackdrop();
+            createdNew = true;
+        }
+
+        bool paramsChanged = createdNew ||
+                             _appliedTransparencyMode != mode ||
+                             _appliedThemeVariant != ActualThemeVariant ||
+                             _appliedCornerRadius != CornerRadius;
+
+        if (paramsChanged)
+        {
+            ApplyMonochromeCinemaParameters(_liquidGlassBackdrop, mode);
+            _appliedTransparencyMode = mode;
+            _appliedThemeVariant = ActualThemeVariant;
+            _appliedCornerRadius = CornerRadius;
+        }
 
         if (!_liquidBackdropHost.Children.Contains(_liquidGlassBackdrop))
         {
             _liquidBackdropHost.Children.Add(_liquidGlassBackdrop);
+            paramsChanged = true;
         }
 
-        _liquidGlassBackdrop.InvalidateVisual();
-        _liquidBackdropHost.InvalidateVisual();
-        InvalidateVisual();
+        if (paramsChanged)
+        {
+            _liquidGlassBackdrop.InvalidateVisual();
+            _liquidBackdropHost.InvalidateVisual();
+            InvalidateVisual();
+        }
     }
 
     private void DetachLiquidBackdrop()
@@ -133,6 +155,9 @@ public partial class GlassSurface : ContentControl
         // LiquidGlassBlurEngine (_disposed = true). Discard the detached instance so
         // re-attaching creates a fresh LiquidGlassSurface with an active blur engine.
         _liquidGlassBackdrop = null;
+        _appliedTransparencyMode = null;
+        _appliedThemeVariant = null;
+        _appliedCornerRadius = null;
     }
 
     private static LiquidGlassSurface CreateLiquidGlassBackdrop()
