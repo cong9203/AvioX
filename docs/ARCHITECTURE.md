@@ -1,4 +1,4 @@
-# AvioX Architecture (`v0.2.6`)
+# AvioX Architecture (`v0.2.7`)
 
 This document describes the architecture of **AvioX**, a minimalist Windows x64 video player built on **.NET 11 (C# 15)**, **Avalonia 12.2.2 (Zero-Theme Base)**, **libmpv**, and **Velopack**.
 
@@ -9,7 +9,7 @@ This document describes the architecture of **AvioX**, a minimalist Windows x64 
 AvioX is designed around three core engineering principles:
 
 1. **Strict Layer Isolation:** Pure `.NET 11` domain logic (`AvioX.Core`) has zero UI, Win32, Velopack, or `libmpv` dependencies.
-2. **CI Purity:** The entire xUnit v3 test suite (**179 tests**) runs cleanly on Windows CI without `libmpv-2.dll`, network access, or live Windows Registry writes.
+2. **CI Purity:** The entire xUnit v3 test suite (**199 tests**) runs cleanly on Windows CI without `libmpv-2.dll`, network access, or live Windows Registry writes.
 3. **Deterministic `< 1s` Lifecycle:** Startup avoids single-frame white flashes via DWM cloaking, and close/restart paths deterministically flush settings, tear down `libmpv`, and release single-instance IPC before exit.
 
 ```mermaid
@@ -38,7 +38,7 @@ flowchart TD
 | **AvioX.Core** | `src/AvioX.Core` | Pure `.NET 11` abstractions (`IMediaEngine`, `IMediaSource`, `IPlaylistService`, `IResumeStore`, `ISettingsStore`, `IUpdateService`, `IFileAssociationService`), models (`AppSettings`, `ChapterInfo`, `MediaTrack`, `PlaybackState`, `PlaylistItem`, `ResumeEntry`, `TrackType`), state machines/controllers (`AutoHideController`, `ChapterNavigator`, `AbLoopStateMachine`, `PlaylistController`), formatters (`TimeFormatter`, `VideoBadgeFormatter`, `MediaFileFormats`), `FileAssociationSpec`, and atomic JSON stores (`JsonSettingsStore`, `JsonPlaybackResumeStore`). |
 | **AvioX.Media.Mpv** | `src/AvioX.Media.Mpv` | Source-generated `[LibraryImport]` P/Invoke bindings to `libmpv-2.dll` (`LibMpvNative`, `LibMpvTypes`, `MpvHandle`, `MpvRenderContextHandle`), `MpvMediaEngine`, `MpvOptionBuilder`, `MpvNodeParser`, `IMpvRenderHost`, and graceful `MpvLibraryNotFoundException` handling. |
 | **AvioX.App** | `src/AvioX.App` | Avalonia `12.2.2` Zero-Theme Base desktop shell (`MainWindow`, floating islands, `AvioSettingsOverlay`), Monochrome Cinema design system (`src/AvioX.App/DesignSystem/`), `MpvVideoView` OpenGL control, DI composition root (`Microsoft.Extensions.DependencyInjection 10.0.0`), `Win32WindowHelper`, `SingleInstanceIpcService`, `AppUpdateService` (`Velopack 1.2.161`), and `FileAssociationService`. |
-| **AvioX.Tests** | `tests/AvioX.Tests` | xUnit v3 (`3.2.2`) test suite on `Microsoft.Testing.Platform` covering settings normalization/backward compatibility, `MpvOptionBuilder` initial/runtime options and audio filters, shutdown safety, `AutoHideController`, `ChapterNavigator`, `AbLoopStateMachine`, `PlaylistController`, `SingleInstanceIpcService`, `FileAssociationSpec`, `SettingsViewModel` update states, and app/icon/font asset integrity. |
+| **AvioX.Tests** | `tests/AvioX.Tests` | xUnit v3 (`3.2.2`) test suite on `Microsoft.Testing.Platform` covering settings normalization/backward compatibility, `MpvOptionBuilder` initial/runtime options and audio filters, shutdown safety, `GlRenderPipelineTests`, `AutoHideController`, `ChapterNavigator`, `AbLoopStateMachine`, `PlaylistController`, `SingleInstanceIpcService`, `FileAssociationSpec`, `SettingsViewModel` update states, and app/icon/font asset integrity. |
 
 ---
 
@@ -62,7 +62,11 @@ flowchart TD
 
 ## 4. Media Playback & Rendering Pipeline
 
-- **OpenGL Compositor Bridge (`src/AvioX.App/Controls/MpvVideoView.cs`):** Inherits from Avalonia's `OpenGlControlBase` (no `NativeControlHost`) so `GlassSurface` `BackdropEffect` blur composites cleanly over playing video. `OnOpenGlRender` synchronizes `gl.Viewport(0, 0, pixelWidth, pixelHeight)` using cached `RenderScaling` and delegates FBO rendering to `IMpvRenderHost.Render(...)`.
+- **OpenGL Compositor Bridge (`src/AvioX.App/Controls/MpvVideoView.cs`):** Inherits from Avalonia's `OpenGlControlBase` (no `NativeControlHost`) so `GlassSurface` `BackdropEffect` blur composites cleanly over playing video. `OnOpenGlRender` synchronizes `gl.Viewport(0, 0, pixelWidth, pixelHeight)` using cached `RenderScaling` and isolates `libmpv` from Avalonia's shared swapchain framebuffer:
+  - **`GlRenderStateHelper`:** Resets dirty Skia GL/GLES state (raster, mask, blend, and pixel-unpack state) before `libmpv` renders and before blitting.
+  - **`OffscreenVideoFbo`:** Isolates `libmpv` into a physical-viewport offscreen FBO and blits 1:1 to Avalonia's framebuffer (`glBlitFramebuffer` or textured quad fallback).
+  - **`IMpvRenderHost.ShouldRenderFrame()`:** Triggers `mpv_render_context_render` only on `MPV_RENDER_UPDATE_FRAME`, FBO create/resize, or explicit redraw (`Initialize`/`FileLoaded`/`PlaybackRestart`).
+  - **Backend Selection (`v0.2.7`):** Still allows `WGL` (`d3d11va-copy`) / `ANGLE` (`auto-safe`) switching in Settings and `--backend=wgl|angle`; locking `ANGLE` default & hiding `WGL` in UI is planned for `v0.2.8`.
 - **Decoupled `libmpv` Engine (`src/AvioX.Media.Mpv/MpvMediaEngine.cs`):**
   - Strictly invokes `libmpv` commands via structured `argv` arrays (`mpv_command_async`) — never command strings.
   - Runs a dedicated background `mpv_wait_event` thread (`AvioX.MpvEvents`) observing playback state, `time-pos` (throttled/coalesced), `duration`, `volume`, `mute`, `speed`, `track-list`, `chapter-list`, `video-params/*` (resolution & HDR metadata), `media-title`, and `hwdec-current`.
@@ -96,7 +100,7 @@ flowchart TD
 ## 6. Storage, Auto-Updates & Explorer Integration
 
 - **Isolated User Data:**
-  - `%APPDATA%\AvioX\settings.json`: Atomic temp-file-and-replace persistence via `JsonSettingsStore` with corrupted-file recovery and backward-compatible schema deserialization (24 properties in `0.2.6`, safely ignoring unknown/legacy properties).
+  - `%APPDATA%\AvioX\settings.json`: Atomic temp-file-and-replace persistence via `JsonSettingsStore` with corrupted-file recovery and backward-compatible schema deserialization (24 properties in `0.2.7`, safely ignoring unknown/legacy properties).
   - `%LOCALAPPDATA%\AvioX\resume.json`: Atomic 200-entry LRU persistence via `JsonPlaybackResumeStore` (`< 5s` and `>= 95%` smart thresholds).
 - **Velopack Auto-Updates (`src/AvioX.App/Services/AppUpdateService.cs`):**
   - Queries public GitHub Releases (`https://github.com/cong9203/AvioX`) via `GithubSource` with zero embedded tokens.
