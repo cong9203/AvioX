@@ -18,6 +18,7 @@ using AvioX.App.DesignSystem.Controls;
 using AvioX.App.Services;
 using AvioX.App.ViewModels;
 using AvioX.App.Views.Controls;
+using AvioX.Core.Controllers;
 using AvioX.Core.Formatting;
 using AvioX.Core.Models;
 using AvioX.Core.Playlist;
@@ -1123,9 +1124,11 @@ public sealed partial class MainWindow : Window, IDisposable
 
         _viewModel.AutoHide.NotifyUserActivity();
 
+        Point position = e.GetPosition(VideoHitSurface);
         if (_viewModel.HasActiveMedia &&
             e.ClickCount == 1 &&
-            e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+            e.GetCurrentPoint(this).Properties.IsLeftButtonPressed &&
+            VideoInteractionSafeZone.IsClickToPauseAllowed(position.Y, VideoHitSurface.Bounds.Height))
         {
             _videoClickPlayPauseTimer.Stop();
             _videoClickPlayPauseTimer.Start();

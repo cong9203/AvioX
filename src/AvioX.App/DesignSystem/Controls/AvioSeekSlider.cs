@@ -14,10 +14,14 @@ public sealed partial class AvioSeekSlider : Control
 {
     private const double HorizontalPadding = 6.0;
     private const double DragSeekThrottleMs = 33.0;
+    private const double DragThresholdPx = 4.0;
 
     private bool _isHovering;
+    private bool _isPointerPressed;
     private bool _isDragging;
+    private double _pressX;
     private double _dragSeconds;
+    private double _lastRequestedSeekSeconds = double.NaN;
     private double _hoverSeconds;
     private double _hoverX;
     private long _lastDragSeekTimestamp;
@@ -192,15 +196,19 @@ public sealed partial class AvioSeekSlider : Control
             return;
         }
 
+        Point point = e.GetPosition(this);
         e.Pointer.Capture(this);
-        SetDragging(true);
+        _isPointerPressed = true;
+        _pressX = point.X;
 
-        double targetSeconds = PointToSeconds(e.GetPosition(this).X);
+        double targetSeconds = PointToSeconds(point.X);
         _dragSeconds = targetSeconds;
+        _lastRequestedSeekSeconds = targetSeconds;
         _hoverSeconds = targetSeconds;
-        _hoverX = e.GetPosition(this).X;
+        _hoverX = point.X;
         _lastDragSeekTimestamp = Stopwatch.GetTimestamp();
 
+        // Simple click seeks immediately without entering drag-scrub state.
         SeekRequested?.Invoke(this, targetSeconds);
         EmitHoverState();
         InvalidateVisual();
@@ -214,17 +222,27 @@ public sealed partial class AvioSeekSlider : Control
         Point point = e.GetPosition(this);
         UpdateHoverFromPoint(point);
 
-        if (_isDragging && DurationSeconds > 0.0)
+        if (_isPointerPressed && DurationSeconds > 0.0)
         {
-            double targetSeconds = PointToSeconds(point.X);
-            _dragSeconds = targetSeconds;
-            _hoverSeconds = targetSeconds;
-
-            long now = Stopwatch.GetTimestamp();
-            if (Stopwatch.GetElapsedTime(_lastDragSeekTimestamp, now).TotalMilliseconds >= DragSeekThrottleMs)
+            if (!_isDragging && Math.Abs(point.X - _pressX) >= DragThresholdPx)
             {
-                _lastDragSeekTimestamp = now;
-                SeekRequested?.Invoke(this, targetSeconds);
+                SetDragging(true);
+            }
+
+            if (_isDragging)
+            {
+                double targetSeconds = PointToSeconds(point.X);
+                _dragSeconds = targetSeconds;
+                _hoverSeconds = targetSeconds;
+
+                long now = Stopwatch.GetTimestamp();
+                if (Stopwatch.GetElapsedTime(_lastDragSeekTimestamp, now).TotalMilliseconds >= DragSeekThrottleMs &&
+                    (double.IsNaN(_lastRequestedSeekSeconds) || Math.Abs(targetSeconds - _lastRequestedSeekSeconds) > 0.01))
+                {
+                    _lastDragSeekTimestamp = now;
+                    _lastRequestedSeekSeconds = targetSeconds;
+                    SeekRequested?.Invoke(this, targetSeconds);
+                }
             }
         }
 
@@ -236,17 +254,28 @@ public sealed partial class AvioSeekSlider : Control
     {
         base.OnPointerReleased(e);
 
-        if (!_isDragging)
+        if (!_isPointerPressed)
         {
             return;
         }
 
-        double finalSeconds = PointToSeconds(e.GetPosition(this).X);
-        _dragSeconds = finalSeconds;
+        bool wasDragging = _isDragging;
+        _isPointerPressed = false;
         e.Pointer.Capture(null);
-        SetDragging(false);
 
-        SeekRequested?.Invoke(this, finalSeconds);
+        if (wasDragging)
+        {
+            double finalSeconds = PointToSeconds(e.GetPosition(this).X);
+            _dragSeconds = finalSeconds;
+            SetDragging(false);
+
+            if (double.IsNaN(_lastRequestedSeekSeconds) || Math.Abs(finalSeconds - _lastRequestedSeekSeconds) > 0.01)
+            {
+                _lastRequestedSeekSeconds = finalSeconds;
+                SeekRequested?.Invoke(this, finalSeconds);
+            }
+        }
+
         EmitHoverState();
         InvalidateVisual();
         e.Handled = true;
@@ -255,8 +284,9 @@ public sealed partial class AvioSeekSlider : Control
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         base.OnPointerCaptureLost(e);
-        if (_isDragging)
+        if (_isPointerPressed || _isDragging)
         {
+            _isPointerPressed = false;
             SetDragging(false);
             EmitHoverState();
             InvalidateVisual();

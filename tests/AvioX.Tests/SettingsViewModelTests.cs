@@ -178,9 +178,9 @@ public sealed class SettingsViewModelTests
 
         using SettingsViewModel vm = new(store, mediaEngine: engine);
 
-        Assert.Equal("0.3.1", vm.AppVersion);
+        Assert.Equal("0.3.2", vm.AppVersion);
         Assert.Equal("https://github.com/cong9203/AvioX", vm.GitHubRepoUrl);
-        Assert.Equal("https://github.com/cong9203/AvioX/releases/tag/v0.3.1", vm.ReleaseNotesUrl);
+        Assert.Equal("https://github.com/cong9203/AvioX/releases/tag/v0.3.2", vm.ReleaseNotesUrl);
         Assert.Equal("libmpv: unavailable", vm.LibMpvBadgeLabel);
         Assert.Equal(".NET 11", vm.DotNetBadgeLabel);
         Assert.Equal("C# 15", vm.CSharpBadgeLabel);

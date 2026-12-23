@@ -142,6 +142,36 @@ public sealed class MainWindowViewModelPositionThrottleTests
         Assert.Equal(1, engine.StatsQueryCount);
     }
 
+    [Fact]
+    public async Task IsPlayingRemainsTrueDuringSeekBufferingAndFalseWhenPaused()
+    {
+        FakeSettingsStore settingsStore = new();
+        ControllableMediaEngine engine = new();
+        PlaylistController playlist = new(new EmptyDirectoryScanner());
+        NoOpResumeStore resumeStore = new();
+
+        using MainWindowViewModel vm = new(settingsStore, engine, playlist, resumeStore);
+
+        vm.PlaybackState = PlaybackState.Playing;
+        Assert.True(vm.IsPlaying);
+
+        // Seeking while playing causes libmpv to briefly enter core-idle (Buffering);
+        // IsPlaying must stay true so the transport icon never flickers to Play.
+        vm.PlaybackState = PlaybackState.Buffering;
+        Assert.True(vm.IsPlaying);
+
+        // Toggling play/pause while buffering pauses rather than issuing a redundant play.
+        await vm.TogglePlayPauseAsync();
+        Assert.Equal(1, engine.PauseCallCount);
+        Assert.Equal(0, engine.PlayCallCount);
+
+        vm.PlaybackState = PlaybackState.Paused;
+        Assert.False(vm.IsPlaying);
+
+        await vm.TogglePlayPauseAsync();
+        Assert.Equal(1, engine.PlayCallCount);
+    }
+
     private sealed class ManualTimeProvider(DateTimeOffset initialUtc) : TimeProvider
     {
         private DateTimeOffset _utcNow = initialUtc;
@@ -211,6 +241,8 @@ public sealed class MainWindowViewModelPositionThrottleTests
         public TimeSpan? LastSeekTarget { get; private set; }
         public PlaybackStatsSnapshot? StatsSnapshot { get; set; }
         public int StatsQueryCount { get; private set; }
+        public int PlayCallCount { get; private set; }
+        public int PauseCallCount { get; private set; }
 
         public event EventHandler<PlaybackState>? StateChanged { add { } remove { } }
         public event EventHandler<TimeSpan>? PositionChanged;
@@ -233,8 +265,17 @@ public sealed class MainWindowViewModelPositionThrottleTests
         }
 
         public Task LoadAsync(IMediaSource source, TimeSpan? startPosition = null, CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task PlayAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task PauseAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task PlayAsync(CancellationToken cancellationToken = default)
+        {
+            PlayCallCount++;
+            return Task.CompletedTask;
+        }
+
+        public Task PauseAsync(CancellationToken cancellationToken = default)
+        {
+            PauseCallCount++;
+            return Task.CompletedTask;
+        }
         public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
         public Task SeekAsync(TimeSpan position, CancellationToken cancellationToken = default)

@@ -41,12 +41,12 @@ public sealed class UpdateViewModelTests
         Assert.True(vm.CanCheckForUpdates);
         Assert.Equal("You're up to date (v0.3.0)", vm.UpdateStatusMessage);
 
-        updates.Emit(new UpdateStatusSnapshot(UpdateState.UpdateAvailable, "0.3.0", "0.3.1", Message: "AvioX v0.3.1 is available"));
+        updates.Emit(new UpdateStatusSnapshot(UpdateState.UpdateAvailable, "0.3.1", "0.3.2", Message: "AvioX v0.3.2 is available"));
         Assert.True(vm.IsUpdateAvailable);
         Assert.True(vm.IsUpdateDownloadReady);
-        Assert.Equal("0.3.1", vm.UpdateTargetVersion);
+        Assert.Equal("0.3.2", vm.UpdateTargetVersion);
 
-        updates.Emit(new UpdateStatusSnapshot(UpdateState.Downloading, "0.3.0", "0.3.1", DownloadProgressPercent: 35, Message: "Downloading update… 35%"));
+        updates.Emit(new UpdateStatusSnapshot(UpdateState.Downloading, "0.3.1", "0.3.2", DownloadProgressPercent: 35, Message: "Downloading update… 35%"));
         Assert.True(vm.IsDownloadingUpdate);
         Assert.False(vm.IsPreparingUpdate);
         Assert.True(vm.IsUpdateBusy);
@@ -55,7 +55,7 @@ public sealed class UpdateViewModelTests
         Assert.Equal("35%", vm.UpdateBusyButtonLabel);
         Assert.Equal(0.5, vm.DownloadProgressFraction, precision: 3);
 
-        updates.Emit(new UpdateStatusSnapshot(UpdateState.Preparing, "0.3.0", "0.3.1", DownloadProgressPercent: 70, Message: "Verifying & preparing update…"));
+        updates.Emit(new UpdateStatusSnapshot(UpdateState.Preparing, "0.3.1", "0.3.2", DownloadProgressPercent: 70, Message: "Verifying & preparing update…"));
         Assert.False(vm.IsDownloadingUpdate);
         Assert.True(vm.IsPreparingUpdate);
         Assert.True(vm.IsUpdateBusy);
@@ -64,7 +64,7 @@ public sealed class UpdateViewModelTests
         Assert.Equal(1.0, vm.DownloadProgressFraction, precision: 3);
         Assert.Equal("Verifying & preparing update…", vm.UpdateStatusMessage);
 
-        updates.Emit(new UpdateStatusSnapshot(UpdateState.ReadyToRestart, "0.3.0", "0.3.1", DownloadProgressPercent: 100, Message: "Ready to restart"));
+        updates.Emit(new UpdateStatusSnapshot(UpdateState.ReadyToRestart, "0.3.1", "0.3.2", DownloadProgressPercent: 100, Message: "Ready to restart"));
         Assert.True(vm.IsUpdateReadyToRestart);
         Assert.True(vm.IsUpdateAvailable);
         Assert.False(vm.IsUpdateBusy);
@@ -101,12 +101,12 @@ public sealed class UpdateViewModelTests
         int expectedPercent,
         string expectedMessage)
     {
-        UpdateStatusSnapshot snapshot = AppUpdateService.MapDownloadProgressSnapshot("0.3.0", "0.3.1", rawProgress);
+        UpdateStatusSnapshot snapshot = AppUpdateService.MapDownloadProgressSnapshot("0.3.1", "0.3.2", rawProgress);
 
         Assert.Equal(expectedState, snapshot.State);
         Assert.Equal(expectedPercent, snapshot.DownloadProgressPercent);
         Assert.Equal(expectedMessage, snapshot.Message);
-        Assert.Equal("0.3.1", snapshot.TargetVersion);
+        Assert.Equal("0.3.2", snapshot.TargetVersion);
     }
 
     private sealed class FakeUpdateService : IUpdateService

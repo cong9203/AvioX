@@ -295,7 +295,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public string IdleSubtitle { get; } = "Drop a video file here or press Ctrl+O to play";
 
-    public bool IsPlaying => PlaybackState == PlaybackState.Playing;
+    public bool IsPlaying => PlaybackState is PlaybackState.Playing or PlaybackState.Buffering;
 
     public bool HasActiveMedia => PlaybackState != PlaybackState.Idle && !IsMpvMissing;
 
@@ -556,7 +556,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (PlaybackState == PlaybackState.Playing)
+        if (IsPlaying)
         {
             await _mediaEngine.PauseAsync();
         }
@@ -568,7 +568,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public async Task PauseIfPlayingAsync()
     {
-        if (PlaybackState == PlaybackState.Playing)
+        if (IsPlaying)
         {
             await _mediaEngine.PauseAsync();
         }

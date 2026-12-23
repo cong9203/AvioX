@@ -159,7 +159,7 @@ public sealed class AppAssetsTests
 
         string propsPath = Path.Combine(repoRoot, "Directory.Build.props");
         string propsText = File.ReadAllText(propsPath);
-        Assert.Contains("<Version>0.3.1</Version>", propsText, StringComparison.Ordinal);
+        Assert.Contains("<Version>0.3.2</Version>", propsText, StringComparison.Ordinal);
 
         string appCsproj = File.ReadAllText(Path.Combine(repoRoot, "src", "AvioX.App", "AvioX.App.csproj"));
         Assert.Contains("<AssemblyName>AvioX</AssemblyName>", appCsproj, StringComparison.Ordinal);

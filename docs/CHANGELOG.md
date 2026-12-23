@@ -5,6 +5,16 @@ All notable changes to **AvioX** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.2] - 2026-12-24
+
+### Changed
+- Restricted single-click-to-pause on the video canvas to the middle horizontal band (excluding the top title bar/badge zone and bottom seekbar/controls zone) to prevent accidental pauses near HUD controls, even while controls are auto-hidden.
+- Polished Settings visual hierarchy by removing the horizontal divider under the right-pane header, removing redundant group titles on the **About** tab, and increasing section header legibility across tabs.
+
+### Fixed
+- Fixed click-to-seek stuttering and brief Play/Pause icon flicker when clicking points on the seekbar during playback, while preserving smooth drag-scrubbing, chapter markers, and hover previews.
+- Fixed toggle switches in Settings so the thumb smoothly slides between off and on positions in both Dark and Light modes.
+
 ## [0.3.1] - 2026-12-23
 
 ### Added

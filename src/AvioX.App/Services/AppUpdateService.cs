@@ -25,7 +25,7 @@ public sealed class AppUpdateService : IUpdateService, IDisposable
     {
         string? infoVersion = Assembly.GetExecutingAssembly()
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-        _currentVersion = string.IsNullOrWhiteSpace(infoVersion) ? "0.3.1" : infoVersion.Split('+')[0];
+        _currentVersion = string.IsNullOrWhiteSpace(infoVersion) ? "0.3.2" : infoVersion.Split('+')[0];
 
         GithubSource source = new(GitHubRepoUrl, accessToken: null, prerelease: false);
         _updateManager = new UpdateManager(source);

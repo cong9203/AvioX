@@ -1,4 +1,4 @@
-# AvioX Architecture (`v0.3.1`)
+# AvioX Architecture (`v0.3.2`)
 
 This document describes the architecture of **AvioX**, a minimalist Windows x64 video player built on **.NET 11 (C# 15)**, **Avalonia 12.2.2 (Zero-Theme Base)**, **libmpv**, and **Velopack**.
 
@@ -9,7 +9,7 @@ This document describes the architecture of **AvioX**, a minimalist Windows x64 
 AvioX is designed around three core engineering principles:
 
 1. **Strict Layer Isolation:** Pure `.NET 11` domain logic (`AvioX.Core`) has zero UI, Win32, Velopack, or `libmpv` dependencies.
-2. **CI Purity:** The entire xUnit v3 test suite (**280 tests**) runs cleanly on Windows CI without `libmpv-2.dll`, network access, or live Windows Registry writes.
+2. **CI Purity:** The entire xUnit v3 test suite (**319 tests**) runs cleanly on Windows CI without `libmpv-2.dll`, network access, or live Windows Registry writes.
 3. **Deterministic `< 1s` Lifecycle:** Startup avoids single-frame white flashes via DWM cloaking, and close/restart paths deterministically flush settings, tear down `libmpv`, and release single-instance IPC before exit.
 
 ```mermaid
