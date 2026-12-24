@@ -3,12 +3,15 @@ using Avalonia;
 using AvioX.App.Services;
 using AvioX.Core.Models;
 using AvioX.Core.Storage;
+using LiquidGlassAvaloniaUI;
 using Velopack;
 
 namespace AvioX.App;
 
 internal static partial class Program
 {
+    internal const long SkiaMaxGpuResourceSizeBytes = 256L * 1024 * 1024;
+
     private const uint MbOkIconError = 0x00000010;
 
     [LibraryImport("user32.dll", EntryPoint = "MessageBoxW", StringMarshalling = StringMarshalling.Utf16)]
@@ -92,6 +95,7 @@ internal static partial class Program
 
         return AppBuilder.Configure<App>()
             .UsePlatformDetect()
+            .UseLiquidGlassDefaults(SkiaMaxGpuResourceSizeBytes)
             .With(new Win32PlatformOptions
             {
                 RenderingMode = renderingModes

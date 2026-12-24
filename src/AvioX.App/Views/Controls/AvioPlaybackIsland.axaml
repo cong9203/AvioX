@@ -20,17 +20,29 @@
                              LoopPointBSeconds="{Binding LoopPointBSeconds}" />
 
     <!-- Row 1: Modular Monochrome Cinema Glass Pills (44px height) -->
-    <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto">
+    <Grid x:Name="PillRowHost"
+          Grid.Row="1"
+          ColumnDefinitions="Auto,*,Auto"
+          ClipToBounds="False">
+      <!-- Single shared LiquidGlassContainer backdrop (MergeRadius=0, CustomShapes) for all visible Row 1 pills -->
+      <Panel x:Name="SharedLiquidBackdropHost"
+             Grid.Column="0"
+             Grid.ColumnSpan="3"
+             IsHitTestVisible="False"
+             ClipToBounds="False" />
+
       <!-- Left Cluster (spaced by 8px) -->
       <StackPanel Grid.Column="0"
                   Orientation="Horizontal"
                   VerticalAlignment="Center"
                   Spacing="8">
         <!-- Standalone Circular [Play/Pause] Glass Pill -->
-        <controls:GlassSurface Height="44"
+        <controls:GlassSurface x:Name="PlayPausePill"
+                               Height="44"
                                MinWidth="44"
                                CornerRadius="{StaticResource RadiusPill}"
                                Padding="3,0"
+                               UseExternalBackdrop="True"
                                IsBlurEnabled="{Binding IsPlaybackBlurEnabled}">
           <Button x:Name="PlayPauseButton"
                   Classes="pill-play"
@@ -49,6 +61,7 @@
                                Height="44"
                                CornerRadius="{StaticResource RadiusPill}"
                                Padding="3,0"
+                               UseExternalBackdrop="True"
                                IsBlurEnabled="{Binding IsPlaybackBlurEnabled}"
                                IsVisible="{Binding ShowPrevNextControls}">
           <StackPanel Orientation="Horizontal"
@@ -84,6 +97,7 @@
                                MinWidth="44"
                                CornerRadius="{StaticResource RadiusPill}"
                                Padding="3,0"
+                               UseExternalBackdrop="True"
                                IsBlurEnabled="{Binding IsPlaybackBlurEnabled}"
                                PointerEntered="OnVolumePillPointerEntered"
                                PointerExited="OnVolumePillPointerExited"
@@ -132,9 +146,11 @@
         </controls:GlassSurface>
 
         <!-- [Timestamp] Glass Pill -->
-        <controls:GlassSurface Height="44"
+        <controls:GlassSurface x:Name="TimestampPill"
+                               Height="44"
                                CornerRadius="{StaticResource RadiusPill}"
                                Padding="14,0"
+                               UseExternalBackdrop="True"
                                IsBlurEnabled="{Binding IsPlaybackBlurEnabled}">
           <StackPanel Orientation="Horizontal"
                       VerticalAlignment="Center"
@@ -162,10 +178,12 @@
       </StackPanel>
 
       <!-- Right Cluster: Unified [Tune | Sub | Fullscreen] Glass Pill -->
-      <controls:GlassSurface Grid.Column="2"
+      <controls:GlassSurface x:Name="RightClusterPill"
+                             Grid.Column="2"
                              Height="44"
                              CornerRadius="{StaticResource RadiusPill}"
                              Padding="3,0"
+                             UseExternalBackdrop="True"
                              IsBlurEnabled="{Binding IsPlaybackBlurEnabled}">
         <StackPanel Orientation="Horizontal"
                     VerticalAlignment="Center"

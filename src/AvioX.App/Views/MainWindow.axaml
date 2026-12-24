@@ -162,14 +162,14 @@
                  Foreground="{DynamicResource TextPrimaryBrush}" />
     </Border>
 
-    <!-- Floating Monochrome Glass Chrome Host: RequiresFullOpacityHandling forces a GPU SaveLayer during
-         Opacity < 1 so LiquidGlassSurface (raw Skia custom draw op) + rim + shadow + content fade as one unified visual. -->
-    <Panel x:Name="GlassChromeHost"
-           RenderOptions.RequiresFullOpacityHandling="True">
+    <!-- Floating Monochrome Glass Chrome Host: RequiresFullOpacityHandling is scoped narrowly to
+         individual islands/drawers rather than this full-window host to avoid full-screen SaveLayers. -->
+    <Panel x:Name="GlassChromeHost">
       <!-- Floating Monochrome Glass Title Bar Island (8px outer margins) -->
       <islandControls:AvioTitleBarIsland x:Name="TitleBarIsland"
                                          VerticalAlignment="Top"
                                          Margin="8,8,8,0"
+                                         RenderOptions.RequiresFullOpacityHandling="True"
                                          PointerEntered="OnIslandPointerEntered"
                                          PointerExited="OnIslandPointerExited" />
 
@@ -178,6 +178,7 @@
                                          VerticalAlignment="Bottom"
                                          HorizontalAlignment="Stretch"
                                          Margin="8,0,8,8"
+                                         RenderOptions.RequiresFullOpacityHandling="True"
                                          IsVisible="False"
                                          PointerEntered="OnIslandPointerEntered"
                                          PointerExited="OnIslandPointerExited" />
@@ -188,6 +189,7 @@
                                          VerticalAlignment="Stretch"
                                          Margin="0,62,8,88"
                                          Opacity="0"
+                                         RenderOptions.RequiresFullOpacityHandling="True"
                                          IsVisible="False"
                                          IsHitTestVisible="False"
                                          PointerEntered="OnIslandPointerEntered"
@@ -208,6 +210,7 @@
                                  CornerRadius="12"
                                  Padding="8"
                                  Opacity="0"
+                                 RenderOptions.RequiresFullOpacityHandling="True"
                                  RenderTransformOrigin="0.5,1"
                                  IsBlurEnabled="{Binding IsOverlayMenuBlurEnabled}"
                                  PointerEntered="OnIslandPointerEntered"

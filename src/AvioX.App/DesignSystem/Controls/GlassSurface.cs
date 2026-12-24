@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Metadata;
@@ -16,12 +17,22 @@ namespace AvioX.App.DesignSystem.Controls;
 [PseudoClasses(":blur-enabled")]
 public partial class GlassSurface : ContentControl
 {
+    internal const double DefaultCornerSmoothing = 0.0;
+    internal const double DarkRefractionDistance = 0.050;
+    internal const double LightRefractionDistance = 0.050;
+    internal const double DarkIndexOfRefraction = 1.32;
+    internal const double LightIndexOfRefraction = 1.40;
+    internal const double DefaultDispersion = 5.0;
+
     private static readonly Color FinalDarkTint = Color.Parse("#8018181C");
     private static readonly Color FinalLightTint = Color.Parse("#40F8F8FC");
+    private static readonly bool s_glassDiagnosticsEnabled =
+        string.Equals(Environment.GetEnvironmentVariable("AVIOX_GLASS_DIAG"), "1", StringComparison.Ordinal);
 
     private static GlassTransparencyMode s_globalTransparencyMode = GlassTransparencyMode.Default;
     private static bool s_deferLiquidGlassForStartup;
     private static int s_angleCacheHooked;
+    private static long s_lastDiagReportTickMs;
 
     private Panel? _liquidBackdropHost;
     private LiquidGlassSurface? _liquidGlassBackdrop;
@@ -32,6 +43,8 @@ public partial class GlassSurface : ContentControl
     public static event EventHandler? GlobalTransparencyModeChanged;
 
     public static GlassTransparencyMode GlobalTransparencyMode => s_globalTransparencyMode;
+
+    internal static bool IsStartupGlassDeferred => s_deferLiquidGlassForStartup;
 
     /// <summary>
     /// Temporarily defers mounting <see cref="LiquidGlassSurface"/> during cold startup so the
@@ -54,6 +67,13 @@ public partial class GlassSurface : ContentControl
     [GeneratedStyledProperty(DefaultValue = GlassSurfaceTokens.DarkBlurRadius)]
     public partial double BlurRadius { get; set; }
 
+    /// <summary>
+    /// When true, this surface keeps its Monochrome Cinema border, shadow, and solid-mode fallback
+    /// while delegating live optical glass rendering to a parent shared <see cref="LiquidGlassContainer"/>.
+    /// </summary>
+    [GeneratedStyledProperty(DefaultValue = false)]
+    public partial bool UseExternalBackdrop { get; set; }
+
     public GlassSurface()
     {
         ActualThemeVariantChanged += (_, _) => UpdateBackdropEffect();
@@ -65,6 +85,11 @@ public partial class GlassSurface : ContentControl
         if (Volatile.Read(ref s_angleCacheHooked) == 0)
         {
             context.Custom(AngleCacheHookDrawOp.Instance);
+        }
+
+        if (s_glassDiagnosticsEnabled)
+        {
+            ReportDiagnosticsIfDue();
         }
     }
 
@@ -142,7 +167,8 @@ public partial class GlassSurface : ContentControl
         if (change.Property == IsBlurEnabledProperty ||
             change.Property == BlurRadiusProperty ||
             change.Property == CornerRadiusProperty ||
-            change.Property == IsVisibleProperty)
+            change.Property == IsVisibleProperty ||
+            change.Property == UseExternalBackdropProperty)
         {
             UpdateBackdropEffect();
         }
@@ -167,7 +193,7 @@ public partial class GlassSurface : ContentControl
             return;
         }
 
-        if (!shouldRenderGlass)
+        if (!shouldRenderGlass || UseExternalBackdrop)
         {
             DetachLiquidBackdrop();
             return;
@@ -229,7 +255,7 @@ public partial class GlassSurface : ContentControl
         {
             IsHitTestVisible = false,
             IsInteractive = false,
-            CornerSmoothing = 0.70,
+            CornerSmoothing = DefaultCornerSmoothing,
             BlurEdge = true,
             GlareAngle = -45.0,
             ShadowIntensity = 0.0
@@ -238,7 +264,17 @@ public partial class GlassSurface : ContentControl
 
     private void ApplyMonochromeCinemaParameters(LiquidGlassSurface surface, GlassTransparencyMode mode)
     {
-        bool isLight = ActualThemeVariant == ThemeVariant.Light;
+        surface.CornerRadius = CornerRadius;
+        surface.CornerSmoothing = DefaultCornerSmoothing;
+        ApplyMonochromeCinemaParameters(surface, ActualThemeVariant, mode);
+    }
+
+    internal static void ApplyMonochromeCinemaParameters(
+        LiquidGlassControlBase control,
+        ThemeVariant themeVariant,
+        GlassTransparencyMode mode)
+    {
+        bool isLight = themeVariant == ThemeVariant.Light;
         double effectiveBlurRadius = mode switch
         {
             GlassTransparencyMode.Clear => 0.0,
@@ -246,43 +282,63 @@ public partial class GlassSurface : ContentControl
             _ => isLight ? 12.0 : 8.0
         };
 
-        surface.CornerRadius = CornerRadius;
-        surface.CornerSmoothing = 0.70;
-        surface.BlurEdge = true;
+        control.BlurEdge = true;
+        control.GlareAngle = -45.0;
+        control.ShadowIntensity = 0.0;
 
         if (isLight)
         {
-            if (surface.Preset != LiquidGlassPreset.Subtle)
+            if (control.Preset != LiquidGlassPreset.Subtle)
             {
-                surface.Preset = LiquidGlassPreset.Subtle;
+                control.Preset = LiquidGlassPreset.Subtle;
             }
 
-            surface.BlurRadius = effectiveBlurRadius;
-            surface.IndexOfRefraction = 1.40;
-            surface.Dispersion = 5.0;
-            surface.Tint = FinalLightTint;
-            surface.RefractionThickness = 7.0;
-            surface.RefractionDistance = 0.070;
-            surface.FresnelIntensity = 0.10;
-            surface.GlareIntensity = 0.36;
-            surface.DarkEdgeIntensity = 0.36;
+            control.BlurRadius = effectiveBlurRadius;
+            control.IndexOfRefraction = LightIndexOfRefraction;
+            control.Dispersion = DefaultDispersion;
+            control.Tint = FinalLightTint;
+            control.RefractionThickness = 7.0;
+            control.RefractionDistance = LightRefractionDistance;
+            control.FresnelIntensity = 0.10;
+            control.GlareIntensity = 0.36;
+            control.DarkEdgeIntensity = 0.36;
         }
         else
         {
-            if (surface.Preset != LiquidGlassPreset.Dark)
+            if (control.Preset != LiquidGlassPreset.Dark)
             {
-                surface.Preset = LiquidGlassPreset.Dark;
+                control.Preset = LiquidGlassPreset.Dark;
             }
 
-            surface.BlurRadius = effectiveBlurRadius;
-            surface.IndexOfRefraction = 1.20;
-            surface.Dispersion = 5.0;
-            surface.Tint = FinalDarkTint;
-            surface.RefractionThickness = 10.0;
-            surface.RefractionDistance = 0.122;
-            surface.FresnelIntensity = 0.30;
-            surface.GlareIntensity = 0.36;
-            surface.DarkEdgeIntensity = 0.26;
+            control.BlurRadius = effectiveBlurRadius;
+            control.IndexOfRefraction = DarkIndexOfRefraction;
+            control.Dispersion = DefaultDispersion;
+            control.Tint = FinalDarkTint;
+            control.RefractionThickness = 10.0;
+            control.RefractionDistance = DarkRefractionDistance;
+            control.FresnelIntensity = 0.30;
+            control.GlareIntensity = 0.36;
+            control.DarkEdgeIntensity = 0.26;
         }
+    }
+
+    private static void ReportDiagnosticsIfDue()
+    {
+        long now = Environment.TickCount64;
+        long previous = Volatile.Read(ref s_lastDiagReportTickMs);
+        if (now - previous < 1000 ||
+            Interlocked.CompareExchange(ref s_lastDiagReportTickMs, now, previous) != previous)
+        {
+            return;
+        }
+
+        LiquidGlassDiagnosticsSnapshot snapshot = LiquidGlassDiagnostics.Snapshot;
+        LiquidGlassDiagnostics.Reset();
+        string message =
+            $"[AvioX.GlassDiag] draws={snapshot.GlassDraws} gpuSnap={snapshot.GpuSnapshots} cpuSnap={snapshot.CpuSnapshots} " +
+            $"blurBypass={snapshot.BlurBypassed} gauss={snapshot.BlurGaussianPasses} kawase={snapshot.BlurKawasePasses} " +
+            $"lastMs(total={snapshot.LastTotalRenderMs:F2} snap={snapshot.LastSnapshotMs:F2} blur={snapshot.LastBlurMs:F2} comp={snapshot.LastCompositeMs:F2})";
+        Debug.WriteLine(message);
+        Console.Error.WriteLine(message);
     }
 }

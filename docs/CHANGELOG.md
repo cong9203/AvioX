@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Performance
 - Eliminated continuous frame drops during `30fps` and `60fps` HDR playback on the native Direct3D 11 backend by moving video rendering onto a dedicated event-driven render thread with triple-buffered shared textures, offloading playback stats queries off the UI thread, and collapsing hidden overlays and chrome layers during active playback.
+- Optimized Liquid Glass HUD compositing during high-FPS playback by raising Skia's GPU resource cache to `256 MiB`, consolidating the playback bar's floating pills into a single shared backdrop capture, tightening refraction capture margins and corner math, simplifying pill shadows to a single pass, and scoping opacity layering to individual islands.
 
 ## [0.3.2] - 2026-12-24
 
