@@ -57,13 +57,15 @@ Notes:   Bundled directly as official static TrueType (.ttf) assets from
          rsms/inter v4.1 (src/AvioX.App/Assets/Fonts/).
 
 -------------------------------------------------------------------------------
-7. libmpv (mpv Media Player Library — libmpv-2.dll)
+7. libmpv (mpv Media Player Library — libmpv-2.dll, x86_64-v3 / AVX2)
 -------------------------------------------------------------------------------
 License: LGPL-2.1-or-later or GPL-2.0-or-later (effective license obligations,
          including GPLv3 when compiled with GPL FFmpeg codecs/filters, depend
          on the specific libmpv-2.dll build bundled in a given release package).
 Project: https://mpv.io / https://github.com/mpv-player/mpv
-Notes:   AvioX loads libmpv-2.dll dynamically at runtime via P/Invoke.
+         Windows x86_64-v3 (AVX2) builds: https://github.com/shinchiro/mpv-winbuild-cmake
+Notes:   AvioX loads libmpv-2.dll (x86_64-v3, requiring an AVX2-capable x64 CPU)
+         dynamically at runtime via P/Invoke.
          Corresponding source code and build information for the bundled
          libmpv binary are provided alongside official release builds in
          accordance with the applicable LGPL/GPL terms.

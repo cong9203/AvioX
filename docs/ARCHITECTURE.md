@@ -9,7 +9,7 @@ This document describes the architecture of **AvioX**, a minimalist Windows x64 
 AvioX is designed around three core engineering principles:
 
 1. **Strict Layer Isolation:** Pure `.NET 11` domain logic (`AvioX.Core`) has zero UI, Win32, Velopack, or `libmpv` dependencies.
-2. **CI Purity:** The entire xUnit v3 test suite (**407 tests**) runs cleanly on Windows CI without `libmpv-2.dll`, network access, or live Windows Registry writes.
+2. **CI Purity:** The entire xUnit v3 test suite (**418 tests**) runs cleanly on Windows CI without `libmpv-2.dll`, network access, or live Windows Registry writes.
 3. **Deterministic `< 1s` Lifecycle:** Startup avoids single-frame white flashes via DWM cloaking, and close/restart paths deterministically flush settings, tear down `libmpv`, and release single-instance IPC before exit.
 
 ```mermaid
@@ -35,7 +35,7 @@ flowchart TD
 
 | Project | Path | Responsibilities |
 | :--- | :--- | :--- |
-| **AvioX.Core** | `src/AvioX.Core` | Pure `.NET 11` abstractions (`IMediaEngine`, `IMediaSource`, `IPlaylistService`, `IResumeStore`, `ISettingsStore`, `IUpdateService`, `IFileAssociationService`), models (`AppSettings`, `RenderingBackend`, `RenderingBackendResolver`, `ChapterInfo`, `MediaTrack`, `PlaybackState`, `PlaybackStatsSnapshot`, `PlaylistItem`, `ResumeEntry`, `TrackType`), state machines/controllers (`AutoHideController`, `ChapterNavigator`, `AbLoopStateMachine`, `PlaylistController`), formatters (`TimeFormatter`, `VideoBadgeFormatter`, `MediaFileFormats`, `MpvVersionFormatter`), `FileAssociationSpec`, and atomic JSON stores (`JsonSettingsStore`, `JsonPlaybackResumeStore`). |
+| **AvioX.Core** | `src/AvioX.Core` | Pure `.NET 11` abstractions (`IMediaEngine`, `IMediaSource`, `IPlaylistService`, `IResumeStore`, `ISettingsStore`, `IUpdateService`, `IFileAssociationService`), models (`AppSettings`, `RenderingBackend`, `RenderingBackendResolver`, `StartupRequirements`, `ChapterInfo`, `MediaTrack`, `PlaybackState`, `PlaybackStatsSnapshot`, `PlaylistItem`, `ResumeEntry`, `TrackType`), state machines/controllers (`AutoHideController`, `ChapterNavigator`, `AbLoopStateMachine`, `PlaylistController`), formatters (`TimeFormatter`, `VideoBadgeFormatter`, `MediaFileFormats`, `MpvVersionFormatter`), `FileAssociationSpec`, and atomic JSON stores (`JsonSettingsStore`, `JsonPlaybackResumeStore`). |
 | **AvioX.Media.Mpv** | `src/AvioX.Media.Mpv` | Source-generated `[LibraryImport]` P/Invoke bindings to `libmpv-2.dll` (`LibMpvNative`, `LibMpvTypes`, `MpvHandle`, `MpvRenderContextHandle`) covering both native `MPV_RENDER_API_TYPE_D3D11` (`mpv 0.42.0+` / Client API `2.6`) and OpenGL render contexts, `MpvMediaEngine`, `MpvOptionBuilder`, `MpvNodeParser`, `IMpvRenderHost`, and graceful `MpvLibraryNotFoundException` handling. |
 | **AvioX.App** | `src/AvioX.App` | Avalonia `12.2.2` Zero-Theme Base desktop shell (`MainWindow`, floating islands, `AvioStatsOverlay`, `AvioSettingsOverlay`), Monochrome Cinema design system (`src/AvioX.App/DesignSystem/`), `MpvD3D11VideoView` (`ICompositionGpuInterop` + `CompositionDrawingSurface` + `D3D11SharedSurfacePool` + zero-dependency `D3D11NativeInterop`), intact `MpvVideoView` OpenGL/ANGLE fallback control, DI composition root (`Microsoft.Extensions.DependencyInjection 10.0.0`), `Win32WindowHelper`, `SingleInstanceIpcService`, `AppUpdateService` (`Velopack 1.2.161`), and `FileAssociationService`. |
 | **AvioX.Tests** | `tests/AvioX.Tests` | xUnit v3 (`3.2.2`) test suite on `Microsoft.Testing.Platform` covering settings normalization/backward compatibility, `RenderingBackendResolverTests`, `MpvD3D11InteropTests`, `MpvOptionBuilder` initial/runtime options and audio filters, shutdown safety, `GlRenderPipelineTests`, `AutoHideController`, `ChapterNavigator`, `AbLoopStateMachine`, `PlaylistController`, `SingleInstanceIpcService`, `FileAssociationSpec`, `SettingsViewModel` update states, and app/icon/font asset integrity. |
@@ -45,10 +45,11 @@ flowchart TD
 ## 3. Application Lifecycle (Startup, Single-Instance IPC & Atomic Close)
 
 ### Startup Sequence (`src/AvioX.App/Program.cs`)
-1. **Velopack Lifecycle Hooks First:** `VelopackApp.Build()` runs before IPC, Avalonia, or `libmpv` initialization. On Windows, it wires `try/catch`-guarded `OnAfterUpdateFastCallback` (`FileAssociationService.RefreshIfRegisteredSafe`) and `OnBeforeUninstallFastCallback` (`FileAssociationService.UnregisterSafe`).
-2. **Single-Instance Named Pipe IPC (`SingleInstanceIpcService`):** Unless `--new-instance` is passed, AvioX performs a fast `< 0.1ms` per-user named `Mutex` check (`TryAcquirePrimaryInstanceLock`) before attempting pipe forwarding, avoiding a 250ms connect timeout on every cold start. Secondary instances forward CLI file paths (UTF-8 JSON over a `PipeOptions.CurrentUserOnly` Named Pipe) to the primary instance and exit with `0`.
-3. **Settings & Rendering Backend Resolution:** `JsonSettingsStore.LoadSync()` reads `%APPDATA%\AvioX\settings.json` synchronously (migrating legacy `"Wgl"` / `0` and `"Angle"` / `1` persisted values to `D3D11` so upgraded users are never trapped on `ANGLE`) and resolves `RenderingBackend` via `RenderingBackendResolver.Resolve(...)` (`D3D11` default, overridable via `--backend=d3d11|angle|wgl`).
-4. **Avalonia Bootstrap:** Configures `AppBuilder` with `.UsePlatformDetect()` and ordered `Win32PlatformOptions.RenderingMode`:
+1. **AVX2 CPU Guard First:** `StartupRequirements.CheckHostCpu()` verifies `Avx2.IsSupported` before initializing Velopack, Avalonia, or `libmpv-2.dll` (`x86_64-v3`). On unsupported CPUs, AvioX displays a native Win32 `MessageBoxW` error and exits cleanly with a non-zero exit code (`1`) instead of crashing with `STATUS_ILLEGAL_INSTRUCTION`.
+2. **Velopack Lifecycle Hooks:** `VelopackApp.Build()` runs before IPC, Avalonia, or `libmpv` initialization. On Windows, it wires `try/catch`-guarded `OnAfterUpdateFastCallback` (`FileAssociationService.RefreshIfRegisteredSafe`) and `OnBeforeUninstallFastCallback` (`FileAssociationService.UnregisterSafe`).
+3. **Single-Instance Named Pipe IPC (`SingleInstanceIpcService`):** Unless `--new-instance` is passed, AvioX performs a fast `< 0.1ms` per-user named `Mutex` check (`TryAcquirePrimaryInstanceLock`) before attempting pipe forwarding, avoiding a 250ms connect timeout on every cold start. Secondary instances forward CLI file paths (UTF-8 JSON over a `PipeOptions.CurrentUserOnly` Named Pipe) to the primary instance and exit with `0`.
+4. **Settings & Rendering Backend Resolution:** `JsonSettingsStore.LoadSync()` reads `%APPDATA%\AvioX\settings.json` synchronously (migrating legacy `"Wgl"` / `0` and `"Angle"` / `1` persisted values to `D3D11` so upgraded users are never trapped on `ANGLE`) and resolves `RenderingBackend` via `RenderingBackendResolver.Resolve(...)` (`D3D11` default, overridable via `--backend=d3d11|angle|wgl`).
+5. **Avalonia Bootstrap:** Configures `AppBuilder` with `.UsePlatformDetect()` and ordered `Win32PlatformOptions.RenderingMode`:
    - `D3D11` (default) & `ANGLE`: `[AngleEgl, Wgl, Software]` (ANGLE enables Avalonia `12.2.2` `ICompositionGpuInterop` D3D11 shared-texture import and allows zero-restart runtime fallback to `MpvVideoView`)
    - `WGL`: `[Wgl, AngleEgl, Software]`
 
@@ -126,7 +127,7 @@ flowchart TD
 - **Tag Release Pipeline (`.github/workflows/release.yml`):** Triggered on `v*.*.*` tags (or manual `workflow_dispatch`):
   1. Validates tag version matches `<Version>` in `Directory.Build.props`.
   2. Runs format, Release build, and full xUnit v3 test suite.
-  3. Downloads the pinned `shinchiro/mpv-winbuild-cmake` `win-x64` archive, verifies its exact **SHA-256** checksum, and extracts `libmpv-2.dll`.
+  3. Downloads the pinned `shinchiro/mpv-winbuild-cmake` `x86_64-v3` (AVX2) archive, verifies its exact **SHA-256** checksum, and extracts `libmpv-2.dll`.
   4. Publishes `win-x64` self-contained with **ReadyToRun** (`-p:PublishReadyToRun=true -p:PublishSingleFile=false -p:PublishTrimmed=false`), strips `*.pdb` files, and stages `app.ico`, `app-file.ico`, `THIRD-PARTY-NOTICES.txt`, `LICENSE`, and `libmpv-2.dll`.
   5. Installs `vpk` (`1.2.161`), fetches prior release assets for delta generation (best-effort), runs `vpk pack`, and generates `dist/SHA256SUMS.txt` (excluding itself).
   6. Extracts the matching `## [<version>]` section from `docs/CHANGELOG.md` into `dist/release-notes.md` and publishes Velopack assets (`*Setup.exe`, `*.nupkg`, `releases.win.json`, `RELEASES`, `SHA256SUMS.txt`) to GitHub Releases.

@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Video Transforms & Subtitles:** Added `Rotate 90°`, Horizontal Flip, Aspect Ratio (`Auto` / `16:9` / `4:3` / `21:9`), and Zoom (`Fit` / `Fill`) controls in the Tune popover; drag-and-drop external subtitle loading, Dual Subtitles, Subtitle (`±0.1s`) and Audio (`±50ms`) sync delay controls, 1-key subtitle visibility toggle (`V`), and HUD-aware Subtitle Auto-Lift.
 
 ### Changed
+- Switched the bundled `libmpv` media engine to the `x86_64-v3` build for improved playback and decoding performance (requires a 64-bit CPU with AVX2 support; AvioX now shows a clear startup notice on unsupported CPUs).
 - Unified the HUD Tune and Subtitle popovers into fixed-size 3-tab icon-only layouts with restored smooth switch animations and tactile hover/pressed states on stepper and reset buttons.
 - Refined segmented pills with a clean iOS/macOS-inspired subtly lifted monochrome style and added a Zero-Theme monochrome dropdown (`ComboBox`) with in-window overlay positioning and scroll isolation.
 

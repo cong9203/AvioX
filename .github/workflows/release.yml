@@ -15,8 +15,8 @@ permissions:
   contents: write
 
 env:
-  LIBMPV_URL: 'https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261210/mpv-dev-x86_64-20261210-git-afd386480c.7z'
-  LIBMPV_SHA256: '9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5'
+  LIBMPV_URL: 'https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261210/mpv-dev-x86_64-v3-20261210-git-afd386480c.7z'
+  LIBMPV_SHA256: '457fbf56802c446617d5d888068ce38908f614182756a1321e849f0ef4d1e7f3'
   VPK_VERSION: '1.2.161'
 
 jobs:
@@ -219,7 +219,7 @@ jobs:
             $sectionBody,
             '',
             '### Installation & Verification',
-            '- Download `AvioX-win-Setup.exe` (Windows 10/11 x64, per-user install with no admin prompt required).',
+            '- Download `AvioX-win-Setup.exe` (Windows 10/11 x64 with AVX2-capable CPU, per-user install with no admin prompt required).',
             '- Verify file integrity against `SHA256SUMS.txt` attached below.'
           )
 

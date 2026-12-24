@@ -17,8 +17,8 @@ This guide documents how to clean, verify, publish (`win-x64` self-contained **R
    ```powershell
    dotnet tool install -g vpk --version 1.2.161
    ```
-3. **`libmpv-2.dll` (win-x64):**
-   - Place `libmpv-2.dll` (and any companion runtime DLLs) in `native/win-x64/libmpv-2.dll` (gitignored).
+3. **`libmpv-2.dll` (`win-x64` / `x86_64-v3` AVX2):**
+   - Place the `shinchiro/mpv-winbuild-cmake` **`x86_64-v3`** `libmpv-2.dll` (minimum CPU: AVX2) and any companion runtime DLLs in `native/win-x64/libmpv-2.dll` (gitignored).
 
 ---
 
@@ -57,6 +57,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/publish-release.ps1 
 Push a matching version tag (e.g., `v0.4.0`) to trigger `.github/workflows/release.yml`:
 1. Validates tag matches `Directory.Build.props` `<Version>`.
 2. Runs `dotnet format --verify-no-changes`, `dotnet build -c Release`, and `dotnet test -c Release`.
-3. Downloads pinned `shinchiro/mpv-winbuild-cmake` `mpv-dev-x86_64-*.7z`, verifies its SHA-256 digest, and extracts `libmpv-2.dll`.
+3. Downloads pinned `shinchiro/mpv-winbuild-cmake` `mpv-dev-x86_64-v3-*.7z` (AVX2 minimum), verifies its SHA-256 digest, and extracts `libmpv-2.dll`.
 4. Publishes `win-x64` self-contained ReadyToRun and strips `.pdb` files.
 5. Installs `vpk` (`1.2.161`), fetches previous Velopack release for deltas (best-effort; skipped gracefully on first release), packs release assets, writes `SHA256SUMS.txt`, and publishes to GitHub Releases.

@@ -44,6 +44,12 @@ Most media players clutter the screen with toolbars, bright colors, and confusin
 | :---: | :---: |
 | ![AvioX Light Playback](docs/screenshots/playback-light.png) | ![AvioX Settings](docs/screenshots/settings.png) |
 
+## System Requirements
+
+- **OS:** Windows 10 or Windows 11 (64-bit `x64`)
+- **CPU:** 64-bit x86-64 processor with **AVX2** support (Intel 4th Gen Haswell / AMD Excavator & Ryzen, or newer) — required by the bundled `libmpv` `x86_64-v3` media engine
+- **GPU:** Direct3D 11–capable graphics adapter (hardware decoding via `d3d11va`)
+
 ## Install & Updates
 
 1. Download the latest Windows x64 installer (`AvioX-win-Setup.exe`) from the [Releases](https://github.com/cong9203/AvioX/releases/latest) page.
@@ -81,7 +87,7 @@ Most media players clutter the screen with toolbars, bright colors, and confusin
 <details>
 <summary><strong>Build from Source (Developers)</strong></summary>
 
-Requirements: Windows 10/11 (x64) and the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0).
+Requirements: Windows 10/11 (x64, AVX2-capable CPU) and the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0).
 
 ```powershell
 dotnet restore AvioX.sln

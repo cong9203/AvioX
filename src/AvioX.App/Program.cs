@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Avalonia;
 using AvioX.App.Services;
 using AvioX.Core.Models;
@@ -6,11 +7,25 @@ using Velopack;
 
 namespace AvioX.App;
 
-internal static class Program
+internal static partial class Program
 {
+    private const uint MbOkIconError = 0x00000010;
+
+    [LibraryImport("user32.dll", EntryPoint = "MessageBoxW", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int MessageBoxW(nint hWnd, string lpText, string lpCaption, uint uType);
+
     [STAThread]
     public static int Main(string[] args)
     {
+        CpuRequirementCheckResult cpuCheck = StartupRequirements.CheckHostCpu();
+        if (!cpuCheck.IsSupported)
+        {
+            ShowStartupError(
+                cpuCheck.ErrorTitle ?? StartupRequirements.UnsupportedCpuTitle,
+                cpuCheck.ErrorMessage ?? StartupRequirements.UnsupportedCpuMessage);
+            return StartupRequirements.UnsupportedCpuExitCode;
+        }
+
         VelopackApp velopackApp = VelopackApp.Build();
         if (OperatingSystem.IsWindows())
         {
@@ -118,5 +133,26 @@ internal static class Program
         }
 
         return paths;
+    }
+
+    private static void ShowStartupError(string title, string message)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        try
+        {
+            _ = MessageBoxW(nint.Zero, message, title, MbOkIconError);
+        }
+        catch (DllNotFoundException)
+        {
+            // Ignore on platforms without user32.dll.
+        }
+        catch (EntryPointNotFoundException)
+        {
+            // Ignore if MessageBoxW is unavailable.
+        }
     }
 }
