@@ -34,11 +34,12 @@ public sealed class JsonSettingsStoreTests : IDisposable
 
         AppSettings custom = new()
         {
-            AutoResumeEnabled = false,
+            ResumePlayback = ResumePlaybackMode.Off,
             AutoLoadFolderToPlaylist = false,
             SeekStepSeconds = 15,
             EndOfPlaybackAction = EndOfPlaybackAction.Repeat,
             PauseOnMinimize = false,
+            SmartAutoPause = false,
             RenderingBackend = RenderingBackend.D3D11,
             HardwareDecodingMode = HardwareDecodingMode.Software,
             HdrToneMapping = HdrToneMapping.Spline,
@@ -46,6 +47,8 @@ public sealed class JsonSettingsStoreTests : IDisposable
             PreferredAudioLanguages = "jpn,eng",
             VolumeBoostEnabled = true,
             EnableStableVolume = true,
+            Volume = 135,
+            IsMuted = true,
             PreferredSubtitleLanguages = "eng,vie",
             ExternalSubtitleAutoLoad = ExternalSubtitleAutoLoad.Exact,
             SubtitleFontFamily = "JetBrains Mono",
@@ -118,6 +121,10 @@ public sealed class JsonSettingsStoreTests : IDisposable
         AppSettings loaded = await store.LoadAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(RenderingBackend.D3D11, loaded.RenderingBackend);
+        Assert.Equal(ResumePlaybackMode.Off, loaded.ResumePlayback);
+        Assert.True(loaded.SmartAutoPause);
+        Assert.Equal(100, loaded.Volume);
+        Assert.False(loaded.IsMuted);
         Assert.Equal(AppTheme.Light, loaded.AppTheme);
         Assert.Equal(GlassTransparencyMode.Off, loaded.GlassTransparency);
         Assert.True(loaded.VolumeBoostEnabled);
@@ -168,6 +175,10 @@ public sealed class JsonSettingsStoreTests : IDisposable
 
         Assert.False(loaded.VolumeBoostEnabled);
         Assert.Equal(100, loaded.EffectiveMaxVolumePercent);
+        Assert.Equal(100, loaded.Volume);
+        Assert.False(loaded.IsMuted);
+        Assert.Equal(ResumePlaybackMode.Ask, loaded.ResumePlayback);
+        Assert.True(loaded.SmartAutoPause);
         Assert.False(loaded.EnableStableVolume);
         Assert.Equal(RenderingBackend.D3D11, loaded.RenderingBackend);
         Assert.True(loaded.HdrComputePeak);

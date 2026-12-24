@@ -69,6 +69,9 @@ public sealed partial class App : Application
         services.AddSingleton<IFileAssociationService, FileAssociationService>();
         services.AddSingleton<AppUpdateService>();
         services.AddSingleton<IUpdateService>(sp => sp.GetRequiredService<AppUpdateService>());
+        services.AddSingleton<ISystemMediaTransportService, WindowsSmtcService>();
+        services.AddSingleton<WindowsTaskbarToolbarService>();
+        services.AddSingleton<WindowsSmartAutoPauseService>();
         services.AddSingleton(ipcService);
         services.AddSingleton<MpvMediaEngine>(sp =>
             new MpvMediaEngine(sp.GetRequiredService<ISettingsStore>(), ActiveRenderingBackend));

@@ -254,15 +254,17 @@
                             ClipToBounds="True">
                       <StackPanel>
                         <!-- Resume Playback -->
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="16,11">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="16,10">
                           <TextBlock Grid.Column="0"
                                      Text="Resume Playback"
                                      VerticalAlignment="Center"
                                      Foreground="{DynamicResource TextPrimaryBrush}" />
-                          <ToggleButton Grid.Column="1"
-                                        Classes="switch"
-                                        VerticalAlignment="Center"
-                                        IsChecked="{Binding AutoResumeEnabled}" />
+                          <ComboBox x:Name="ResumePlaybackComboBox"
+                                    Grid.Column="1"
+                                    Width="104"
+                                    VerticalAlignment="Center"
+                                    ItemsSource="{Binding ResumePlaybackOptions}"
+                                    SelectedIndex="{Binding ResumePlaybackIndex}" />
                         </Grid>
 
                         <Border Height="1" Margin="16,0" Background="{DynamicResource BorderSubtleBrush}" />
@@ -291,6 +293,22 @@
                                         Classes="switch"
                                         VerticalAlignment="Center"
                                         IsChecked="{Binding PauseOnMinimize}" />
+                        </Grid>
+
+                        <Border Height="1" Margin="16,0" Background="{DynamicResource BorderSubtleBrush}" />
+
+                        <!-- Smart Auto-Pause -->
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="16,11">
+                          <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                            <TextBlock Text="Smart Auto-Pause" Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock Text="Pause on Windows lock or headphone disconnect"
+                                       FontSize="{StaticResource FontSizeXs}"
+                                       Foreground="{DynamicResource TextMutedBrush}" />
+                          </StackPanel>
+                          <ToggleButton Grid.Column="1"
+                                        Classes="switch"
+                                        VerticalAlignment="Center"
+                                        IsChecked="{Binding SmartAutoPause}" />
                         </Grid>
 
                         <Border Height="1" Margin="16,0" Background="{DynamicResource BorderSubtleBrush}" />

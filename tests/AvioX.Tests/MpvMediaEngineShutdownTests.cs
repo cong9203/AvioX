@@ -82,7 +82,7 @@ public sealed class MpvMediaEngineShutdownTests : IDisposable
         CancellationToken testCt = TestContext.Current.CancellationToken;
         string resumePath = Path.Combine(_tempDir, "resume.json");
         using JsonPlaybackResumeStore resumeStore = new(resumePath);
-        InMemorySettingsStore settingsStore = new(AppSettings.Default with { AutoResumeEnabled = true });
+        InMemorySettingsStore settingsStore = new(AppSettings.Default with { ResumePlayback = ResumePlaybackMode.Ask });
         FakeMediaEngine fakeEngine = new(
             new LocalFileSource(Path.Combine(_tempDir, "movie.mkv")),
             position: TimeSpan.FromSeconds(125),

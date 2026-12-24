@@ -52,9 +52,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private int _downloadProgressPercent;
 
-    // Playback (5)
+    // Playback (6)
     [ObservableProperty]
-    private bool _autoResumeEnabled;
+    private ResumePlaybackMode _resumePlayback = ResumePlaybackMode.Ask;
 
     [ObservableProperty]
     private bool _autoLoadFolderToPlaylist;
@@ -67,6 +67,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private bool _pauseOnMinimize;
+
+    [ObservableProperty]
+    private bool _smartAutoPause = true;
 
     // Video & Audio (6)
     [ObservableProperty]
@@ -275,6 +278,20 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public bool IsEndPause => EndOfPlaybackAction == EndOfPlaybackAction.Pause;
     public bool IsEndRepeat => EndOfPlaybackAction == EndOfPlaybackAction.Repeat;
 
+    public IReadOnlyList<string> ResumePlaybackOptions { get; } = ["Off", "Ask", "Auto"];
+
+    public int ResumePlaybackIndex
+    {
+        get => (int)ResumePlayback;
+        set
+        {
+            if (value is >= 0 and <= 2)
+            {
+                ResumePlayback = (ResumePlaybackMode)value;
+            }
+        }
+    }
+
     public bool IsHwDecAutoSafe => HardwareDecodingMode == HardwareDecodingMode.AutoSafe;
     public bool IsHwDecSoftware => HardwareDecodingMode == HardwareDecodingMode.Software;
 
@@ -298,20 +315,24 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public AppSettings BuildSettingsSnapshot()
     {
+        AppSettings current = _settingsStore.Current;
         return new AppSettings
         {
-            AutoResumeEnabled = AutoResumeEnabled,
+            ResumePlayback = ResumePlayback,
             AutoLoadFolderToPlaylist = AutoLoadFolderToPlaylist,
             SeekStepSeconds = SeekStepSeconds,
             EndOfPlaybackAction = EndOfPlaybackAction,
             PauseOnMinimize = PauseOnMinimize,
-            RenderingBackend = _settingsStore.Current.RenderingBackend,
+            SmartAutoPause = SmartAutoPause,
+            RenderingBackend = current.RenderingBackend,
             HardwareDecodingMode = HardwareDecodingMode,
             HdrToneMapping = HdrToneMapping,
             HdrComputePeak = HdrComputePeak,
             PreferredAudioLanguages = PreferredAudioLanguages,
             VolumeBoostEnabled = VolumeBoostEnabled,
             EnableStableVolume = EnableStableVolume,
+            Volume = current.Volume,
+            IsMuted = current.IsMuted,
             PreferredSubtitleLanguages = PreferredSubtitleLanguages,
             ExternalSubtitleAutoLoad = ExternalSubtitleAutoLoad,
             SubtitleFontFamily = SubtitleFontFamily,
@@ -433,11 +454,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _isLoading = true;
         try
         {
-            AutoResumeEnabled = normalized.AutoResumeEnabled;
+            ResumePlayback = normalized.ResumePlayback;
             AutoLoadFolderToPlaylist = normalized.AutoLoadFolderToPlaylist;
             SeekStepSeconds = normalized.SeekStepSeconds;
             EndOfPlaybackAction = normalized.EndOfPlaybackAction;
             PauseOnMinimize = normalized.PauseOnMinimize;
+            SmartAutoPause = normalized.SmartAutoPause;
 
             HardwareDecodingMode = normalized.HardwareDecodingMode;
             HdrToneMapping = normalized.HdrToneMapping;
@@ -513,9 +535,15 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         PersistIfInteractive();
     }
 
-    partial void OnAutoResumeEnabledChanged(bool value) => PersistIfInteractive();
+    partial void OnResumePlaybackChanged(ResumePlaybackMode value)
+    {
+        OnPropertyChanged(nameof(ResumePlaybackIndex));
+        PersistIfInteractive();
+    }
+
     partial void OnAutoLoadFolderToPlaylistChanged(bool value) => PersistIfInteractive();
     partial void OnPauseOnMinimizeChanged(bool value) => PersistIfInteractive();
+    partial void OnSmartAutoPauseChanged(bool value) => PersistIfInteractive();
 
     partial void OnWindowResizeBehaviorChanged(WindowResizeBehavior value)
     {

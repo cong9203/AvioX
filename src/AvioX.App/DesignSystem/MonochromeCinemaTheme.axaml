@@ -9,6 +9,7 @@
         <ResourceInclude Source="avares://AvioX/DesignSystem/Tokens/Spacing.axaml" />
         <ResourceInclude Source="avares://AvioX/DesignSystem/Controls/Window.axaml" />
         <ResourceInclude Source="avares://AvioX/DesignSystem/Controls/Button.axaml" />
+        <ResourceInclude Source="avares://AvioX/DesignSystem/Controls/ComboBox.axaml" />
         <ResourceInclude Source="avares://AvioX/DesignSystem/Controls/ToggleButton.axaml" />
         <ResourceInclude Source="avares://AvioX/DesignSystem/Controls/TextBox.axaml" />
         <ResourceInclude Source="avares://AvioX/DesignSystem/Controls/GlassSurface.axaml" />

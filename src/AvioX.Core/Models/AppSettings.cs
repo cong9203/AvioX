@@ -16,14 +16,15 @@ public sealed record AppSettings
     public const int MaxSubtitlePosition = 110;
     public const int DefaultSubtitlePosition = 100;
 
-    // Playback (5)
-    public bool AutoResumeEnabled { get; init; } = true;
+    // Playback (6)
+    public ResumePlaybackMode ResumePlayback { get; init; } = ResumePlaybackMode.Ask;
     public bool AutoLoadFolderToPlaylist { get; init; } = true;
     public int SeekStepSeconds { get; init; } = 5;
     public EndOfPlaybackAction EndOfPlaybackAction { get; init; } = EndOfPlaybackAction.PlayNext;
     public bool PauseOnMinimize { get; init; } = true;
+    public bool SmartAutoPause { get; init; } = true;
 
-    // Video & Audio (7)
+    // Video & Audio (9)
     public RenderingBackend RenderingBackend { get; init; } = RenderingBackend.D3D11;
     public HardwareDecodingMode HardwareDecodingMode { get; init; } = HardwareDecodingMode.AutoSafe;
     public HdrToneMapping HdrToneMapping { get; init; } = HdrToneMapping.Bt2390;
@@ -31,6 +32,8 @@ public sealed record AppSettings
     public string PreferredAudioLanguages { get; init; } = string.Empty;
     public bool VolumeBoostEnabled { get; init; }
     public bool EnableStableVolume { get; init; }
+    public int Volume { get; init; } = StandardMaxVolumePercent;
+    public bool IsMuted { get; init; }
 
     [JsonIgnore]
     public int EffectiveMaxVolumePercent => VolumeBoostEnabled
@@ -82,9 +85,16 @@ public sealed record AppSettings
             MaxSubtitleVerticalMarginPercent);
 
         double normalizedAutoHide = NormalizeControlsAutoHideSeconds(ControlsAutoHideSeconds);
+        int maxVolume = VolumeBoostEnabled
+            ? BoostedMaxVolumePercent
+            : StandardMaxVolumePercent;
+        int normalizedVolume = Math.Clamp(Volume, 0, maxVolume);
 
         return this with
         {
+            ResumePlayback = Enum.IsDefined(ResumePlayback)
+                ? ResumePlayback
+                : ResumePlaybackMode.Ask,
             SeekStepSeconds = normalizedSeekStep,
             EndOfPlaybackAction = Enum.IsDefined(EndOfPlaybackAction)
                 ? EndOfPlaybackAction
@@ -99,6 +109,7 @@ public sealed record AppSettings
                 ? HdrToneMapping
                 : HdrToneMapping.Bt2390,
             PreferredAudioLanguages = (PreferredAudioLanguages ?? string.Empty).Trim(),
+            Volume = normalizedVolume,
             PreferredSubtitleLanguages = (PreferredSubtitleLanguages ?? string.Empty).Trim(),
             ExternalSubtitleAutoLoad = Enum.IsDefined(ExternalSubtitleAutoLoad)
                 ? ExternalSubtitleAutoLoad

@@ -60,6 +60,7 @@ public sealed partial class AvioSettingsOverlay : UserControl, IDisposable
 
     public void Close(bool immediate = false)
     {
+        ResumePlaybackComboBox.IsDropDownOpen = false;
         SettingsViewModel? closingVm = _viewModel;
         _isOpen = false;
         int generation = ++_fadeGeneration;
@@ -92,6 +93,12 @@ public sealed partial class AvioSettingsOverlay : UserControl, IDisposable
 
     public bool TryHandleEscape()
     {
+        if (ResumePlaybackComboBox.IsDropDownOpen)
+        {
+            ResumePlaybackComboBox.IsDropDownOpen = false;
+            return true;
+        }
+
         if (_viewModel is not null && _viewModel.IsLicensesViewerOpen)
         {
             _viewModel.CloseLicensesViewer();
@@ -251,6 +258,7 @@ public sealed partial class AvioSettingsOverlay : UserControl, IDisposable
         if (_viewModel is not null && sender is Button { Tag: string tag } &&
             int.TryParse(tag, CultureInfo.InvariantCulture, out int index))
         {
+            ResumePlaybackComboBox.IsDropDownOpen = false;
             SetSwitchTransitionsSuppressed(true);
             _ = _viewModel.CommitTextSettingsAsync();
             _viewModel.SelectedTabIndex = index;

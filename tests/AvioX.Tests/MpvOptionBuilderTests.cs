@@ -40,6 +40,8 @@ public sealed class MpvOptionBuilderTests
         Assert.Equal("36", options["sub-margin-y"]);
 
         Assert.Equal("100", options["volume-max"]);
+        Assert.Equal("100", options["volume"]);
+        Assert.Equal("no", options["mute"]);
         Assert.Equal("16MiB", options["demuxer-max-bytes"]);
         Assert.Equal("8MiB", options["demuxer-max-back-bytes"]);
 
@@ -63,7 +65,9 @@ public sealed class MpvOptionBuilderTests
             PreferredAudioLanguages = "jpn,eng",
             PreferredSubtitleLanguages = "vie,eng",
             VolumeBoostEnabled = true,
-            EnableStableVolume = true
+            EnableStableVolume = true,
+            Volume = 135,
+            IsMuted = true
         };
 
         IReadOnlyDictionary<string, string> options = MpvOptionBuilder.BuildInitialOptions(settings);
@@ -78,6 +82,8 @@ public sealed class MpvOptionBuilderTests
         Assert.Equal("jpn,eng", options["alang"]);
         Assert.Equal("vie,eng", options["slang"]);
         Assert.Equal("150", options["volume-max"]);
+        Assert.Equal("135", options["volume"]);
+        Assert.Equal("yes", options["mute"]);
         Assert.Equal(MpvOptionBuilder.StableVolumeAudioFilter, options["af"]);
     }
 

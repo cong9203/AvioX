@@ -18,6 +18,7 @@ using AvioX.App.DesignSystem.Controls;
 using AvioX.App.Services;
 using AvioX.App.ViewModels;
 using AvioX.App.Views.Controls;
+using AvioX.Core.Abstractions;
 using AvioX.Core.Controllers;
 using AvioX.Core.Formatting;
 using AvioX.Core.Models;
@@ -60,11 +61,17 @@ public sealed partial class MainWindow : Window, IDisposable
     private const double TuneSubmenuSlideOffsetX = 16.0;
     private const double StatusPillFadeInDurationMs = 120.0;
     private const double StatusPillFadeOutDurationMs = 150.0;
+    private const double ResumePromptFadeInDurationMs = 150.0;
+    private const double ResumePromptFadeOutDurationMs = 160.0;
+    private const double ResumePromptSlideOffsetY = 6.0;
 
     private readonly MainWindowViewModel? _viewModel;
     private readonly IMpvRenderHost? _renderHost;
     private readonly SingleInstanceIpcService? _ipcService;
     private readonly AppUpdateService? _updateService;
+    private readonly ISystemMediaTransportService? _smtcService;
+    private readonly WindowsTaskbarToolbarService? _taskbarToolbarService;
+    private readonly WindowsSmartAutoPauseService? _smartAutoPauseService;
     private readonly Func<SettingsViewModel>? _settingsViewModelFactory;
     private readonly DeferredMediaOpener? _deferredMediaOpener;
     private readonly DispatcherTimer _autoHideTimer;
@@ -72,6 +79,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly DispatcherTimer _uncloakFallbackTimer;
     private readonly DispatcherTimer _glassDeferralFallbackTimer;
     private readonly DispatcherTimer _statusPillTimer;
+    private readonly DispatcherTimer _resumePromptTimer;
     private readonly DispatcherTimer _videoClickPlayPauseTimer;
     private readonly DispatcherTimer _statsOverlayTimer;
     private readonly InWindowTooltipController _tooltipController;
@@ -79,6 +87,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly ScaleTransform _overlayMenuScale = new(OverlayMenuClosedScale, OverlayMenuClosedScale);
     private readonly TranslateTransform _overlayMenuTranslate = new(0.0, OverlayMenuOpenOffsetY);
     private readonly TranslateTransform _overlaySubmenuTranslate = new(0.0, 0.0);
+    private readonly TranslateTransform _resumePromptTranslate = new(0.0, ResumePromptSlideOffsetY);
     private AvioSettingsOverlay? _settingsOverlay;
     private WindowState _preFullscreenState = WindowState.Normal;
     private bool _isFullscreenTransitionInProgress;
@@ -89,6 +98,8 @@ public sealed partial class MainWindow : Window, IDisposable
     private int _overlayMenuAnimGeneration;
     private int _tuneSubmenuAnimGeneration;
     private int _statusPillAnimGeneration;
+    private int _resumePromptAnimGeneration;
+    private bool _isPointerOverResumePrompt;
     private int _hoveredIslandCount;
     private PlaybackOverlayMenuKind? _activeOverlayMenuKind;
     private TuneMenuPage _activeTunePage = TuneMenuPage.Main;
@@ -142,6 +153,12 @@ public sealed partial class MainWindow : Window, IDisposable
         };
         _statusPillTimer.Tick += OnStatusPillTimerTick;
 
+        _resumePromptTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(200)
+        };
+        _resumePromptTimer.Tick += OnResumePromptTimerTick;
+
         _videoClickPlayPauseTimer = new DispatcherTimer
         {
             Interval = TimeSpan.FromMilliseconds(200)
@@ -160,6 +177,7 @@ public sealed partial class MainWindow : Window, IDisposable
         overlayMenuTransform.Children.Add(_overlayMenuTranslate);
         OverlayMenuSurface.RenderTransform = overlayMenuTransform;
         OverlayMenuItemsPanel.RenderTransform = _overlaySubmenuTranslate;
+        ResumePromptPill.RenderTransform = _resumePromptTranslate;
 
         _tooltipController = new InWindowTooltipController(this, RootGrid, InWindowTooltip, InWindowTooltipText);
 
@@ -182,13 +200,19 @@ public sealed partial class MainWindow : Window, IDisposable
         IMpvRenderHost renderHost,
         SingleInstanceIpcService ipcService,
         Func<SettingsViewModel> settingsViewModelFactory,
-        AppUpdateService? updateService = null)
+        AppUpdateService? updateService = null,
+        ISystemMediaTransportService? smtcService = null,
+        WindowsTaskbarToolbarService? taskbarToolbarService = null,
+        WindowsSmartAutoPauseService? smartAutoPauseService = null)
         : this()
     {
         _viewModel = viewModel;
         _renderHost = renderHost;
         _ipcService = ipcService;
         _updateService = updateService;
+        _smtcService = smtcService;
+        _taskbarToolbarService = taskbarToolbarService;
+        _smartAutoPauseService = smartAutoPauseService;
         _settingsViewModelFactory = settingsViewModelFactory;
         _updateService?.SetBeforeRestartCallback(PrepareForUpdateRestart);
         _deferredMediaOpener = new DeferredMediaOpener(
@@ -201,10 +225,28 @@ public sealed partial class MainWindow : Window, IDisposable
 
         viewModel.VideoSizeAvailable += OnVideoSizeAvailable;
         viewModel.TransportIconsInvalidated += OnTransportIconsInvalidated;
+        viewModel.TransportStateChanged += OnTransportStateChanged;
         viewModel.RepeatModeVisualChanged += OnRepeatModeVisualChanged;
         viewModel.AutoHide.VisibilityChanged += OnAutoHideVisibilityChanged;
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
         ipcService.ArgumentsReceived += OnIpcArgumentsReceived;
+
+        if (_smtcService is not null)
+        {
+            _smtcService.CommandReceived += OnSystemMediaCommandReceived;
+        }
+
+        if (_taskbarToolbarService is not null)
+        {
+            _taskbarToolbarService.CommandReceived += OnSystemMediaCommandReceived;
+            _taskbarToolbarService.HookWindow(this);
+        }
+
+        if (_smartAutoPauseService is not null)
+        {
+            _smartAutoPauseService.PauseRequested += OnSmartAutoPauseRequested;
+            _smartAutoPauseService.HookWindow(this);
+        }
 
         TitleBarIsland.UpdateMaximizeRestoreIcon(WindowState == WindowState.Maximized);
         TitleBarIsland.UpdatePinIcon(Topmost);
@@ -240,6 +282,22 @@ public sealed partial class MainWindow : Window, IDisposable
         Win32WindowHelper.EnableNativeWindowAnimations(this);
         Win32WindowHelper.ApplyWindowCornerPreference(this);
         ApplyMaximizedOffScreenInset();
+
+        if (OperatingSystem.IsWindows())
+        {
+            IPlatformHandle? platformHandle = TryGetPlatformHandle();
+            if (platformHandle is not null && platformHandle.Handle != nint.Zero)
+            {
+                _smtcService?.Attach(platformHandle.Handle);
+            }
+
+            _taskbarToolbarService?.InitializeForWindow(this);
+            _smartAutoPauseService?.InitializeForWindow(this);
+            if (_viewModel is not null)
+            {
+                SyncSystemTransportState(_viewModel.BuildTransportState());
+            }
+        }
 
         if (!_initialUncloakCompleted && !_shutdownPrepared)
         {
@@ -373,13 +431,26 @@ public sealed partial class MainWindow : Window, IDisposable
         _overlayMenuAnimGeneration++;
         _tuneSubmenuAnimGeneration++;
         _statusPillAnimGeneration++;
+        _resumePromptAnimGeneration++;
         _autoHideTimer.Stop();
         _statusPillTimer.Stop();
+        _resumePromptTimer.Stop();
         _videoClickPlayPauseTimer.Stop();
         RestoreFullscreenTransitionGuard();
         _tooltipController.Hide();
         CloseOverlayMenu(immediate: true);
         CloseSettingsOverlay(immediate: true);
+        ReleaseResumePromptHoverState();
+        ResumePromptPill.Opacity = 0.0;
+        ResumePromptPill.IsVisible = false;
+        ResumePromptPill.IsHitTestVisible = false;
+        if (_viewModel is not null)
+        {
+            _viewModel.IsResumePromptBlurActive = false;
+            _viewModel.DismissResumePrompt();
+        }
+
+        _smtcService?.Clear();
 
         // Capture plain immutable resume data on UI thread before halting libmpv and persisting off-context.
         ResumeEntry? resumeSnapshot = _viewModel?.TryCaptureResumeSnapshot();
@@ -387,10 +458,16 @@ public sealed partial class MainWindow : Window, IDisposable
         // Immediately stop new frame redraws/events and begin async libmpv audio/demuxer teardown.
         _renderHost?.BeginShutdown();
 
-        if (_viewModel is not null && resumeSnapshot is not null)
+        if (_viewModel is not null)
         {
-            Task saveTask = Task.Run(() => _viewModel.SaveResumeSnapshotAsync(resumeSnapshot));
-            _ = saveTask.Wait(TimeSpan.FromMilliseconds(500));
+            Task flushAudioTask = Task.Run(() => _viewModel.FlushPendingAudioStateAsync());
+            _ = flushAudioTask.Wait(TimeSpan.FromMilliseconds(500));
+
+            if (resumeSnapshot is not null)
+            {
+                Task saveTask = Task.Run(() => _viewModel.SaveResumeSnapshotAsync(resumeSnapshot));
+                _ = saveTask.Wait(TimeSpan.FromMilliseconds(500));
+            }
         }
     }
 
@@ -406,6 +483,8 @@ public sealed partial class MainWindow : Window, IDisposable
         _glassDeferralFallbackTimer.Tick -= OnGlassDeferralFallbackTimerTick;
         _statusPillTimer.Stop();
         _statusPillTimer.Tick -= OnStatusPillTimerTick;
+        _resumePromptTimer.Stop();
+        _resumePromptTimer.Tick -= OnResumePromptTimerTick;
         _videoClickPlayPauseTimer.Stop();
         _videoClickPlayPauseTimer.Tick -= OnVideoClickPlayPauseTimerTick;
         _statsOverlayTimer.Stop();
@@ -436,10 +515,29 @@ public sealed partial class MainWindow : Window, IDisposable
             _ipcService.ArgumentsReceived -= OnIpcArgumentsReceived;
         }
 
+        if (_smtcService is not null)
+        {
+            _smtcService.CommandReceived -= OnSystemMediaCommandReceived;
+            _smtcService.Dispose();
+        }
+
+        if (_taskbarToolbarService is not null)
+        {
+            _taskbarToolbarService.CommandReceived -= OnSystemMediaCommandReceived;
+            _taskbarToolbarService.Dispose();
+        }
+
+        if (_smartAutoPauseService is not null)
+        {
+            _smartAutoPauseService.PauseRequested -= OnSmartAutoPauseRequested;
+            _smartAutoPauseService.Dispose();
+        }
+
         if (_viewModel is not null)
         {
             _viewModel.VideoSizeAvailable -= OnVideoSizeAvailable;
             _viewModel.TransportIconsInvalidated -= OnTransportIconsInvalidated;
+            _viewModel.TransportStateChanged -= OnTransportStateChanged;
             _viewModel.RepeatModeVisualChanged -= OnRepeatModeVisualChanged;
             _viewModel.AutoHide.VisibilityChanged -= OnAutoHideVisibilityChanged;
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
@@ -902,6 +1000,217 @@ public sealed partial class MainWindow : Window, IDisposable
 
         _statusPillTimer.Stop();
         _statusPillTimer.Start();
+    }
+
+    private void OnTransportStateChanged(object? sender, SystemMediaTransportState state)
+    {
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            SyncSystemTransportState(state);
+        }
+        else
+        {
+            Dispatcher.UIThread.Post(() => SyncSystemTransportState(state));
+        }
+    }
+
+    private void SyncSystemTransportState(SystemMediaTransportState state)
+    {
+        if (_disposed || _shutdownPrepared)
+        {
+            return;
+        }
+
+        _smtcService?.UpdateState(state);
+        _taskbarToolbarService?.UpdateState(state);
+    }
+
+    private void OnSystemMediaCommandReceived(object? sender, SystemMediaCommand command)
+    {
+        if (_disposed || _shutdownPrepared)
+        {
+            return;
+        }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!_disposed && !_shutdownPrepared && _viewModel is not null)
+            {
+                _ = _viewModel.HandleSystemMediaCommandAsync(command);
+            }
+        });
+    }
+
+    private void OnSmartAutoPauseRequested(object? sender, EventArgs e)
+    {
+        if (_disposed || _shutdownPrepared)
+        {
+            return;
+        }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!_disposed &&
+                !_shutdownPrepared &&
+                _viewModel is not null &&
+                _viewModel.CurrentSettings.SmartAutoPause)
+            {
+                _ = _viewModel.PauseIfPlayingAsync();
+            }
+        });
+    }
+
+    private void OnResumePromptTimerTick(object? sender, EventArgs e)
+    {
+        if (_disposed || _shutdownPrepared || _viewModel is null)
+        {
+            _resumePromptTimer.Stop();
+            return;
+        }
+
+        _ = _viewModel.ResumePrompt.Tick();
+    }
+
+    private void OnResumePromptAcceptClick(object? sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (_viewModel is not null)
+        {
+            _ = _viewModel.AcceptResumePromptAsync();
+        }
+    }
+
+    private void OnResumePromptDismissClick(object? sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        _viewModel?.DismissResumePrompt();
+    }
+
+    private void OnResumePromptPointerEntered(object? sender, PointerEventArgs e)
+    {
+        if (_isPointerOverResumePrompt)
+        {
+            return;
+        }
+
+        _isPointerOverResumePrompt = true;
+        _viewModel?.ResumePrompt.SetPointerHovered(true);
+        OnIslandPointerEntered(sender, e);
+    }
+
+    private void OnResumePromptPointerExited(object? sender, PointerEventArgs e)
+    {
+        ReleaseResumePromptHoverState();
+    }
+
+    private void ReleaseResumePromptHoverState()
+    {
+        if (!_isPointerOverResumePrompt)
+        {
+            return;
+        }
+
+        _isPointerOverResumePrompt = false;
+        _viewModel?.ResumePrompt.SetPointerHovered(false);
+        _hoveredIslandCount = Math.Max(0, _hoveredIslandCount - 1);
+        if (_viewModel is not null)
+        {
+            _viewModel.AutoHide.IsPointerOverControls = _hoveredIslandCount > 0;
+        }
+    }
+
+    private void OnResumePromptPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        e.Handled = true;
+    }
+
+    private void OnResumePromptDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        e.Handled = true;
+    }
+
+    private void UpdateResumePromptVisibility(bool visible)
+    {
+        int generation = ++_resumePromptAnimGeneration;
+
+        if (visible)
+        {
+            bool wasVisible = ResumePromptPill.IsVisible;
+            double startOpacity = wasVisible ? ResumePromptPill.Opacity : 0.0;
+            double startOffsetY = wasVisible ? _resumePromptTranslate.Y : ResumePromptSlideOffsetY;
+
+            if (_viewModel is not null)
+            {
+                _viewModel.IsResumePromptBlurActive = true;
+            }
+
+            if (!wasVisible)
+            {
+                ResumePromptPill.Opacity = 0.0;
+                _resumePromptTranslate.Y = ResumePromptSlideOffsetY;
+                ResumePromptPill.IsVisible = true;
+            }
+
+            ResumePromptPill.IsHitTestVisible = true;
+            _resumePromptTimer.Start();
+
+            RunCubicEaseOutAnimation(
+                () => _resumePromptAnimGeneration == generation && _viewModel is { IsResumePromptVisible: true },
+                ResumePromptFadeInDurationMs,
+                eased =>
+                {
+                    ResumePromptPill.Opacity = startOpacity + ((1.0 - startOpacity) * eased);
+                    _resumePromptTranslate.Y = startOffsetY * (1.0 - eased);
+                },
+                onCompleted: () =>
+                {
+                    if (_resumePromptAnimGeneration == generation && _viewModel is { IsResumePromptVisible: true })
+                    {
+                        ResumePromptPill.Opacity = 1.0;
+                        _resumePromptTranslate.Y = 0.0;
+                    }
+                });
+        }
+        else
+        {
+            _resumePromptTimer.Stop();
+            ResumePromptPill.IsHitTestVisible = false;
+            ReleaseResumePromptHoverState();
+
+            if (!ResumePromptPill.IsVisible || ResumePromptPill.Opacity <= 0.001)
+            {
+                ResumePromptPill.Opacity = 0.0;
+                _resumePromptTranslate.Y = ResumePromptSlideOffsetY;
+                ResumePromptPill.IsVisible = false;
+                if (_viewModel is not null)
+                {
+                    _viewModel.IsResumePromptBlurActive = false;
+                }
+
+                return;
+            }
+
+            double startOpacity = ResumePromptPill.Opacity;
+            double startOffsetY = _resumePromptTranslate.Y;
+            RunCubicEaseOutAnimation(
+                () => _resumePromptAnimGeneration == generation && _viewModel is { IsResumePromptVisible: false },
+                ResumePromptFadeOutDurationMs,
+                eased =>
+                {
+                    ResumePromptPill.Opacity = startOpacity * (1.0 - eased);
+                    _resumePromptTranslate.Y = startOffsetY + ((ResumePromptSlideOffsetY - startOffsetY) * eased);
+                },
+                onCompleted: () =>
+                {
+                    ResumePromptPill.Opacity = 0.0;
+                    _resumePromptTranslate.Y = ResumePromptSlideOffsetY;
+                    ResumePromptPill.IsVisible = false;
+                    if (_viewModel is not null)
+                    {
+                        _viewModel.IsResumePromptBlurActive = false;
+                    }
+                });
+        }
     }
 
     private void OnStatusPillTimerTick(object? sender, EventArgs e)
@@ -2885,6 +3194,10 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             PlaybackIsland.IsVisible = _viewModel.IsPlaybackIslandVisible &&
                                        (_viewModel.AreControlsVisible || PlaybackIsland.Opacity > 0.001);
+        }
+        else if (e.PropertyName == nameof(MainWindowViewModel.IsResumePromptVisible))
+        {
+            UpdateResumePromptVisibility(_viewModel.IsResumePromptVisible);
         }
         else if (e.PropertyName == nameof(MainWindowViewModel.IsStatsOverlayVisible))
         {

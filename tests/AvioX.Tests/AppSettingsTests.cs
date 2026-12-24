@@ -10,14 +10,15 @@ public sealed class AppSettingsTests
     {
         AppSettings settings = AppSettings.Default;
 
-        // Playback (5)
-        Assert.True(settings.AutoResumeEnabled);
+        // Playback (6)
+        Assert.Equal(ResumePlaybackMode.Ask, settings.ResumePlayback);
         Assert.True(settings.AutoLoadFolderToPlaylist);
         Assert.Equal(5, settings.SeekStepSeconds);
         Assert.Equal(EndOfPlaybackAction.PlayNext, settings.EndOfPlaybackAction);
         Assert.True(settings.PauseOnMinimize);
+        Assert.True(settings.SmartAutoPause);
 
-        // Video & Audio (7)
+        // Video & Audio (9)
         Assert.Equal(RenderingBackend.D3D11, settings.RenderingBackend);
         Assert.Equal(HardwareDecodingMode.AutoSafe, settings.HardwareDecodingMode);
         Assert.Equal(HdrToneMapping.Bt2390, settings.HdrToneMapping);
@@ -26,6 +27,8 @@ public sealed class AppSettingsTests
         Assert.False(settings.VolumeBoostEnabled);
         Assert.Equal(100, settings.EffectiveMaxVolumePercent);
         Assert.False(settings.EnableStableVolume);
+        Assert.Equal(100, settings.Volume);
+        Assert.False(settings.IsMuted);
 
         // Subtitles (5)
         Assert.Equal(string.Empty, settings.PreferredSubtitleLanguages);
@@ -55,8 +58,10 @@ public sealed class AppSettingsTests
     {
         AppSettings invalid = new()
         {
+            ResumePlayback = (ResumePlaybackMode)99,
             SeekStepSeconds = 99,
             VolumeBoostEnabled = true,
+            Volume = 200,
             SubtitleFontFamily = "   ",
             SubtitleFontScalePercent = 300,
             SubtitleVerticalMarginPercent = -10,
@@ -69,9 +74,11 @@ public sealed class AppSettingsTests
 
         AppSettings normalized = invalid.Normalize();
 
+        Assert.Equal(ResumePlaybackMode.Ask, normalized.ResumePlayback);
         Assert.Equal(15, normalized.SeekStepSeconds);
         Assert.True(normalized.VolumeBoostEnabled);
         Assert.Equal(150, normalized.EffectiveMaxVolumePercent);
+        Assert.Equal(150, normalized.Volume);
         Assert.Equal("Inter", normalized.SubtitleFontFamily);
         Assert.Equal(AppSettings.MaxSubtitleFontScalePercent, normalized.SubtitleFontScalePercent);
         Assert.Equal(AppSettings.MinSubtitleVerticalMarginPercent, normalized.SubtitleVerticalMarginPercent);

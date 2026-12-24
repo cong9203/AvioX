@@ -77,8 +77,10 @@ public static class MpvOptionBuilder
             ["sub-scale"] = (normalized.SubtitleFontScalePercent / 100.0).ToString("0.##", CultureInfo.InvariantCulture),
             ["sub-margin-y"] = MapSubtitleMarginY(normalized.SubtitleVerticalMarginPercent).ToString(CultureInfo.InvariantCulture),
 
-            // Audio volume ceiling
+            // Audio volume ceiling & persisted audio state
             ["volume-max"] = normalized.EffectiveMaxVolumePercent.ToString(CultureInfo.InvariantCulture),
+            ["volume"] = normalized.Volume.ToString(CultureInfo.InvariantCulture),
+            ["mute"] = normalized.IsMuted ? "yes" : "no",
 
             // Local-first RAM optimization defaults
             ["demuxer-max-bytes"] = LocalDemuxerMaxBytes,

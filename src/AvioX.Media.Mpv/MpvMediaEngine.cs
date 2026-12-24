@@ -67,6 +67,10 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
         ArgumentNullException.ThrowIfNull(settingsStore);
         _settingsStore = settingsStore;
         _activeRenderingBackend = (int)activeRenderingBackend;
+
+        AppSettings initialSettings = _settingsStore.Current.Normalize();
+        _volume = initialSettings.Volume;
+        _isMuted = initialSettings.IsMuted;
     }
 
     public bool IsInitialized => _isInitialized;
@@ -977,6 +981,8 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
                     $"[AvioX.Mpv] Configured libmpv (backend={activeBackend}, hwdec={options["hwdec"]}).");
 
                 _stableVolumeApplied = initialSettings.EnableStableVolume;
+                _volume = initialSettings.Volume;
+                _isMuted = initialSettings.IsMuted;
 
                 int initResult = LibMpvNative.Initialize(rawHandle);
                 if (initResult < 0)

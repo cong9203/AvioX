@@ -1,5 +1,12 @@
 namespace AvioX.Core.Models;
 
+public enum ResumePlaybackMode
+{
+    Off = 0,
+    Ask = 1,
+    Auto = 2
+}
+
 public enum EndOfPlaybackAction
 {
     PlayNext = 0,

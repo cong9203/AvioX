@@ -49,6 +49,7 @@ public enum AvioIconKind
     Scales,
     CaretRight,
     CaretLeft,
+    CaretDown,
     ArrowLeft,
     Gauge,
     Headphones,

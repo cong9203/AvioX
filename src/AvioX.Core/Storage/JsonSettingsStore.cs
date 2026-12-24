@@ -22,6 +22,7 @@ public sealed class JsonSettingsStore : ISettingsStore, IDisposable
         Converters =
         {
             new LenientGlassTransparencyModeConverter(),
+            new LenientResumePlaybackModeConverter(),
             new JsonStringEnumConverter()
         }
     };
@@ -208,12 +209,14 @@ public sealed class JsonSettingsStore : ISettingsStore, IDisposable
             return AppSettings.Default;
         }
 
-        AppSettings parsed = (root.Deserialize<AppSettings>(SerializerOptions) ?? AppSettings.Default).Normalize();
+        AppSettings parsed = root.Deserialize<AppSettings>(SerializerOptions) ?? AppSettings.Default;
 
         bool hasGlassTransparency = false;
         bool hasLegacyBlurDisabled = false;
         bool hasVolumeBoostEnabled = false;
         bool hasLegacyBoostedMaxVolume = false;
+        bool hasResumePlayback = false;
+        bool? legacyAutoResumeEnabled = null;
 
         foreach (JsonProperty property in root.EnumerateObject())
         {
@@ -237,6 +240,21 @@ public sealed class JsonSettingsStore : ISettingsStore, IDisposable
             {
                 hasLegacyBoostedMaxVolume = true;
             }
+            else if (string.Equals(property.Name, nameof(AppSettings.ResumePlayback), StringComparison.OrdinalIgnoreCase))
+            {
+                hasResumePlayback = true;
+            }
+            else if (string.Equals(property.Name, "AutoResumeEnabled", StringComparison.OrdinalIgnoreCase))
+            {
+                if (property.Value.ValueKind == JsonValueKind.True)
+                {
+                    legacyAutoResumeEnabled = true;
+                }
+                else if (property.Value.ValueKind == JsonValueKind.False)
+                {
+                    legacyAutoResumeEnabled = false;
+                }
+            }
         }
 
         if (!hasGlassTransparency && hasLegacyBlurDisabled)
@@ -247,6 +265,16 @@ public sealed class JsonSettingsStore : ISettingsStore, IDisposable
         if (!hasVolumeBoostEnabled && hasLegacyBoostedMaxVolume)
         {
             parsed = parsed with { VolumeBoostEnabled = true };
+        }
+
+        if (!hasResumePlayback && legacyAutoResumeEnabled.HasValue)
+        {
+            parsed = parsed with
+            {
+                ResumePlayback = legacyAutoResumeEnabled.Value
+                    ? ResumePlaybackMode.Ask
+                    : ResumePlaybackMode.Off
+            };
         }
 
         // Rendering Backend picker was removed from Settings UI; migrate any legacy persisted
@@ -299,6 +327,51 @@ public sealed class JsonSettingsStore : ISettingsStore, IDisposable
         public override void Write(Utf8JsonWriter writer, GlassTransparencyMode value, JsonSerializerOptions options)
         {
             GlassTransparencyMode normalized = Enum.IsDefined(value) ? value : GlassTransparencyMode.Default;
+            writer.WriteStringValue(normalized.ToString());
+        }
+    }
+
+    private sealed class LenientResumePlaybackModeConverter : JsonConverter<ResumePlaybackMode>
+    {
+        public override ResumePlaybackMode Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.True)
+            {
+                return ResumePlaybackMode.Ask;
+            }
+
+            if (reader.TokenType == JsonTokenType.False)
+            {
+                return ResumePlaybackMode.Off;
+            }
+
+            if (reader.TokenType == JsonTokenType.String)
+            {
+                string? raw = reader.GetString();
+                if (!string.IsNullOrWhiteSpace(raw) &&
+                    Enum.TryParse<ResumePlaybackMode>(raw.Trim(), ignoreCase: true, out ResumePlaybackMode parsed) &&
+                    Enum.IsDefined(parsed))
+                {
+                    return parsed;
+                }
+
+                return ResumePlaybackMode.Ask;
+            }
+
+            if (reader.TokenType == JsonTokenType.Number &&
+                reader.TryGetInt32(out int numeric) &&
+                Enum.IsDefined((ResumePlaybackMode)numeric))
+            {
+                return (ResumePlaybackMode)numeric;
+            }
+
+            reader.Skip();
+            return ResumePlaybackMode.Ask;
+        }
+
+        public override void Write(Utf8JsonWriter writer, ResumePlaybackMode value, JsonSerializerOptions options)
+        {
+            ResumePlaybackMode normalized = Enum.IsDefined(value) ? value : ResumePlaybackMode.Ask;
             writer.WriteStringValue(normalized.ToString());
         }
     }

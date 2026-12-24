@@ -257,6 +257,56 @@
       </dsControls:GlassSurface>
     </StackPanel>
 
+    <!-- Compact Liquid Glass Smart Resume Floating Pill (bottom-center above PlaybackIsland, non-intrusive) -->
+    <dsControls:GlassSurface x:Name="ResumePromptPill"
+                             HorizontalAlignment="Center"
+                             VerticalAlignment="Bottom"
+                             Margin="16,0,16,96"
+                             Padding="14,6,8,6"
+                             CornerRadius="999"
+                             RenderOptions.RequiresFullOpacityHandling="True"
+                             IsHitTestVisible="False"
+                             IsVisible="False"
+                             Opacity="0"
+                             IsBlurEnabled="{Binding IsResumePromptBlurEnabled}"
+                             PointerEntered="OnResumePromptPointerEntered"
+                             PointerExited="OnResumePromptPointerExited"
+                             PointerPressed="OnResumePromptPointerPressed"
+                             DoubleTapped="OnResumePromptDoubleTapped">
+      <StackPanel Orientation="Horizontal"
+                  Spacing="10"
+                  VerticalAlignment="Center">
+        <dsControls:AvioIcon Kind="ArrowCounterClockwise"
+                             Width="15"
+                             Height="15"
+                             Foreground="{DynamicResource GlassSecondaryForegroundBrush}" />
+        <TextBlock Classes="tnum glass-legible"
+                   Text="{Binding ResumePromptMessage}"
+                   FontSize="{StaticResource FontSizeSm}"
+                   FontWeight="Medium"
+                   VerticalAlignment="Center"
+                   Foreground="{DynamicResource GlassForegroundBrush}" />
+        <Button Classes="primary-action"
+                Focusable="False"
+                Padding="12,5"
+                FontSize="{StaticResource FontSizeXs}"
+                Click="OnResumePromptAcceptClick"
+                Content="Resume" />
+        <Button Width="26"
+                Height="26"
+                Padding="0"
+                CornerRadius="999"
+                Focusable="False"
+                Foreground="{DynamicResource GlassForegroundBrush}"
+                Click="OnResumePromptDismissClick"
+                dsControls:AvioTooltip.Text="Dismiss">
+          <dsControls:AvioIcon Kind="X"
+                               Width="13"
+                               Height="13" />
+        </Button>
+      </StackPanel>
+    </dsControls:GlassSurface>
+
     <!-- Lazy Host for In-App Monochrome Settings Modal Overlay (instantiated on first open for fast startup) -->
     <Panel x:Name="SettingsOverlayHost" />
 

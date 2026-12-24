@@ -18,6 +18,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 {
     public static readonly TimeSpan HiddenHudPositionThrottleInterval = TimeSpan.FromSeconds(1);
 
+    public static readonly TimeSpan AudioStateSaveDebounceInterval = TimeSpan.FromMilliseconds(400);
+
     private static readonly TimeSpan PeriodicResumeSaveInterval = TimeSpan.FromSeconds(10);
 
     private readonly ISettingsStore _settingsStore;
@@ -27,7 +29,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly IUpdateService? _updateService;
     private readonly TimeProvider _timeProvider;
     private readonly AutoHideController _autoHideController;
+    private readonly ResumePromptController _resumePromptController;
     private readonly AbLoopStateMachine _abLoop = new();
+    private readonly ITimer _audioStateSaveTimer;
+    private readonly Lock _audioStatePersistGate = new();
+    private AppSettings _lastAppliedEngineSettings;
+    private bool _hasPendingAudioStateSave;
+    private int _pendingSavedVolume;
+    private bool _pendingSavedIsMuted;
 
     private long _loadGeneration;
     private long _lastHandledEndGeneration = -1;
@@ -106,6 +115,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private bool _isStatusPillBlurActive;
+
+    [ObservableProperty]
+    private bool _isResumePromptVisible;
+
+    [ObservableProperty]
+    private bool _isResumePromptBlurActive;
+
+    [ObservableProperty]
+    private string _resumePromptMessage = string.Empty;
 
     [ObservableProperty]
     private double _speed = 1.0;
@@ -241,6 +259,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         GlassSurface.SetGlobalTransparencyMode(settings.GlassTransparency);
         _volumeBoostEnabled = settings.VolumeBoostEnabled;
         _maxVolume = settings.EffectiveMaxVolumePercent;
+        _volume = settings.Volume;
+        _isMuted = settings.IsMuted;
+        _pendingSavedVolume = settings.Volume;
+        _pendingSavedIsMuted = settings.IsMuted;
+        _lastAppliedEngineSettings = NormalizeForEngineComparison(settings);
         _enableStableVolume = settings.EnableStableVolume;
         _activeSubtitleScalePercent = settings.SubtitleFontScalePercent;
         _activeSubtitlePosition = AppSettings.DefaultSubtitlePosition;
@@ -250,11 +273,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _showHdrBadge = settings.ShowHdrBadge;
         _activeBackendLabel = RenderingBackendResolver.ToDisplayLabel(App.ActiveRenderingBackend);
 
+        _audioStateSaveTimer = _timeProvider.CreateTimer(
+            OnAudioStateSaveTimerElapsed,
+            state: null,
+            dueTime: Timeout.InfiniteTimeSpan,
+            period: Timeout.InfiniteTimeSpan);
+
         _autoHideController = new AutoHideController
         {
             AutoHideDelaySeconds = settings.ControlsAutoHideSeconds
         };
         _autoHideController.VisibilityChanged += OnAutoHideVisibilityChanged;
+
+        _resumePromptController = new ResumePromptController(_timeProvider);
+        _resumePromptController.StateChanged += OnResumePromptStateChanged;
 
         _playlistService.PlaylistChanged += OnPlaylistChanged;
         _settingsStore.SettingsChanged += OnSettingsChanged;
@@ -283,6 +315,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     public AutoHideController AutoHide => _autoHideController;
+
+    public ResumePromptController ResumePrompt => _resumePromptController;
 
     public string? CurrentLocalFilePath =>
         _mediaEngine.CurrentSource is LocalFileSource localFile ? localFile.FilePath : null;
@@ -316,6 +350,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public bool IsStatsOverlayBlurEnabled => IsGlassEffectEnabled && IsStatsOverlayVisible;
 
     public bool IsStatusPillBlurEnabled => IsGlassEffectEnabled && IsStatusPillBlurActive;
+
+    public bool IsResumePromptBlurEnabled => IsGlassEffectEnabled && IsResumePromptBlurActive;
 
     public bool ShowPrevNextControls => PlaylistItems.Count > 1;
 
@@ -354,6 +390,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public event EventHandler<(int Width, int Height)>? VideoSizeAvailable;
 
     public event EventHandler? TransportIconsInvalidated;
+
+    public event EventHandler<SystemMediaTransportState>? TransportStateChanged;
 
     public event EventHandler<RepeatMode>? RepeatModeVisualChanged;
 
@@ -560,10 +598,35 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             await _mediaEngine.PauseAsync();
         }
+        else if (PlaybackState == PlaybackState.Ended)
+        {
+            await _mediaEngine.SeekAsync(TimeSpan.Zero);
+            await _mediaEngine.PlayAsync();
+        }
         else
         {
             await _mediaEngine.PlayAsync();
         }
+    }
+
+    public async Task PlayAsync()
+    {
+        if (!HasActiveMedia || IsPlaying)
+        {
+            return;
+        }
+
+        if (PlaybackState == PlaybackState.Ended)
+        {
+            await _mediaEngine.SeekAsync(TimeSpan.Zero);
+        }
+
+        await _mediaEngine.PlayAsync();
+    }
+
+    public Task PauseAsync()
+    {
+        return PauseIfPlayingAsync();
     }
 
     public async Task PauseIfPlayingAsync()
@@ -574,12 +637,83 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
+    public async Task HandleSystemMediaCommandAsync(SystemMediaCommand command)
+    {
+        switch (command)
+        {
+            case SystemMediaCommand.Play:
+                await PlayAsync();
+                break;
+
+            case SystemMediaCommand.Pause:
+                await PauseAsync();
+                break;
+
+            case SystemMediaCommand.TogglePlayPause:
+                await TogglePlayPauseAsync();
+                break;
+
+            case SystemMediaCommand.Stop:
+                await PauseAsync();
+                break;
+
+            case SystemMediaCommand.Next:
+                if (HasNextTrack)
+                {
+                    await MoveNextTrackAsync();
+                }
+
+                break;
+
+            case SystemMediaCommand.Previous:
+                if (HasPreviousTrack)
+                {
+                    await MovePreviousTrackAsync();
+                }
+
+                break;
+        }
+    }
+
+    public SystemMediaTransportState BuildTransportState()
+    {
+        string? title = !string.IsNullOrWhiteSpace(_mediaEngine.MediaTitle)
+            ? _mediaEngine.MediaTitle
+            : HasActiveMedia
+                ? DisplayTitle
+                : null;
+
+        return SystemMediaTransportState.FromPlayback(
+            PlaybackState,
+            title,
+            _mediaEngine.CurrentSource,
+            HasNextTrack,
+            HasPreviousTrack,
+            IsMpvMissing);
+    }
+
+    public async Task AcceptResumePromptAsync()
+    {
+        TimeSpan? target = _resumePromptController.AcceptResume();
+        if (target.HasValue && HasActiveMedia)
+        {
+            await SeekToSecondsAsync(target.Value.TotalSeconds);
+        }
+    }
+
+    public void DismissResumePrompt()
+    {
+        _resumePromptController.Dismiss();
+    }
+
     public Task SeekToSecondsAsync(double seconds)
     {
         if (!HasActiveMedia)
         {
             return Task.CompletedTask;
         }
+
+        _resumePromptController.NotifyManualSeek();
 
         double clamped = DurationSeconds > 0
             ? Math.Clamp(seconds, 0.0, DurationSeconds)
@@ -666,6 +800,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         double clamped = Math.Clamp(volumePercent, 0.0, MaxVolume);
         Volume = clamped;
         TransportIconsInvalidated?.Invoke(this, EventArgs.Empty);
+        ScheduleAudioStatePersistence(clamped, IsMuted);
         return _mediaEngine.SetVolumeAsync(clamped);
     }
 
@@ -676,7 +811,51 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public Task ToggleMuteAsync()
     {
-        return _mediaEngine.SetMutedAsync(!IsMuted);
+        bool nextMuted = !IsMuted;
+        IsMuted = nextMuted;
+        TransportIconsInvalidated?.Invoke(this, EventArgs.Empty);
+        ScheduleAudioStatePersistence(Volume, nextMuted);
+        return _mediaEngine.SetMutedAsync(nextMuted);
+    }
+
+    public async Task FlushPendingAudioStateAsync(CancellationToken cancellationToken = default)
+    {
+        int targetVolume;
+        bool targetMuted;
+
+        lock (_audioStatePersistGate)
+        {
+            if (!_hasPendingAudioStateSave)
+            {
+                return;
+            }
+
+            _hasPendingAudioStateSave = false;
+            targetVolume = _pendingSavedVolume;
+            targetMuted = _pendingSavedIsMuted;
+            _audioStateSaveTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        }
+
+        AppSettings current = _settingsStore.Current.Normalize();
+        AppSettings updated = (current with
+        {
+            Volume = targetVolume,
+            IsMuted = targetMuted
+        }).Normalize();
+
+        if (updated == current)
+        {
+            return;
+        }
+
+        try
+        {
+            await _settingsStore.SaveAsync(updated, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
+        {
+            // Non-fatal persistence failure; never interrupt playback or shutdown.
+        }
     }
 
     public Task SetSpeedAsync(double speed)
@@ -707,10 +886,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             await _mediaEngine.SetVolumeAsync(AppSettings.StandardMaxVolumePercent).ConfigureAwait(false);
         }
 
-        AppSettings updated = _settingsStore.Current.Normalize() with
+        int roundedVolume = (int)Math.Clamp(Math.Round(Volume, MidpointRounding.AwayFromZero), 0, targetMax);
+        lock (_audioStatePersistGate)
         {
-            VolumeBoostEnabled = enabled
-        };
+            _hasPendingAudioStateSave = false;
+            _pendingSavedVolume = roundedVolume;
+            _pendingSavedIsMuted = IsMuted;
+            _audioStateSaveTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        }
+
+        AppSettings updated = (_settingsStore.Current.Normalize() with
+        {
+            VolumeBoostEnabled = enabled,
+            Volume = roundedVolume,
+            IsMuted = IsMuted
+        }).Normalize();
         await _settingsStore.SaveAsync(updated).ConfigureAwait(false);
     }
 
@@ -804,10 +994,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public ResumeEntry? TryCaptureResumeSnapshot(bool treatAsCompleted = false, bool forceForSubtitleOverride = false)
     {
-        bool autoResumeEnabled = CurrentSettings.AutoResumeEnabled;
+        bool resumePersistenceEnabled = CurrentSettings.ResumePlayback != ResumePlaybackMode.Off;
         bool hasSubtitleOverride = _videoSubtitleScaleOverride.HasValue || _videoSubtitlePositionOverride.HasValue;
 
-        if (!autoResumeEnabled && !hasSubtitleOverride && !forceForSubtitleOverride)
+        if (!resumePersistenceEnabled && !hasSubtitleOverride && !forceForSubtitleOverride)
         {
             return null;
         }
@@ -819,11 +1009,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         TimeSpan duration = _mediaEngine.Duration;
-        TimeSpan position = !autoResumeEnabled
+        TimeSpan position = !resumePersistenceEnabled
             ? TimeSpan.Zero
             : treatAsCompleted && duration > TimeSpan.Zero
                 ? duration
-                : _mediaEngine.Position;
+                : _resumePromptController.IsVisible && _resumePromptController.TargetPosition.HasValue
+                    ? _resumePromptController.TargetPosition.Value
+                    : _mediaEngine.Position;
 
         _lastResumeSaveUtc = DateTimeOffset.UtcNow;
         return new ResumeEntry(
@@ -880,6 +1072,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         _disposed = true;
+        _audioStateSaveTimer.Dispose();
+        _resumePromptController.StateChanged -= OnResumePromptStateChanged;
         _autoHideController.VisibilityChanged -= OnAutoHideVisibilityChanged;
         _playlistService.PlaylistChanged -= OnPlaylistChanged;
         _settingsStore.SettingsChanged -= OnSettingsChanged;
@@ -931,6 +1125,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _autoHideController.PlaybackState = value;
         NotifyDerivedProperties();
         TransportIconsInvalidated?.Invoke(this, EventArgs.Empty);
+        NotifyTransportStateChanged();
+    }
+
+    partial void OnDisplayTitleChanged(string value)
+    {
+        NotifyTransportStateChanged();
     }
 
     partial void OnGlassTransparencyChanged(GlassTransparencyMode value)
@@ -943,11 +1143,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsOverlayMenuBlurEnabled));
         OnPropertyChanged(nameof(IsStatsOverlayBlurEnabled));
         OnPropertyChanged(nameof(IsStatusPillBlurEnabled));
+        OnPropertyChanged(nameof(IsResumePromptBlurEnabled));
     }
 
     partial void OnIsStatusPillBlurActiveChanged(bool value)
     {
         OnPropertyChanged(nameof(IsStatusPillBlurEnabled));
+    }
+
+    partial void OnIsResumePromptBlurActiveChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsResumePromptBlurEnabled));
     }
 
     partial void OnIsStatsOverlayVisibleChanged(bool value)
@@ -1053,6 +1259,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     partial void OnIsMpvMissingChanged(bool value)
     {
         NotifyDerivedProperties();
+        NotifyTransportStateChanged();
     }
 
     partial void OnStatusErrorMessageChanged(string? value)
@@ -1075,6 +1282,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         StatusErrorMessage = null;
         ClearAbLoopState();
+        _resumePromptController.NotifyMediaChanged();
         _ = Interlocked.Increment(ref _loadGeneration);
         _lastResumeSaveUtc = DateTimeOffset.UtcNow;
 
@@ -1083,12 +1291,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         try
         {
             saved = await _resumeStore.GetAsync(item.Source.SourceKey);
-            if (respectResume &&
-                CurrentSettings.AutoResumeEnabled &&
-                saved is not null &&
-                JsonPlaybackResumeStore.ShouldPersistPosition(saved.Position, saved.Duration))
+            ResumeLoadDecision decision = _resumePromptController.EvaluateOnMediaLoad(
+                CurrentSettings.ResumePlayback,
+                saved?.Position,
+                saved?.Duration ?? TimeSpan.Zero,
+                respectResume);
+
+            if (decision.Action == ResumeLoadAction.AutoSeek)
             {
-                startPosition = saved.Position;
+                startPosition = decision.TargetPosition;
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -1122,6 +1333,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private async Task StopAndResetAsync()
     {
         ClearAbLoopState();
+        _resumePromptController.NotifyMediaChanged();
         _videoSubtitleScaleOverride = null;
         _videoSubtitlePositionOverride = null;
         SyncActiveSubtitleAppearanceProperties();
@@ -1138,10 +1350,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         AppSettings normalized = settings.Normalize();
         int? activeScaleOverride = _videoSubtitleScaleOverride;
-        _ = ApplySettingsAndPreserveVideoOverridesAsync(normalized, activeScaleOverride);
 
-        Dispatcher.UIThread.Post(() =>
+        AppSettings engineComparison = NormalizeForEngineComparison(normalized);
+        if (engineComparison != _lastAppliedEngineSettings)
         {
+            _lastAppliedEngineSettings = engineComparison;
+            _ = ApplySettingsAndPreserveVideoOverridesAsync(normalized, activeScaleOverride);
+        }
+
+        RunOnUiThread(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
             if (Application.Current is App app)
             {
                 app.ApplyTheme(normalized.AppTheme);
@@ -1151,10 +1374,31 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             VolumeBoostEnabled = normalized.VolumeBoostEnabled;
             MaxVolume = normalized.EffectiveMaxVolumePercent;
             EnableStableVolume = normalized.EnableStableVolume;
+
+            bool hasPendingAudioEdit;
+            lock (_audioStatePersistGate)
+            {
+                hasPendingAudioEdit = _hasPendingAudioStateSave;
+            }
+
             if (Volume > MaxVolume)
             {
                 Volume = MaxVolume;
                 _ = _mediaEngine.SetVolumeAsync(MaxVolume);
+            }
+            else if (!hasPendingAudioEdit)
+            {
+                if ((int)Math.Round(Volume, MidpointRounding.AwayFromZero) != normalized.Volume)
+                {
+                    Volume = normalized.Volume;
+                    _ = _mediaEngine.SetVolumeAsync(normalized.Volume);
+                }
+
+                if (IsMuted != normalized.IsMuted)
+                {
+                    IsMuted = normalized.IsMuted;
+                    _ = _mediaEngine.SetMutedAsync(normalized.IsMuted);
+                }
             }
 
             SyncActiveSubtitleAppearanceProperties();
@@ -1171,6 +1415,70 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
             TransportIconsInvalidated?.Invoke(this, EventArgs.Empty);
         });
+    }
+
+    private void ScheduleAudioStatePersistence(double volumePercent, bool isMuted)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        int roundedVolume = (int)Math.Clamp(
+            Math.Round(volumePercent, MidpointRounding.AwayFromZero),
+            0,
+            MaxVolume);
+
+        lock (_audioStatePersistGate)
+        {
+            _pendingSavedVolume = roundedVolume;
+            _pendingSavedIsMuted = isMuted;
+            _hasPendingAudioStateSave = true;
+            _audioStateSaveTimer.Change(AudioStateSaveDebounceInterval, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    private void OnAudioStateSaveTimerElapsed(object? state)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _ = FlushPendingAudioStateAsync();
+    }
+
+    private void OnResumePromptStateChanged(object? sender, EventArgs e)
+    {
+        RunOnUiThread(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            ResumePromptMessage = _resumePromptController.PromptMessage;
+            IsResumePromptVisible = _resumePromptController.IsVisible;
+        });
+    }
+
+    private void NotifyTransportStateChanged()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        TransportStateChanged?.Invoke(this, BuildTransportState());
+    }
+
+    private static AppSettings NormalizeForEngineComparison(AppSettings settings)
+    {
+        return settings with
+        {
+            Volume = AppSettings.StandardMaxVolumePercent,
+            IsMuted = false
+        };
     }
 
     private async Task ApplySettingsAndPreserveVideoOverridesAsync(AppSettings normalized, int? activeScaleOverride)
@@ -1201,6 +1509,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HasPlaylistItems));
         OnPropertyChanged(nameof(IsPlaylistEmpty));
         OnPropertyChanged(nameof(ShowPrevNextControls));
+        NotifyTransportStateChanged();
     }
 
     private void NotifyDerivedProperties()

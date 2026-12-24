@@ -13,12 +13,13 @@ public sealed class SettingsViewModelTests
         InMemorySettingsStore store = new();
         SettingsViewModel vm = new(store);
 
-        // Edit all 23 AppSettings properties
-        vm.AutoResumeEnabled = false;
+        // Edit AppSettings properties
+        vm.ResumePlayback = ResumePlaybackMode.Off;
         vm.AutoLoadFolderToPlaylist = false;
         vm.SeekStepSeconds = 15;
         vm.EndOfPlaybackAction = EndOfPlaybackAction.Repeat;
         vm.PauseOnMinimize = false;
+        vm.SmartAutoPause = false;
 
         vm.HardwareDecodingMode = HardwareDecodingMode.Software;
         vm.HdrToneMapping = HdrToneMapping.Spline;
@@ -47,11 +48,13 @@ public sealed class SettingsViewModelTests
         await vm.CommitTextSettingsAsync(TestContext.Current.CancellationToken);
 
         AppSettings saved = store.Current;
-        Assert.False(saved.AutoResumeEnabled);
+        Assert.Equal(ResumePlaybackMode.Off, saved.ResumePlayback);
+        Assert.Equal(0, vm.ResumePlaybackIndex);
         Assert.False(saved.AutoLoadFolderToPlaylist);
         Assert.Equal(15, saved.SeekStepSeconds);
         Assert.Equal(EndOfPlaybackAction.Repeat, saved.EndOfPlaybackAction);
         Assert.False(saved.PauseOnMinimize);
+        Assert.False(saved.SmartAutoPause);
 
         Assert.Equal(RenderingBackend.D3D11, saved.RenderingBackend);
         Assert.Equal(HardwareDecodingMode.Software, saved.HardwareDecodingMode);
@@ -114,6 +117,9 @@ public sealed class SettingsViewModelTests
         await vm.ResetToDefaultsAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(AppSettings.Default, store.Current);
+        Assert.Equal(ResumePlaybackMode.Ask, vm.ResumePlayback);
+        Assert.Equal(1, vm.ResumePlaybackIndex);
+        Assert.True(vm.SmartAutoPause);
         Assert.Equal(AppTheme.Dark, vm.AppTheme);
         Assert.False(vm.VolumeBoostEnabled);
         Assert.False(vm.EnableStableVolume);
