@@ -95,27 +95,11 @@
       <SolidColorBrush x:Key="DropdownSurfaceBrush" Color="{StaticResource DropdownSurfaceColor}" />
       <BoxShadows x:Key="DropdownShadow">0 8 24 0 #5C000000</BoxShadows>
       <SolidColorBrush x:Key="DropOverlayBrush" Color="{StaticResource DropOverlayColor}" />
-      <LinearGradientBrush x:Key="SegmentedTrackBackgroundBrush" StartPoint="0%,0%" EndPoint="0%,100%">
-        <GradientStop Color="#54000000" Offset="0" />
-        <GradientStop Color="#38000000" Offset="1" />
-      </LinearGradientBrush>
-      <LinearGradientBrush x:Key="SegmentedTrackBorderBrush" StartPoint="0%,0%" EndPoint="0%,100%">
-        <GradientStop Color="#47000000" Offset="0" />
-        <GradientStop Color="#14FFFFFF" Offset="0.5" />
-        <GradientStop Color="#28FFFFFF" Offset="1" />
-      </LinearGradientBrush>
-      <BoxShadows x:Key="SegmentedTrackShadow">inset 0 1 3 0 #60000000, inset 0 2 6 0 #30000000</BoxShadows>
-      <LinearGradientBrush x:Key="SegmentedActiveBackgroundBrush" StartPoint="0%,0%" EndPoint="0%,100%">
-        <GradientStop Color="#FFFFFFFF" Offset="0" />
-        <GradientStop Color="#FFEEEEF0" Offset="0.55" />
-        <GradientStop Color="#FFDADADF" Offset="1" />
-      </LinearGradientBrush>
-      <LinearGradientBrush x:Key="SegmentedActiveBorderBrush" StartPoint="0%,0%" EndPoint="0%,100%">
-        <GradientStop Color="#FFFFFFFF" Offset="0" />
-        <GradientStop Color="#9EFFFFFF" Offset="0.5" />
-        <GradientStop Color="#3D000000" Offset="1" />
-      </LinearGradientBrush>
-      <BoxShadows x:Key="SegmentedActiveShadow">0 1 2 0 #66000000, 0 3 8 0 #47000000, inset 0 1 0 0 #FFFFFFFF</BoxShadows>
+      <SolidColorBrush x:Key="SegmentedTrackBackgroundBrush" Color="{StaticResource BadgeSurfaceColor}" />
+      <SolidColorBrush x:Key="SegmentedTrackBorderBrush" Color="#12FFFFFF" />
+      <SolidColorBrush x:Key="SegmentedActiveBackgroundBrush" Color="{StaticResource TextPrimaryColor}" />
+      <SolidColorBrush x:Key="SegmentedActiveBorderBrush" Color="#0F000000" />
+      <BoxShadows x:Key="SegmentedActiveShadow">0 1 3 0 #38000000, 0 2 6 0 #24000000</BoxShadows>
       <SolidColorBrush x:Key="SegmentedHoverBrush" Color="#18FFFFFF" />
       <SolidColorBrush x:Key="StepperBackgroundBrush" Color="#17FFFFFF" />
       <SolidColorBrush x:Key="StepperHoverBackgroundBrush" Color="#2CFFFFFF" />
@@ -217,27 +201,11 @@
       <SolidColorBrush x:Key="DropdownSurfaceBrush" Color="{StaticResource DropdownSurfaceColor}" />
       <BoxShadows x:Key="DropdownShadow">0 6 20 0 #24000000</BoxShadows>
       <SolidColorBrush x:Key="DropOverlayBrush" Color="{StaticResource DropOverlayColor}" />
-      <LinearGradientBrush x:Key="SegmentedTrackBackgroundBrush" StartPoint="0%,0%" EndPoint="0%,100%">
-        <GradientStop Color="#1D000000" Offset="0" />
-        <GradientStop Color="#11000000" Offset="1" />
-      </LinearGradientBrush>
-      <LinearGradientBrush x:Key="SegmentedTrackBorderBrush" StartPoint="0%,0%" EndPoint="0%,100%">
-        <GradientStop Color="#26000000" Offset="0" />
-        <GradientStop Color="#14000000" Offset="0.5" />
-        <GradientStop Color="#A6FFFFFF" Offset="1" />
-      </LinearGradientBrush>
-      <BoxShadows x:Key="SegmentedTrackShadow">inset 0 1 3 0 #26000000, inset 0 2 5 0 #14000000</BoxShadows>
-      <LinearGradientBrush x:Key="SegmentedActiveBackgroundBrush" StartPoint="0%,0%" EndPoint="0%,100%">
-        <GradientStop Color="#FF303034" Offset="0" />
-        <GradientStop Color="#FF1E1E21" Offset="0.5" />
-        <GradientStop Color="#FF111113" Offset="1" />
-      </LinearGradientBrush>
-      <LinearGradientBrush x:Key="SegmentedActiveBorderBrush" StartPoint="0%,0%" EndPoint="0%,100%">
-        <GradientStop Color="#5CFFFFFF" Offset="0" />
-        <GradientStop Color="#1FFFFFFF" Offset="0.45" />
-        <GradientStop Color="#47000000" Offset="1" />
-      </LinearGradientBrush>
-      <BoxShadows x:Key="SegmentedActiveShadow">0 1 2 0 #42000000, 0 3 8 0 #26000000, inset 0 1 0 0 #40FFFFFF</BoxShadows>
+      <SolidColorBrush x:Key="SegmentedTrackBackgroundBrush" Color="{StaticResource BadgeSurfaceColor}" />
+      <SolidColorBrush x:Key="SegmentedTrackBorderBrush" Color="#0D000000" />
+      <SolidColorBrush x:Key="SegmentedActiveBackgroundBrush" Color="{StaticResource TextPrimaryColor}" />
+      <SolidColorBrush x:Key="SegmentedActiveBorderBrush" Color="Transparent" />
+      <BoxShadows x:Key="SegmentedActiveShadow">0 1 3 0 #24000000, 0 2 6 0 #14000000</BoxShadows>
       <SolidColorBrush x:Key="SegmentedHoverBrush" Color="#14000000" />
       <SolidColorBrush x:Key="StepperBackgroundBrush" Color="#0F000000" />
       <SolidColorBrush x:Key="StepperHoverBackgroundBrush" Color="#21000000" />

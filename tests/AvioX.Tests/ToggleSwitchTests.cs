@@ -68,7 +68,7 @@ public sealed class ToggleSwitchTests
     }
 
     [Fact]
-    public void ButtonAndColorTokensDefineRaisedMonochromeSegmentedPillsAndInteractiveStates()
+    public void ButtonAndColorTokensDefineFlatMonochromeSegmentedPillsAndInteractiveStates()
     {
         string repoRoot = ResolveRepoRoot();
         string colorsXaml = File.ReadAllText(Path.Combine(repoRoot, "src", "AvioX.App", "DesignSystem", "Tokens", "Colors.axaml"));
@@ -79,7 +79,6 @@ public sealed class ToggleSwitchTests
         [
             "SegmentedTrackBackgroundBrush",
             "SegmentedTrackBorderBrush",
-            "SegmentedTrackShadow",
             "SegmentedActiveBackgroundBrush",
             "SegmentedActiveBorderBrush",
             "SegmentedActiveShadow",
@@ -98,6 +97,12 @@ public sealed class ToggleSwitchTests
             int second = colorsXaml.IndexOf(token, first + token.Length, StringComparison.Ordinal);
             Assert.True(second > first, $"Missing Light theme token '{token}'.");
         }
+
+        // Keep segmented pills clean and flat (iOS/macOS style): solid fills, zero inset/carved shadows.
+        Assert.Contains("SolidColorBrush x:Key=\"SegmentedTrackBackgroundBrush\"", colorsXaml, StringComparison.Ordinal);
+        Assert.Contains("SolidColorBrush x:Key=\"SegmentedActiveBackgroundBrush\"", colorsXaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("SegmentedTrackShadow", colorsXaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("inset ", colorsXaml, StringComparison.Ordinal);
 
         Assert.Contains("^.segment:pointerover", buttonXaml, StringComparison.Ordinal);
         Assert.Contains("^.segment:pressed", buttonXaml, StringComparison.Ordinal);

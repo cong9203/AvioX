@@ -48,7 +48,6 @@ public sealed partial class AvioSegmentedPill : Border
 
         Bind(BackgroundProperty, this.GetResourceObservable("SegmentedTrackBackgroundBrush"));
         Bind(BorderBrushProperty, this.GetResourceObservable("SegmentedTrackBorderBrush"));
-        Bind(BoxShadowProperty, this.GetResourceObservable("SegmentedTrackShadow"));
 
         _indicatorTransform = new TranslateTransform();
         _indicator = new Border
@@ -56,7 +55,7 @@ public sealed partial class AvioSegmentedPill : Border
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Stretch,
             CornerRadius = new CornerRadius(999),
-            BorderThickness = new Thickness(1),
+            BorderThickness = new Thickness(0.5),
             IsHitTestVisible = false,
             IsVisible = false,
             RenderTransform = _indicatorTransform
