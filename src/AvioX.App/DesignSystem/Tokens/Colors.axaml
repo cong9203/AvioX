@@ -43,6 +43,7 @@
       <Color x:Key="VolumeBoostFillColor">#FFEF4444</Color>
       <Color x:Key="ActiveSurfaceColor">#26FFFFFF</Color>
       <Color x:Key="PopupSurfaceColor">#F5161618</Color>
+      <Color x:Key="DropdownSurfaceColor">#FF222226</Color>
       <Color x:Key="DropOverlayColor">#5C0B0B0C</Color>
 
       <SolidColorBrush x:Key="CanvasBackgroundBrush" Color="{StaticResource CanvasBackgroundColor}" />
@@ -91,6 +92,8 @@
       <SolidColorBrush x:Key="VolumeBoostFillBrush" Color="{StaticResource VolumeBoostFillColor}" />
       <SolidColorBrush x:Key="ActiveSurfaceBrush" Color="{StaticResource ActiveSurfaceColor}" />
       <SolidColorBrush x:Key="PopupSurfaceBrush" Color="{StaticResource PopupSurfaceColor}" />
+      <SolidColorBrush x:Key="DropdownSurfaceBrush" Color="{StaticResource DropdownSurfaceColor}" />
+      <BoxShadows x:Key="DropdownShadow">0 8 24 0 #5C000000</BoxShadows>
       <SolidColorBrush x:Key="DropOverlayBrush" Color="{StaticResource DropOverlayColor}" />
     </ResourceDictionary>
 
@@ -135,6 +138,7 @@
       <Color x:Key="VolumeBoostFillColor">#FFDC2626</Color>
       <Color x:Key="ActiveSurfaceColor">#1C000000</Color>
       <Color x:Key="PopupSurfaceColor">#F8FAFAFC</Color>
+      <Color x:Key="DropdownSurfaceColor">#FFFFFFFF</Color>
       <Color x:Key="DropOverlayColor">#38F4F4F5</Color>
 
       <SolidColorBrush x:Key="CanvasBackgroundBrush" Color="{StaticResource CanvasBackgroundColor}" />
@@ -183,6 +187,8 @@
       <SolidColorBrush x:Key="VolumeBoostFillBrush" Color="{StaticResource VolumeBoostFillColor}" />
       <SolidColorBrush x:Key="ActiveSurfaceBrush" Color="{StaticResource ActiveSurfaceColor}" />
       <SolidColorBrush x:Key="PopupSurfaceBrush" Color="{StaticResource PopupSurfaceColor}" />
+      <SolidColorBrush x:Key="DropdownSurfaceBrush" Color="{StaticResource DropdownSurfaceColor}" />
+      <BoxShadows x:Key="DropdownShadow">0 6 20 0 #24000000</BoxShadows>
       <SolidColorBrush x:Key="DropOverlayBrush" Color="{StaticResource DropOverlayColor}" />
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>

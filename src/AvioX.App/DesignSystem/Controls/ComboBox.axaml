@@ -19,6 +19,11 @@
     <Setter Property="Focusable" Value="False" />
     <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
     <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+    <Setter Property="ItemsPanel">
+      <ItemsPanelTemplate>
+        <StackPanel Spacing="4" />
+      </ItemsPanelTemplate>
+    </Setter>
     <Setter Property="Template">
       <ControlTemplate>
         <Grid ColumnDefinitions="*,Auto">
@@ -60,12 +65,12 @@
                  IsLightDismissEnabled="True"
                  InheritsTransform="True">
             <Border x:Name="PopupBorder"
-                    Background="{DynamicResource PopupSurfaceBrush}"
+                    Background="{DynamicResource DropdownSurfaceBrush}"
                     BorderBrush="{DynamicResource BorderHairlineBrush}"
                     BorderThickness="1"
                     CornerRadius="10"
-                    Padding="4"
-                    BoxShadow="{StaticResource ElevationPopover}"
+                    Padding="5"
+                    BoxShadow="{DynamicResource DropdownShadow}"
                     HorizontalAlignment="Stretch">
               <ScrollViewer HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
                             VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}">

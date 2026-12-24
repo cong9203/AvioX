@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Markup.Xaml.Styling;
+using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -78,6 +79,19 @@ public sealed class ComboBoxOverlayPopupTests
                     Assert.NotNull(popup);
                     Assert.True(popup.IsOpen);
                     Assert.True(popup.IsUsingOverlayLayer);
+
+                    // Verify OverlayPopupHost is unclipped & transparent (zero square corner shadow artifacts)
+                    // and PopupBorder renders with a 100% opaque solid monochrome background.
+                    Border? popupBorder = popup.Child as Border;
+                    Assert.NotNull(popupBorder);
+                    ISolidColorBrush? solidBg = popupBorder.Background as ISolidColorBrush;
+                    Assert.NotNull(solidBg);
+                    Assert.Equal(byte.MaxValue, solidBg.Color.A);
+
+                    OverlayPopupHost? popupHost = popupBorder.FindAncestorOfType<OverlayPopupHost>();
+                    Assert.NotNull(popupHost);
+                    Assert.False(popupHost.ClipToBounds);
+                    Assert.Equal(Brushes.Transparent, popupHost.Background);
 
                     // Escape closes the open dropdown first without dismissing the Settings overlay.
                     Assert.True(settingsOverlay.TryHandleEscape());
