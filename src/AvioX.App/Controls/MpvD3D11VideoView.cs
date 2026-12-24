@@ -19,14 +19,13 @@ public sealed class MpvD3D11VideoView : Control, IDisposable
     private const uint KeyedMutexAcquireTimeoutMs = 100;
     private const int MaxConsecutiveAcquireTimeouts = 10;
     private const int MaxConsecutivePresentFaults = 3;
+    private const int SlotWaitTimeoutMs = 32;
 
-    private readonly Action _onCompositionUpdate;
-    private readonly Action _requestCompositionTickAction;
     private readonly Lock _nativeResourceLock = new();
+    private readonly ManualResetEventSlim _renderSignal = new(false);
 
     private IMpvRenderHost? _renderHost;
     private TopLevel? _attachedTopLevel;
-    private Compositor? _compositor;
     private ICompositionGpuInterop? _gpuInterop;
     private CompositionDrawingSurface? _drawingSurface;
     private CompositionSurfaceVisual? _surfaceVisual;
@@ -36,16 +35,16 @@ public sealed class MpvD3D11VideoView : Control, IDisposable
     private nint _d3d11ImmediateContext;
     private CancellationTokenSource? _lifecycleCts;
     private CancellationTokenSource? _resizeCts;
+    private Thread? _renderThread;
 
     private double _cachedRenderScaling = 1.0;
-    private int _frameRequested;
+    private int _targetPixelWidth;
+    private int _targetPixelHeight;
     private int _forceNextMpvRender;
     private int _fallbackTriggered;
     private int _consecutiveAcquireTimeouts;
     private int _consecutivePresentFaults;
     private int _resizeGeneration;
-    private int _renderWorkInFlight;
-    private Task _activeRenderTask = Task.CompletedTask;
     private bool _resizeInFlight;
     private int _pendingResizeWidth;
     private int _pendingResizeHeight;
@@ -57,8 +56,6 @@ public sealed class MpvD3D11VideoView : Control, IDisposable
 
     public MpvD3D11VideoView()
     {
-        _onCompositionUpdate = OnCompositionUpdate;
-        _requestCompositionTickAction = RequestCompositionTickIfActive;
     }
 
     public IMpvRenderHost? RenderHost
@@ -124,15 +121,18 @@ public sealed class MpvD3D11VideoView : Control, IDisposable
         }
 
         SyncSurfaceVisualSize();
+        UpdateCachedTargetPixelSize();
         Interlocked.Exchange(ref _forceNextMpvRender, 1);
-        RequestCompositionTickIfActive();
+        SignalRenderThread();
 
         Dispatcher.UIThread.Post(() =>
         {
             if (!_isDeinitialized && _isD3D11Ready && _renderHost?.IsInitialized == true)
             {
                 SyncSurfaceVisualSize();
-                RequestCompositionTickIfActive();
+                UpdateCachedTargetPixelSize();
+                Interlocked.Exchange(ref _forceNextMpvRender, 1);
+                SignalRenderThread();
             }
         }, DispatcherPriority.Render);
     }
@@ -176,6 +176,10 @@ public sealed class MpvD3D11VideoView : Control, IDisposable
     {
         DetachTopLevelScaling();
         TeardownResources();
+        if (_renderThread is null)
+        {
+            _renderSignal.Dispose();
+        }
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -185,15 +189,14 @@ public sealed class MpvD3D11VideoView : Control, IDisposable
         _isDeinitialized = false;
         _isD3D11Ready = false;
         _firstFrameNotified = false;
-        Interlocked.Exchange(ref _frameRequested, 0);
+        _renderSignal.Reset();
         Interlocked.Exchange(ref _forceNextMpvRender, 1);
         Interlocked.Exchange(ref _fallbackTriggered, 0);
-        Interlocked.Exchange(ref _renderWorkInFlight, 0);
-        _activeRenderTask = Task.CompletedTask;
         _consecutiveAcquireTimeouts = 0;
         _consecutivePresentFaults = 0;
 
         AttachTopLevelScaling();
+        UpdateCachedTargetPixelSize();
 
         _lifecycleCts?.Cancel();
         _lifecycleCts?.Dispose();
@@ -238,10 +241,11 @@ public sealed class MpvD3D11VideoView : Control, IDisposable
         if (change.Property == BoundsProperty)
         {
             SyncSurfaceVisualSize();
+            UpdateCachedTargetPixelSize();
             if (_isD3D11Ready && _renderHost?.IsInitialized == true)
             {
                 Interlocked.Exchange(ref _forceNextMpvRender, 1);
-                RequestCompositionTickIfActive();
+                SignalRenderThread();
             }
         }
     }
@@ -331,7 +335,6 @@ public sealed class MpvD3D11VideoView : Control, IDisposable
                 CompositionSurfaceVisual surfaceVisual = compositor.CreateSurfaceVisual();
                 surfaceVisual.Surface = drawingSurface;
 
-                _compositor = compositor;
                 _gpuInterop = interop;
                 _drawingSurface = drawingSurface;
                 _surfaceVisual = surfaceVisual;
@@ -387,8 +390,10 @@ public sealed class MpvD3D11VideoView : Control, IDisposable
                     surfacePool.ReleaseIdleSurfaces();
                 }
 
+                UpdateCachedTargetPixelSize();
                 _isD3D11Ready = true;
                 Interlocked.Exchange(ref _forceNextMpvRender, 1);
+                StartRenderThread(cancellationToken);
 
                 string readyMessage =
                     $"[AvioX.D3D11] Native MPV_RENDER_API_TYPE_D3D11 initialized (handle={handleDescriptor}).";
@@ -398,7 +403,7 @@ public sealed class MpvD3D11VideoView : Control, IDisposable
 
                 if (_isMediaActive)
                 {
-                    RequestCompositionTickIfActive();
+                    SignalRenderThread();
                 }
             });
         }
@@ -514,13 +519,68 @@ public sealed class MpvD3D11VideoView : Control, IDisposable
             DispatcherPriority.Render);
     }
 
-    private void OnCompositionUpdate()
+    private void StartRenderThread(CancellationToken cancellationToken)
     {
-        Interlocked.Exchange(ref _frameRequested, 0);
-
-        if (_isDeinitialized || !_isD3D11Ready)
+        if (_renderThread is not null || _isDeinitialized || cancellationToken.IsCancellationRequested)
         {
             return;
+        }
+
+        Thread thread = new(() => RenderLoop(cancellationToken))
+        {
+            IsBackground = true,
+            Name = "AvioX.D3D11Render"
+        };
+        _renderThread = thread;
+        thread.Start();
+    }
+
+    private void RenderLoop(CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested && !_isDeinitialized)
+        {
+            try
+            {
+                _renderSignal.Wait(cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+            catch (ObjectDisposedException)
+            {
+                break;
+            }
+
+            if (cancellationToken.IsCancellationRequested || _isDeinitialized)
+            {
+                break;
+            }
+
+            // Reset BEFORE checking ShouldRenderFrame() / _forceNextMpvRender so any OnFrameReady
+            // arriving during mpv_render_context_update / RenderD3D11 re-sets the event and is never lost.
+            _renderSignal.Reset();
+
+            while (!cancellationToken.IsCancellationRequested && !_isDeinitialized)
+            {
+                if (!TryRenderOneFrame(cancellationToken))
+                {
+                    break;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Renders at most one frame on the dedicated D3D11 render thread and posts a single
+    /// high-priority UI-thread UpdateWithKeyedMutexAsync handoff without waiting on VSync.
+    /// Returns true if a frame was rendered (prompting immediate drain of any queued update).
+    /// </summary>
+    private bool TryRenderOneFrame(CancellationToken cancellationToken)
+    {
+        if (_isDeinitialized || !_isD3D11Ready)
+        {
+            return false;
         }
 
         IMpvRenderHost? host = _renderHost;
@@ -530,92 +590,108 @@ public sealed class MpvD3D11VideoView : Control, IDisposable
 
         if (host is null || !host.IsInitialized || interop is null || drawingSurface is null || pool is null)
         {
-            return;
+            return false;
         }
 
         if (interop.IsLost)
         {
             TriggerFallbackToAngle("Avalonia GPU interop device was lost during D3D11 playback.");
-            return;
+            return false;
         }
 
         if (!_isMediaActive)
         {
             pool.ReapCompletedRetiredSlots();
-            return;
+            return false;
         }
 
-        (int pixelWidth, int pixelHeight) = ComputeTargetPixelSize();
+        int pixelWidth = Volatile.Read(ref _targetPixelWidth);
+        int pixelHeight = Volatile.Read(ref _targetPixelHeight);
         if (pixelWidth <= 0 || pixelHeight <= 0)
         {
-            return;
+            return false;
         }
-
-        SyncSurfaceVisualSize();
 
         if (!pool.HasActiveSize(pixelWidth, pixelHeight))
         {
-            SchedulePoolResize(pixelWidth, pixelHeight);
-            return;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!_isDeinitialized && _isD3D11Ready)
+                {
+                    SchedulePoolResize(pixelWidth, pixelHeight);
+                }
+            }, DispatcherPriority.Render);
+            return false;
         }
 
-        // Single-flight background D3D11 render: if libmpv is already rendering a frame off the UI
-        // thread, coalesce the request and let its completion kick the next composition tick.
-        if (Interlocked.CompareExchange(ref _renderWorkInFlight, 1, 0) != 0)
-        {
-            Interlocked.Exchange(ref _forceNextMpvRender, 1);
-            return;
-        }
-
+        // Per mpv/render.h: all mpv_render_context_* calls (update + render) stay strictly
+        // on this single dedicated render thread.
         bool mpvHasUpdate = host.ShouldRenderFrame();
         bool forceRedraw = Interlocked.Exchange(ref _forceNextMpvRender, 0) != 0;
 
         if (!MpvRenderDecision.ShouldInvokeMpvRender(mpvHasUpdate, false, forceRedraw))
         {
-            Interlocked.Exchange(ref _renderWorkInFlight, 0);
             pool.ReapCompletedRetiredSlots();
-            return;
+            return false;
         }
 
-        if (!pool.TryAcquireAvailableSlot(out D3D11SharedSurfacePool.Slot? slot, out Task? earliestInFlight) ||
-            slot is null ||
-            slot.ImportedImage is null)
+        D3D11SharedSurfacePool.Slot? slot = null;
+        TaskCompletionSource? presentGate = null;
+        long poolGeneration = 0;
+
+        for (int acquireAttempt = 0; acquireAttempt < 2; acquireAttempt++)
         {
-            Interlocked.Exchange(ref _renderWorkInFlight, 0);
-            // Both slots are currently being snapshotted by Avalonia's render thread; reschedule once one finishes.
-            Interlocked.Exchange(ref _forceNextMpvRender, 1);
-            if (earliestInFlight is not null)
+            if (pool.TryAcquireAvailableSlot(
+                    out slot,
+                    out presentGate,
+                    out poolGeneration,
+                    out Task? earliestInFlight) &&
+                slot is not null &&
+                presentGate is not null &&
+                slot.ImportedImage is not null)
             {
-                _ = earliestInFlight.ContinueWith(
-                    _ => Dispatcher.UIThread.Post(_requestCompositionTickAction, DispatcherPriority.Render),
-                    CancellationToken.None,
-                    TaskContinuationOptions.None,
-                    TaskScheduler.Default);
+                break;
             }
 
-            return;
+            slot = null;
+            presentGate = null;
+
+            if (acquireAttempt == 0 && earliestInFlight is not null && !cancellationToken.IsCancellationRequested)
+            {
+                try
+                {
+                    _ = earliestInFlight.Wait(SlotWaitTimeoutMs, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    return false;
+                }
+                catch (AggregateException)
+                {
+                    // Handled by present fault callback.
+                }
+            }
+            else
+            {
+                // All 3 slots remain in-flight; preserve the pending redraw and retry on next signal.
+                Interlocked.Exchange(ref _forceNextMpvRender, 1);
+                if (earliestInFlight is not null)
+                {
+                    _ = earliestInFlight.ContinueWith(
+                        _ => SignalRenderThread(),
+                        CancellationToken.None,
+                        TaskContinuationOptions.ExecuteSynchronously,
+                        TaskScheduler.Default);
+                }
+
+                return false;
+            }
         }
 
-        // Mark slot as in-flight before dispatching off-UI D3D11 render so resize/idle/teardown
-        // cannot dispose slot.TexturePtr or slot.KeyedMutexPtr while libmpv is rendering into it.
-        TaskCompletionSource renderGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        slot.TrackPresent(renderGate.Task, OnPresentTaskFaulted);
-
-        _activeRenderTask = Task.Run(() =>
-            ExecuteD3D11RenderOnBackgroundThread(host, drawingSurface, slot, renderGate));
-    }
-
-    private void ExecuteD3D11RenderOnBackgroundThread(
-        IMpvRenderHost host,
-        CompositionDrawingSurface drawingSurface,
-        D3D11SharedSurfacePool.Slot slot,
-        TaskCompletionSource renderGate)
-    {
-        if (_isDeinitialized || !_isD3D11Ready)
+        if (slot is null || presentGate is null)
         {
-            renderGate.TrySetResult();
-            Interlocked.Exchange(ref _renderWorkInFlight, 0);
-            return;
+            Interlocked.Exchange(ref _forceNextMpvRender, 1);
+            return false;
         }
 
         int acquireHr = D3D11NativeInterop.AcquireKeyedMutex(
@@ -625,10 +701,9 @@ public sealed class MpvD3D11VideoView : Control, IDisposable
 
         if (!D3D11NativeInterop.IsAcquireSyncSuccess(acquireHr))
         {
-            renderGate.TrySetResult();
-            Interlocked.Exchange(ref _renderWorkInFlight, 0);
+            presentGate.TrySetResult();
             Dispatcher.UIThread.Post(() => HandleAcquireMutexFailure(acquireHr), DispatcherPriority.Render);
-            return;
+            return false;
         }
 
         Interlocked.Exchange(ref _consecutiveAcquireTimeouts, 0);
@@ -640,44 +715,72 @@ public sealed class MpvD3D11VideoView : Control, IDisposable
         catch (Exception ex)
         {
             _ = D3D11NativeInterop.ReleaseKeyedMutex(slot.KeyedMutexPtr, key: 0);
-            renderGate.TrySetResult();
-            Interlocked.Exchange(ref _renderWorkInFlight, 0);
+            presentGate.TrySetResult();
             TriggerFallbackToAngle($"libmpv RenderD3D11 threw an exception: {ex.Message}");
-            return;
+            return false;
         }
 
         int releaseHr = D3D11NativeInterop.ReleaseKeyedMutex(slot.KeyedMutexPtr, key: 1);
         if (releaseHr < 0)
         {
-            renderGate.TrySetResult();
-            Interlocked.Exchange(ref _renderWorkInFlight, 0);
+            presentGate.TrySetResult();
             TriggerFallbackToAngle($"IDXGIKeyedMutex::ReleaseSync(1) failed with HRESULT 0x{releaseHr:X8}.");
-            return;
+            return false;
         }
 
+        // Slot is already marked pending-present via presentGate.Task (acquired atomically inside
+        // TryAcquireAvailableSlot), so the render thread cannot re-acquire it prematurely and
+        // resize/teardown cannot dispose it while the UI handoff or compositor snapshot is in-flight.
         Dispatcher.UIThread.Post(() =>
         {
+            if (_isDeinitialized ||
+                !_isD3D11Ready ||
+                cancellationToken.IsCancellationRequested ||
+                !ReferenceEquals(_drawingSurface, drawingSurface) ||
+                slot.IsRetired ||
+                slot.IsDisposed ||
+                !pool.IsCurrentGeneration(poolGeneration) ||
+                slot.ImportedImage is not { } importedImage)
+            {
+                RestoreKeyedMutexToProducer(slot);
+                presentGate.TrySetResult();
+                return;
+            }
+
             try
             {
-                if (_isDeinitialized ||
-                    !_isD3D11Ready ||
-                    !ReferenceEquals(_drawingSurface, drawingSurface) ||
-                    slot.ImportedImage is null)
-                {
-                    // Restore key 0 if compositor surface was torn down before UpdateWithKeyedMutexAsync.
-                    _ = D3D11NativeInterop.AcquireKeyedMutex(slot.KeyedMutexPtr, key: 1, timeoutMs: 0);
-                    _ = D3D11NativeInterop.ReleaseKeyedMutex(slot.KeyedMutexPtr, key: 0);
-                    renderGate.TrySetResult();
-                    return;
-                }
-
                 Task presentTask = drawingSurface.UpdateWithKeyedMutexAsync(
-                    slot.ImportedImage,
+                    importedImage,
                     acquireIndex: 1,
                     releaseIndex: 0);
-                slot.TrackPresent(presentTask, OnPresentTaskFaulted);
-                renderGate.TrySetResult();
+
                 _consecutivePresentFaults = 0;
+
+                if (presentTask.IsCompleted)
+                {
+                    if (presentTask.IsFaulted && presentTask.Exception is not null)
+                    {
+                        OnPresentTaskFaulted(presentTask.Exception.GetBaseException());
+                    }
+
+                    presentGate.TrySetResult();
+                }
+                else
+                {
+                    _ = presentTask.ContinueWith(
+                        t =>
+                        {
+                            if (t.IsFaulted && t.Exception is not null)
+                            {
+                                OnPresentTaskFaulted(t.Exception.GetBaseException());
+                            }
+
+                            presentGate.TrySetResult();
+                        },
+                        CancellationToken.None,
+                        TaskContinuationOptions.ExecuteSynchronously,
+                        TaskScheduler.Default);
+                }
 
                 if (!_firstFrameNotified)
                 {
@@ -687,21 +790,25 @@ public sealed class MpvD3D11VideoView : Control, IDisposable
             }
             catch (Exception ex)
             {
-                renderGate.TrySetResult();
+                RestoreKeyedMutexToProducer(slot);
+                presentGate.TrySetResult();
                 OnPresentTaskFaulted(ex);
             }
-            finally
-            {
-                Interlocked.Exchange(ref _renderWorkInFlight, 0);
-                if (!_isDeinitialized &&
-                    _isD3D11Ready &&
-                    _isMediaActive &&
-                    (Volatile.Read(ref _forceNextMpvRender) != 0 || Volatile.Read(ref _frameRequested) != 0))
-                {
-                    RequestCompositionTickIfActive();
-                }
-            }
-        }, DispatcherPriority.Render);
+        }, DispatcherPriority.Send);
+
+        return true;
+    }
+
+    private static void RestoreKeyedMutexToProducer(D3D11SharedSurfacePool.Slot slot)
+    {
+        nint mutexPtr = slot.KeyedMutexPtr;
+        if (mutexPtr == nint.Zero || slot.IsDisposed)
+        {
+            return;
+        }
+
+        _ = D3D11NativeInterop.AcquireKeyedMutex(mutexPtr, key: 1, timeoutMs: 0);
+        _ = D3D11NativeInterop.ReleaseKeyedMutex(mutexPtr, key: 0);
     }
 
     private void HandleAcquireMutexFailure(int hr)
@@ -720,7 +827,7 @@ public sealed class MpvD3D11VideoView : Control, IDisposable
             }
 
             Interlocked.Exchange(ref _forceNextMpvRender, 1);
-            RequestCompositionTickIfActive();
+            SignalRenderThread();
             return;
         }
 
@@ -796,7 +903,7 @@ public sealed class MpvD3D11VideoView : Control, IDisposable
                 if (recreated)
                 {
                     Interlocked.Exchange(ref _forceNextMpvRender, 1);
-                    RequestCompositionTickIfActive();
+                    SignalRenderThread();
                 }
                 else
                 {
@@ -861,7 +968,6 @@ public sealed class MpvD3D11VideoView : Control, IDisposable
             _isD3D11Ready = false;
         }
 
-        Interlocked.Exchange(ref _frameRequested, 0);
         Interlocked.Exchange(ref _forceNextMpvRender, 0);
 
         CancelPendingResize();
@@ -881,6 +987,8 @@ public sealed class MpvD3D11VideoView : Control, IDisposable
 
             lifecycleCts.Dispose();
         }
+
+        SignalRenderThread();
 
         IMpvRenderHost? host = _renderHost;
         if (host is not null)
@@ -910,22 +1018,14 @@ public sealed class MpvD3D11VideoView : Control, IDisposable
             _drawingSurface = null;
         }
 
-        _compositor = null;
         _gpuInterop = null;
 
-        // 2. Wait briefly for any in-flight background D3D11 render worker (never awaits UI thread,
-        //    so Wait is deadlock-free), then drain in-flight compositor updates and release resources.
-        Task activeRender = _activeRenderTask;
-        if (!activeRender.IsCompleted)
+        // 2. Join the dedicated D3D11 render thread (never blocks on UI thread, so Join is
+        //    deadlock-free), then drain in-flight compositor updates and release resources.
+        Thread? renderThread = Interlocked.Exchange(ref _renderThread, null);
+        if (renderThread is not null && renderThread.IsAlive && renderThread != Thread.CurrentThread)
         {
-            try
-            {
-                _ = activeRender.Wait(TimeSpan.FromMilliseconds(250));
-            }
-            catch (AggregateException)
-            {
-                // Ignore during teardown.
-            }
+            _ = renderThread.Join(millisecondsTimeout: 250);
         }
 
         D3D11SharedSurfacePool? pool = _surfacePool;
@@ -973,21 +1073,26 @@ public sealed class MpvD3D11VideoView : Control, IDisposable
             return;
         }
 
-        if (Interlocked.Exchange(ref _frameRequested, 1) == 0)
+        SignalRenderThread();
+    }
+
+    private void SignalRenderThread()
+    {
+        try
         {
-            Dispatcher.UIThread.Post(_requestCompositionTickAction, DispatcherPriority.Render);
+            _renderSignal.Set();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Ignore during teardown.
         }
     }
 
-    private void RequestCompositionTickIfActive()
+    private void UpdateCachedTargetPixelSize()
     {
-        if (_isDeinitialized || !_isD3D11Ready || _renderHost?.IsInitialized != true || _compositor is null)
-        {
-            Interlocked.Exchange(ref _frameRequested, 0);
-            return;
-        }
-
-        _compositor.RequestCompositionUpdate(_onCompositionUpdate);
+        (int pixelWidth, int pixelHeight) = ComputeTargetPixelSize();
+        Volatile.Write(ref _targetPixelWidth, pixelWidth);
+        Volatile.Write(ref _targetPixelHeight, pixelHeight);
     }
 
     private void SyncSurfaceVisualSize()

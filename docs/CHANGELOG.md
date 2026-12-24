@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Unified the HUD Tune and Subtitle popovers into fixed-size 3-tab icon-only layouts with restored smooth switch animations and tactile hover/pressed states on stepper and reset buttons.
 - Refined segmented pills with a clean iOS/macOS-inspired subtly lifted monochrome style and added a Zero-Theme monochrome dropdown (`ComboBox`) with in-window overlay positioning and scroll isolation.
 
+### Performance
+- Eliminated continuous frame drops during `30fps` and `60fps` HDR playback on the native Direct3D 11 backend by moving video rendering onto a dedicated event-driven render thread with triple-buffered shared textures, offloading playback stats queries off the UI thread, and collapsing hidden overlays and chrome layers during active playback.
+
 ## [0.3.2] - 2026-12-24
 
 ### Changed

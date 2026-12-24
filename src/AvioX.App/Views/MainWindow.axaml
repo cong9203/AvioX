@@ -346,6 +346,7 @@
 
     <!-- Unclipped Monochrome Cinema Seekbar Preview Overlay (Zero hit-test interference; above ResumePromptPill) -->
     <Canvas x:Name="SeekPreviewOverlayCanvas"
+            IsVisible="False"
             IsHitTestVisible="False"
             ClipToBounds="True">
       <!-- Rich Thumbnail Preview Card (shown when SeekbarThumbnailPreview=true and video track active) -->
@@ -421,6 +422,7 @@
 
     <!-- In-Window Clamped Monochrome Tooltip Overlay (Zero Win32 HWND flicker/overflow) -->
     <Canvas x:Name="TooltipOverlayCanvas"
+            IsVisible="False"
             IsHitTestVisible="False"
             ClipToBounds="True">
       <Border x:Name="InWindowTooltip"

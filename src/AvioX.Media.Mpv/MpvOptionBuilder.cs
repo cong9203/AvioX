@@ -122,6 +122,7 @@ public static class MpvOptionBuilder
                 _ => "bt.2390"
             },
             ["hdr-compute-peak"] = normalized.HdrComputePeak ? "auto" : "no",
+            ["allow-delayed-peak-detect"] = "yes",
             ["target-prim"] = "bt.709",
             ["target-trc"] = "srgb",
 

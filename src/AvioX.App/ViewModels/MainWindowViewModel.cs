@@ -56,7 +56,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private int _lastAppliedSubtitleMarginY = -1;
     private List<string>? _pendingExternalSubtitlesAfterLoad;
     private long _pendingExternalSubtitlesGeneration = -1;
-    private bool _disposed;
+    private int _statsRefreshInFlight;
+    private volatile bool _disposed;
 
     [ObservableProperty]
     private string _windowTitle = "AvioX";
@@ -2000,7 +2001,78 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        PlaybackStatsSnapshot? stats = _mediaEngine.GetPlaybackStats();
+        if (Application.Current is null)
+        {
+            PlaybackStatsSnapshot? syncStats = SafeGetPlaybackStats();
+            ApplyPlaybackStatsSnapshot(syncStats);
+            return;
+        }
+
+        if (Interlocked.CompareExchange(ref _statsRefreshInFlight, 1, 0) != 0)
+        {
+            return;
+        }
+
+        long observedGeneration = Volatile.Read(ref _loadGeneration);
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                if (_disposed || !IsStatsOverlayVisible)
+                {
+                    return;
+                }
+
+                PlaybackStatsSnapshot? stats = SafeGetPlaybackStats();
+                if (_disposed || !IsStatsOverlayVisible || Volatile.Read(ref _loadGeneration) != observedGeneration)
+                {
+                    return;
+                }
+
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (_disposed || !IsStatsOverlayVisible || Volatile.Read(ref _loadGeneration) != observedGeneration)
+                    {
+                        return;
+                    }
+
+                    ApplyPlaybackStatsSnapshot(stats);
+                }, DispatcherPriority.Background);
+            }
+            catch
+            {
+                // Swallow teardown/concurrent-close races so background stats never throw unobserved exceptions.
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _statsRefreshInFlight, 0);
+            }
+        });
+    }
+
+    private PlaybackStatsSnapshot? SafeGetPlaybackStats()
+    {
+        if (_disposed)
+        {
+            return null;
+        }
+
+        try
+        {
+            return _mediaEngine.GetPlaybackStats();
+        }
+        catch (ObjectDisposedException)
+        {
+            return null;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    private void ApplyPlaybackStatsSnapshot(PlaybackStatsSnapshot? stats)
+    {
         if (stats is null || !HasActiveMedia)
         {
             StatsCodecResolution = "—";

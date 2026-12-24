@@ -1292,13 +1292,40 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private void OnResumePromptTimerTick(object? sender, EventArgs e)
     {
+        _resumePromptTimer.Stop();
         if (_disposed || _shutdownPrepared || _viewModel is null)
         {
-            _resumePromptTimer.Stop();
             return;
         }
 
-        _ = _viewModel.ResumePrompt.Tick();
+        if (!_viewModel.ResumePrompt.Tick())
+        {
+            ScheduleResumePromptDeadlineTimer();
+        }
+    }
+
+    private void ScheduleResumePromptDeadlineTimer()
+    {
+        _resumePromptTimer.Stop();
+        if (_disposed ||
+            _shutdownPrepared ||
+            _viewModel is null ||
+            !_viewModel.ResumePrompt.IsVisible ||
+            _viewModel.ResumePrompt.IsPointerHovered)
+        {
+            return;
+        }
+
+        TimeSpan remaining = _viewModel.ResumePrompt.RemainingDuration;
+        if (remaining <= TimeSpan.Zero)
+        {
+            _ = _viewModel.ResumePrompt.Tick();
+            return;
+        }
+
+        // Single-shot deadline timer (+16ms guard so Tick() sees elapsed >= remaining on wakeup).
+        _resumePromptTimer.Interval = remaining + TimeSpan.FromMilliseconds(16);
+        _resumePromptTimer.Start();
     }
 
     private void OnResumePromptAcceptClick(object? sender, RoutedEventArgs e)
@@ -1325,6 +1352,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
         _isPointerOverResumePrompt = true;
         _viewModel?.ResumePrompt.SetPointerHovered(true);
+        _resumePromptTimer.Stop();
         OnIslandPointerEntered(sender, e);
     }
 
@@ -1342,6 +1370,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
         _isPointerOverResumePrompt = false;
         _viewModel?.ResumePrompt.SetPointerHovered(false);
+        ScheduleResumePromptDeadlineTimer();
         _hoveredIslandCount = Math.Max(0, _hoveredIslandCount - 1);
         if (_viewModel is not null)
         {
@@ -1382,7 +1411,7 @@ public sealed partial class MainWindow : Window, IDisposable
             }
 
             ResumePromptPill.IsHitTestVisible = true;
-            _resumePromptTimer.Start();
+            ScheduleResumePromptDeadlineTimer();
 
             RunCubicEaseOutAnimation(
                 () => _resumePromptAnimGeneration == generation && _viewModel is { IsResumePromptVisible: true },
@@ -1889,6 +1918,7 @@ public sealed partial class MainWindow : Window, IDisposable
             PlaybackIsland.IsVisible = visible && _viewModel.IsPlaybackIslandVisible;
             PlaybackIsland.Opacity = visible ? 1.0 : 0.0;
             PlaybackIsland.IsHitTestVisible = visible;
+            SyncGlassChromeHostVisibility();
             return;
         }
 
@@ -1908,6 +1938,7 @@ public sealed partial class MainWindow : Window, IDisposable
             TitleBarIsland.IsHitTestVisible = true;
             PlaybackIsland.IsVisible = _viewModel.IsPlaybackIslandVisible;
             PlaybackIsland.IsHitTestVisible = true;
+            SyncGlassChromeHostVisibility();
 
             if (startOpacity <= 0.001)
             {
@@ -1941,6 +1972,7 @@ public sealed partial class MainWindow : Window, IDisposable
                 TitleBarIsland.IsVisible = false;
                 PlaybackIsland.IsVisible = false;
                 _viewModel.IsControlsBlurActive = false;
+                SyncGlassChromeHostVisibility();
                 return;
             }
 
@@ -1963,8 +1995,21 @@ public sealed partial class MainWindow : Window, IDisposable
                         TitleBarIsland.IsVisible = false;
                         PlaybackIsland.IsVisible = false;
                         _viewModel.IsControlsBlurActive = false;
+                        SyncGlassChromeHostVisibility();
                     }
                 });
+        }
+    }
+
+    private void SyncGlassChromeHostVisibility()
+    {
+        bool anyChromeVisible = TitleBarIsland.IsVisible ||
+                                PlaybackIsland.IsVisible ||
+                                PlaylistDrawer.IsVisible ||
+                                OverlayMenuLayer.IsVisible;
+        if (GlassChromeHost.IsVisible != anyChromeVisible)
+        {
+            GlassChromeHost.IsVisible = anyChromeVisible;
         }
     }
 
@@ -2095,6 +2140,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
         if (!useThumbnailCard)
         {
+            SeekPreviewOverlayCanvas.IsVisible = true;
             SeekPreviewCard.IsVisible = false;
             SeekPreviewCompactText.Text = state.Label;
             SeekPreviewCompactPill.IsVisible = true;
@@ -2158,6 +2204,7 @@ public sealed partial class MainWindow : Window, IDisposable
             provider.RequestThumbnail(state.HoverSeconds);
         }
 
+        SeekPreviewOverlayCanvas.IsVisible = true;
         SeekPreviewCard.IsVisible = true;
         SeekPreviewCard.Measure(Size.Infinity);
 
@@ -2294,6 +2341,7 @@ public sealed partial class MainWindow : Window, IDisposable
         _lastSeekHoverState = default;
         SeekPreviewCard.IsVisible = false;
         SeekPreviewCompactPill.IsVisible = false;
+        SeekPreviewOverlayCanvas.IsVisible = false;
     }
 
     private void DisposeSeekPreviewBitmap()
@@ -2826,6 +2874,7 @@ public sealed partial class MainWindow : Window, IDisposable
             _overlayMenuScale.ScaleX = OverlayMenuClosedScale;
             _overlayMenuScale.ScaleY = OverlayMenuClosedScale;
             OverlayMenuLayer.IsVisible = true;
+            SyncGlassChromeHostVisibility();
         }
 
         PositionOverlayMenuAboveAnchor();
@@ -2944,6 +2993,7 @@ public sealed partial class MainWindow : Window, IDisposable
         _overlayMenuScale.ScaleX = OverlayMenuClosedScale;
         _overlayMenuScale.ScaleY = OverlayMenuClosedScale;
         OverlayMenuLayer.IsVisible = false;
+        SyncGlassChromeHostVisibility();
         if (_viewModel is not null)
         {
             _viewModel.IsOverlayMenuOpen = false;
@@ -4335,6 +4385,7 @@ public sealed partial class MainWindow : Window, IDisposable
         PlaylistDrawer.Opacity = 0.0;
         _playlistDrawerTranslate.X = PlaylistDrawerSlideOffsetX;
         PlaylistDrawer.IsVisible = false;
+        SyncGlassChromeHostVisibility();
         if (_viewModel is not null)
         {
             _viewModel.IsPlaylistDrawerBlurActive = false;
@@ -4379,6 +4430,7 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             PlaybackIsland.IsVisible = _viewModel.IsPlaybackIslandVisible &&
                                        (_viewModel.AreControlsVisible || PlaybackIsland.Opacity > 0.001);
+            SyncGlassChromeHostVisibility();
             if (!_viewModel.IsPlaybackIslandVisible)
             {
                 HideSeekPreviewPopup();
@@ -4439,6 +4491,7 @@ public sealed partial class MainWindow : Window, IDisposable
                     PlaylistDrawer.Opacity = WarmupOpacityEpsilon;
                     _playlistDrawerTranslate.X = PlaylistDrawerSlideOffsetX;
                     PlaylistDrawer.IsVisible = true;
+                    SyncGlassChromeHostVisibility();
                 }
 
                 double durationMs = wasVisible

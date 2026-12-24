@@ -53,6 +53,11 @@ internal sealed class InWindowTooltipController : IDisposable
             _tooltipBorder.Opacity = 0.0;
             _tooltipBorder.IsVisible = false;
         }
+
+        if (_tooltipBorder.Parent is Control parentHost && parentHost.IsVisible)
+        {
+            parentHost.IsVisible = false;
+        }
     }
 
     public void Dispose()
@@ -119,6 +124,11 @@ internal sealed class InWindowTooltipController : IDisposable
         }
 
         _tooltipText.Text = text;
+        if (_tooltipBorder.Parent is Control parentHost && !parentHost.IsVisible)
+        {
+            parentHost.IsVisible = true;
+        }
+
         _tooltipBorder.IsVisible = true;
         _tooltipBorder.Measure(Size.Infinity);
 

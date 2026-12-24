@@ -6,24 +6,26 @@ using Avalonia.Threading;
 namespace AvioX.App.Controls;
 
 /// <summary>
-/// Manages a double-buffered ring of shared D3D11 textures imported into Avalonia's compositor
+/// Manages a triple-buffered ring of shared D3D11 textures imported into Avalonia's compositor
 /// with IDXGIKeyedMutex synchronization, safe deferred disposal on resize/idle, and bounded teardown.
 /// </summary>
 internal sealed class D3D11SharedSurfacePool
 {
-    private const int RingSlotCount = 2;
+    internal const int DefaultRingSlotCount = 3;
 
     private readonly ICompositionGpuInterop _interop;
     private readonly nint _d3d11Device;
     private readonly string _handleDescriptor;
     private readonly bool _useNtHandle;
+    private readonly Lock _poolLock = new();
     private readonly List<Slot> _retiredSlots = [];
 
     private Slot[]? _activeSlots;
     private int _nextSlotIndex;
     private int _width;
     private int _height;
-    private bool _disposed;
+    private long _poolGeneration;
+    private volatile bool _disposed;
 
     public D3D11SharedSurfacePool(
         ICompositionGpuInterop interop,
@@ -40,20 +42,48 @@ internal sealed class D3D11SharedSurfacePool
         _useNtHandle = useNtHandle;
     }
 
-    public int Width => _width;
+    public int Width
+    {
+        get
+        {
+            lock (_poolLock)
+            {
+                return _width;
+            }
+        }
+    }
 
-    public int Height => _height;
+    public int Height
+    {
+        get
+        {
+            lock (_poolLock)
+            {
+                return _height;
+            }
+        }
+    }
+
+    public long CurrentGeneration => Volatile.Read(ref _poolGeneration);
+
+    public bool IsCurrentGeneration(long generation)
+    {
+        return !_disposed && Volatile.Read(ref _poolGeneration) == generation;
+    }
 
     public bool HasActiveSize(int width, int height)
     {
-        return !_disposed &&
-               _activeSlots is { Length: > 0 } &&
-               _width == width &&
-               _height == height;
+        lock (_poolLock)
+        {
+            return !_disposed &&
+                   _activeSlots is { Length: > 0 } &&
+                   _width == width &&
+                   _height == height;
+        }
     }
 
     /// <summary>
-    /// Allocates and imports a fresh double-buffered ring at the requested physical dimensions,
+    /// Allocates and imports a fresh triple-buffered ring at the requested physical dimensions,
     /// retiring any previous slots for deferred disposal once their in-flight presents complete.
     /// </summary>
     public async Task<bool> RecreateAsync(int width, int height, CancellationToken cancellationToken)
@@ -63,12 +93,12 @@ internal sealed class D3D11SharedSurfacePool
             return false;
         }
 
-        Slot[] newSlots = new Slot[RingSlotCount];
+        Slot[] newSlots = new Slot[DefaultRingSlotCount];
         int createdCount = 0;
 
         try
         {
-            for (int i = 0; i < RingSlotCount; i++)
+            for (int i = 0; i < DefaultRingSlotCount; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
@@ -77,18 +107,31 @@ internal sealed class D3D11SharedSurfacePool
                 createdCount++;
             }
 
-            if (_disposed || cancellationToken.IsCancellationRequested)
+            List<Slot>? toDispose = null;
+            lock (_poolLock)
             {
-                DisposeSlotsImmediate(newSlots, createdCount);
-                return false;
+                if (_disposed || cancellationToken.IsCancellationRequested)
+                {
+                    DisposeSlotsImmediate(newSlots, createdCount);
+                    return false;
+                }
+
+                long nextGeneration = _poolGeneration + 1;
+                Volatile.Write(ref _poolGeneration, nextGeneration);
+                for (int i = 0; i < newSlots.Length; i++)
+                {
+                    newSlots[i].SetPoolGeneration(nextGeneration);
+                }
+
+                RetireActiveSlotsLocked();
+                _activeSlots = newSlots;
+                _nextSlotIndex = 0;
+                _width = width;
+                _height = height;
+                toDispose = CollectCompletedRetiredSlotsLocked();
             }
 
-            RetireActiveSlots();
-            _activeSlots = newSlots;
-            _nextSlotIndex = 0;
-            _width = width;
-            _height = height;
-            ReapCompletedRetiredSlots();
+            DisposeSlotList(toDispose);
             return true;
         }
         catch (OperationCanceledException)
@@ -104,38 +147,61 @@ internal sealed class D3D11SharedSurfacePool
     }
 
     /// <summary>
-    /// Attempts to claim a ring slot whose previous compositor snapshot has completed.
+    /// Attempts to claim a ring slot whose previous render and compositor snapshot have completed.
+    /// Atomically marks the claimed slot as pending-present via <paramref name="presentGate"/> so
+    /// concurrent render iterations, resizes, or teardown cannot reuse or dispose it prematurely.
     /// Returns false if all slots are still in-flight (wait on <paramref name="earliestInFlight"/>).
     /// </summary>
-    public bool TryAcquireAvailableSlot(out Slot? slot, out Task? earliestInFlight)
+    public bool TryAcquireAvailableSlot(
+        out Slot? slot,
+        out TaskCompletionSource? presentGate,
+        out long poolGeneration,
+        out Task? earliestInFlight)
     {
         slot = null;
+        presentGate = null;
+        poolGeneration = 0;
         earliestInFlight = null;
 
-        if (_disposed || _activeSlots is not { Length: > 0 } slots)
+        List<Slot>? toDispose = null;
+        try
         {
-            return false;
-        }
-
-        ReapCompletedRetiredSlots();
-
-        for (int attempt = 0; attempt < slots.Length; attempt++)
-        {
-            int index = (_nextSlotIndex + attempt) % slots.Length;
-            Slot candidate = slots[index];
-            Task? inFlight = candidate.InFlightPresentTask;
-
-            if (inFlight is null || inFlight.IsCompleted)
+            lock (_poolLock)
             {
-                _nextSlotIndex = (index + 1) % slots.Length;
-                slot = candidate;
-                return true;
+                if (_disposed || _activeSlots is not { Length: > 0 } slots)
+                {
+                    return false;
+                }
+
+                toDispose = CollectCompletedRetiredSlotsLocked();
+
+                for (int attempt = 0; attempt < slots.Length; attempt++)
+                {
+                    int index = (_nextSlotIndex + attempt) % slots.Length;
+                    Slot candidate = slots[index];
+                    Task? inFlight = candidate.InFlightPresentTask;
+
+                    if (inFlight is null || inFlight.IsCompleted)
+                    {
+                        _nextSlotIndex = (index + 1) % slots.Length;
+                        TaskCompletionSource gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                        candidate.MarkPendingPresent(gate.Task);
+                        slot = candidate;
+                        presentGate = gate;
+                        poolGeneration = _poolGeneration;
+                        return true;
+                    }
+
+                    earliestInFlight ??= inFlight;
+                }
+
+                return false;
             }
-
-            earliestInFlight ??= inFlight;
         }
-
-        return false;
+        finally
+        {
+            DisposeSlotList(toDispose);
+        }
     }
 
     /// <summary>
@@ -149,34 +215,59 @@ internal sealed class D3D11SharedSurfacePool
             return;
         }
 
-        RetireActiveSlots();
-        ReapCompletedRetiredSlots();
+        List<Slot>? toDispose;
+        List<Slot>? pendingDisposal = null;
 
-        for (int i = 0; i < _retiredSlots.Count; i++)
+        lock (_poolLock)
         {
-            Slot pending = _retiredSlots[i];
-            if (pending.InFlightPresentTask is { IsCompleted: false } inFlight)
+            if (_disposed)
             {
-                _ = inFlight.ContinueWith(
-                    _ => Dispatcher.UIThread.Post(pending.DisposeResources),
-                    CancellationToken.None,
-                    TaskContinuationOptions.None,
-                    TaskScheduler.Default);
+                return;
+            }
+
+            Volatile.Write(ref _poolGeneration, _poolGeneration + 1);
+            RetireActiveSlotsLocked();
+            toDispose = CollectCompletedRetiredSlotsLocked();
+
+            for (int i = 0; i < _retiredSlots.Count; i++)
+            {
+                Slot pending = _retiredSlots[i];
+                if (pending.InFlightPresentTask is { IsCompleted: false })
+                {
+                    pendingDisposal ??= [];
+                    pendingDisposal.Add(pending);
+                }
+            }
+        }
+
+        DisposeSlotList(toDispose);
+
+        if (pendingDisposal is not null)
+        {
+            for (int i = 0; i < pendingDisposal.Count; i++)
+            {
+                Slot pending = pendingDisposal[i];
+                if (pending.InFlightPresentTask is { IsCompleted: false } inFlight)
+                {
+                    _ = inFlight.ContinueWith(
+                        _ => Dispatcher.UIThread.Post(pending.DisposeResources),
+                        CancellationToken.None,
+                        TaskContinuationOptions.None,
+                        TaskScheduler.Default);
+                }
             }
         }
     }
 
     public void ReapCompletedRetiredSlots()
     {
-        for (int i = _retiredSlots.Count - 1; i >= 0; i--)
+        List<Slot>? toDispose;
+        lock (_poolLock)
         {
-            Slot retired = _retiredSlots[i];
-            if (retired.InFlightPresentTask is null || retired.InFlightPresentTask.IsCompleted)
-            {
-                _retiredSlots.RemoveAt(i);
-                retired.DisposeResources();
-            }
+            toDispose = CollectCompletedRetiredSlotsLocked();
         }
+
+        DisposeSlotList(toDispose);
     }
 
     /// <summary>
@@ -184,21 +275,29 @@ internal sealed class D3D11SharedSurfacePool
     /// </summary>
     public void DisposeBounded(TimeSpan drainTimeout)
     {
-        if (_disposed)
+        List<Slot> slotsToDrain;
+        lock (_poolLock)
         {
-            return;
-        }
+            if (_disposed)
+            {
+                return;
+            }
 
-        _disposed = true;
-        RetireActiveSlots();
+            _disposed = true;
+            Volatile.Write(ref _poolGeneration, _poolGeneration + 1);
+            RetireActiveSlotsLocked();
 
-        if (_retiredSlots.Count == 0)
-        {
-            return;
+            if (_retiredSlots.Count == 0)
+            {
+                return;
+            }
+
+            slotsToDrain = [.. _retiredSlots];
+            _retiredSlots.Clear();
         }
 
         List<Task> pendingTasks = [];
-        foreach (Slot slot in _retiredSlots)
+        foreach (Slot slot in slotsToDrain)
         {
             if (slot.InFlightPresentTask is { IsCompleted: false } task)
             {
@@ -222,12 +321,10 @@ internal sealed class D3D11SharedSurfacePool
             }
         }
 
-        foreach (Slot slot in _retiredSlots)
+        foreach (Slot slot in slotsToDrain)
         {
             slot.DisposeResources();
         }
-
-        _retiredSlots.Clear();
     }
 
     private async Task<Slot> CreateSlotAsync(int width, int height)
@@ -294,12 +391,13 @@ internal sealed class D3D11SharedSurfacePool
         }
     }
 
-    private void RetireActiveSlots()
+    private void RetireActiveSlotsLocked()
     {
         if (_activeSlots is { Length: > 0 } current)
         {
             for (int i = 0; i < current.Length; i++)
             {
+                current[i].MarkRetired();
                 _retiredSlots.Add(current[i]);
             }
 
@@ -309,6 +407,36 @@ internal sealed class D3D11SharedSurfacePool
         _nextSlotIndex = 0;
         _width = 0;
         _height = 0;
+    }
+
+    private List<Slot>? CollectCompletedRetiredSlotsLocked()
+    {
+        List<Slot>? completed = null;
+        for (int i = _retiredSlots.Count - 1; i >= 0; i--)
+        {
+            Slot retired = _retiredSlots[i];
+            if (retired.InFlightPresentTask is null || retired.InFlightPresentTask.IsCompleted)
+            {
+                _retiredSlots.RemoveAt(i);
+                completed ??= [];
+                completed.Add(retired);
+            }
+        }
+
+        return completed;
+    }
+
+    private static void DisposeSlotList(List<Slot>? slots)
+    {
+        if (slots is null)
+        {
+            return;
+        }
+
+        for (int i = 0; i < slots.Count; i++)
+        {
+            slots[i].DisposeResources();
+        }
     }
 
     private static void DisposeSlotsImmediate(Slot[] slots, int count)
@@ -356,6 +484,9 @@ internal sealed class D3D11SharedSurfacePool
         private nint _texturePtr;
         private nint _keyedMutexPtr;
         private ICompositionImportedGpuImage? _importedImage;
+        private Task? _inFlightPresentTask;
+        private long _poolGeneration;
+        private int _retired;
         private int _disposed;
 
         public Slot(
@@ -372,36 +503,37 @@ internal sealed class D3D11SharedSurfacePool
             Height = height;
         }
 
-        public nint TexturePtr => _texturePtr;
+        public nint TexturePtr => Volatile.Read(ref _texturePtr);
 
-        public nint KeyedMutexPtr => _keyedMutexPtr;
+        public nint KeyedMutexPtr => Volatile.Read(ref _keyedMutexPtr);
 
-        public ICompositionImportedGpuImage? ImportedImage => _importedImage;
+        public ICompositionImportedGpuImage? ImportedImage => Volatile.Read(ref _importedImage);
 
         public int Width { get; }
 
         public int Height { get; }
 
-        public Task? InFlightPresentTask { get; private set; }
+        public long PoolGeneration => Volatile.Read(ref _poolGeneration);
 
-        public void TrackPresent(Task presentTask, Action<Exception> onFaulted)
+        public bool IsRetired => Volatile.Read(ref _retired) != 0;
+
+        public bool IsDisposed => Volatile.Read(ref _disposed) != 0;
+
+        public Task? InFlightPresentTask => Volatile.Read(ref _inFlightPresentTask);
+
+        public void SetPoolGeneration(long generation)
         {
-            InFlightPresentTask = presentTask;
+            Volatile.Write(ref _poolGeneration, generation);
+        }
 
-            if (!presentTask.IsCompletedSuccessfully)
-            {
-                _ = presentTask.ContinueWith(
-                    t =>
-                    {
-                        if (t.IsFaulted && t.Exception is not null)
-                        {
-                            onFaulted(t.Exception.GetBaseException());
-                        }
-                    },
-                    CancellationToken.None,
-                    TaskContinuationOptions.OnlyOnFaulted,
-                    TaskScheduler.Default);
-            }
+        public void MarkRetired()
+        {
+            Volatile.Write(ref _retired, 1);
+        }
+
+        public void MarkPendingPresent(Task gateTask)
+        {
+            Volatile.Write(ref _inFlightPresentTask, gateTask);
         }
 
         public void DisposeResources()
@@ -410,6 +542,8 @@ internal sealed class D3D11SharedSurfacePool
             {
                 return;
             }
+
+            Volatile.Write(ref _retired, 1);
 
             ICompositionImportedGpuImage? imported = Interlocked.Exchange(ref _importedImage, null);
             if (imported is not null)
