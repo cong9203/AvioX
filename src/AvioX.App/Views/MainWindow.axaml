@@ -37,12 +37,14 @@
             IsHitTestVisible="False"
             IsVisible="{Binding IsIdleOverlayVisible}" />
 
-    <!-- Full-Bleed Video Interaction Hit Layer (double-click fullscreen, pointer tracking, cursor hide) -->
+    <!-- Full-Bleed Video Interaction Hit Layer (double-click fullscreen, hold-to-2x, pointer tracking, cursor hide) -->
     <Border x:Name="VideoHitSurface"
             Background="Transparent"
             DoubleTapped="OnVideoDoubleTapped"
             PointerMoved="OnVideoPointerMoved"
-            PointerPressed="OnVideoPointerPressed" />
+            PointerPressed="OnVideoPointerPressed"
+            PointerReleased="OnVideoPointerReleased"
+            PointerCaptureLost="OnVideoPointerCaptureLost" />
 
     <!-- Idle Cinema Canvas -->
     <StackPanel HorizontalAlignment="Center"
@@ -256,6 +258,34 @@
         </StackPanel>
       </dsControls:GlassSurface>
     </StackPanel>
+
+    <!-- Persistent Monochrome Liquid Glass Hold-to-2x Speed Pill -->
+    <dsControls:GlassSurface x:Name="HoldSpeedPill"
+                             HorizontalAlignment="Center"
+                             VerticalAlignment="Top"
+                             Margin="0,68,0,0"
+                             Padding="14,7"
+                             CornerRadius="999"
+                             RenderOptions.RequiresFullOpacityHandling="True"
+                             IsHitTestVisible="False"
+                             IsVisible="False"
+                             Opacity="0"
+                             IsBlurEnabled="{Binding IsHoldSpeedPillBlurEnabled}">
+      <StackPanel Orientation="Horizontal"
+                  Spacing="6"
+                  VerticalAlignment="Center">
+        <dsControls:AvioIcon Kind="FastForward"
+                             Width="15"
+                             Height="15"
+                             Foreground="{DynamicResource GlassForegroundBrush}" />
+        <TextBlock Classes="tnum glass-legible"
+                   Text="2×"
+                   FontSize="{StaticResource FontSizeSm}"
+                   FontWeight="SemiBold"
+                   VerticalAlignment="Center"
+                   Foreground="{DynamicResource GlassForegroundBrush}" />
+      </StackPanel>
+    </dsControls:GlassSurface>
 
     <!-- Compact Liquid Glass Smart Resume Floating Pill (bottom-center above PlaybackIsland, non-intrusive) -->
     <dsControls:GlassSurface x:Name="ResumePromptPill"

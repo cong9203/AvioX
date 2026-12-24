@@ -129,6 +129,7 @@ internal static unsafe class MpvNodeParser
         bool isDefault = false;
         bool isExternal = false;
         bool isSelected = false;
+        int? mainSelection = null;
 
         ReadMap(map, (key, value) =>
         {
@@ -165,6 +166,9 @@ internal static unsafe class MpvNodeParser
                 case "selected" when value.Format == MpvFormat.Flag:
                     isSelected = value.Flag != 0;
                     break;
+                case "main-selection" when value.Format == MpvFormat.Int64:
+                    mainSelection = (int)value.Int64;
+                    break;
             }
         });
 
@@ -172,6 +176,11 @@ internal static unsafe class MpvNodeParser
         {
             return null;
         }
+
+        bool isPrimarySelected = type == TrackType.Subtitle
+            ? isSelected && (mainSelection is null or 0)
+            : isSelected;
+        bool isSecondarySelected = type == TrackType.Subtitle && isSelected && mainSelection == 1;
 
         return new MediaTrack(
             Id: id,
@@ -181,7 +190,8 @@ internal static unsafe class MpvNodeParser
             Codec: string.IsNullOrWhiteSpace(codec) ? null : codec.Trim(),
             IsDefault: isDefault,
             IsExternal: isExternal,
-            IsSelected: isSelected);
+            IsSelected: isPrimarySelected,
+            IsSecondarySelected: isSecondarySelected);
     }
 
     private static void ReadMap(MpvNodeList map, Action<string, MpvNode> visitor)

@@ -8,4 +8,5 @@ public sealed record MediaTrack(
     string? Codec,
     bool IsDefault,
     bool IsExternal,
-    bool IsSelected);
+    bool IsSelected,
+    bool IsSecondarySelected = false);

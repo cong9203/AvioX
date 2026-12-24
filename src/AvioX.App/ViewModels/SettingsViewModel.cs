@@ -200,9 +200,15 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public IReadOnlyList<ShortcutEntry> Shortcuts { get; } =
     [
         new("Space", "Play / Pause", ShowDivider: false),
+        new("Hold Left-Click", "Hold for 2× speed"),
         new("Left / Right", "Seek backward / forward"),
+        new("0 – 9", "Jump to 0% – 90%"),
+        new(". / ,", "Step forward / backward 1 frame"),
         new("Up / Down", "Volume +5% / -5%"),
         new("M", "Toggle mute"),
+        new("V", "Toggle subtitles visibility"),
+        new("Z / X", "Subtitle delay -0.1s / +0.1s"),
+        new("Shift + Z / X", "Audio delay -50ms / +50ms"),
         new("F / Double-Click", "Toggle fullscreen"),
         new("Esc", "Close popup, drawer, or exit fullscreen"),
         new("Ctrl + O", "Open video file"),

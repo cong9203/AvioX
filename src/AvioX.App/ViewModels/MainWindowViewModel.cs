@@ -51,6 +51,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool _lastFormattedForceHours;
     private int? _videoSubtitleScaleOverride;
     private int? _videoSubtitlePositionOverride;
+    private double _viewportHeightDip = SubtitleAutoLiftCalculator.MpvReferenceHeight;
+    private int _lastAppliedSubtitleMarginY = -1;
+    private List<string>? _pendingExternalSubtitlesAfterLoad;
+    private long _pendingExternalSubtitlesGeneration = -1;
     private bool _disposed;
 
     [ObservableProperty]
@@ -115,6 +119,24 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private bool _isStatusPillBlurActive;
+
+    [ObservableProperty]
+    private bool _isHoldSpeedPillBlurActive;
+
+    [ObservableProperty]
+    private VideoTransformState _videoTransform = VideoTransformState.Default;
+
+    [ObservableProperty]
+    private bool _isSubtitleVisible = true;
+
+    [ObservableProperty]
+    private int? _primarySubtitleTrackId;
+
+    [ObservableProperty]
+    private int? _secondarySubtitleTrackId;
+
+    [ObservableProperty]
+    private SyncDelayState _syncDelay = SyncDelayState.Zero;
 
     [ObservableProperty]
     private bool _isResumePromptVisible;
@@ -303,8 +325,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _mediaEngine.VideoInfoChanged += OnEngineVideoInfoChanged;
         _mediaEngine.MediaTitleChanged += OnEngineMediaTitleChanged;
         _mediaEngine.HardwareDecodingChanged += OnEngineHardwareDecodingChanged;
+        _mediaEngine.SubtitleVisibilityChanged += OnEngineSubtitleVisibilityChanged;
         _mediaEngine.PlaybackError += OnEnginePlaybackError;
 
+        _isSubtitleVisible = _mediaEngine.IsSubtitleVisible;
         _isHardwareDecodingActive = CurrentSettings.HardwareDecodingMode != HardwareDecodingMode.Software;
 
         if (_updateService is not null)
@@ -351,7 +375,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public bool IsStatusPillBlurEnabled => IsGlassEffectEnabled && IsStatusPillBlurActive;
 
+    public bool IsHoldSpeedPillBlurEnabled => IsGlassEffectEnabled && IsHoldSpeedPillBlurActive;
+
     public bool IsResumePromptBlurEnabled => IsGlassEffectEnabled && IsResumePromptBlurActive;
+
+    public bool HasVideoTransformOverride => !VideoTransform.IsDefault;
+
+    public bool HasSyncDelay => SyncDelay.HasAnyDelay;
+
+    public string SubtitleDelayLabel => SyncDelayState.FormatSubtitleDelay(SyncDelay.SubtitleDelayMs);
+
+    public string AudioDelayLabel => SyncDelayState.FormatAudioDelay(SyncDelay.AudioDelayMs);
 
     public bool ShowPrevNextControls => PlaylistItems.Count > 1;
 
@@ -395,6 +429,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public event EventHandler<RepeatMode>? RepeatModeVisualChanged;
 
+    public event EventHandler<string>? ExternalSubtitleLoaded;
+
+    public event EventHandler? SubtitleStateChanged;
+
     public async Task OpenPathsAsync(IReadOnlyList<string> paths)
     {
         if (paths.Count == 0 || IsMpvMissing)
@@ -402,39 +440,39 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        List<string> videoPaths = [];
-        List<string> subtitlePaths = [];
-
-        for (int i = 0; i < paths.Count; i++)
+        DroppedMediaClassification classification = DroppedMediaClassifier.Classify(paths);
+        if (!classification.HasMedia && !classification.HasSubtitles)
         {
-            string candidate = paths[i];
-            if (string.IsNullOrWhiteSpace(candidate))
-            {
-                continue;
-            }
+            return;
+        }
 
-            if (MediaFileFormats.IsSubtitleFile(candidate))
+        if (classification.IsSubtitlesOnly)
+        {
+            await AddExternalSubtitlesAsync(classification.SubtitlePaths);
+            return;
+        }
+
+        if (classification.MediaPaths.Count == 1)
+        {
+            await OpenSingleVideoAsync(classification.MediaPaths[0]);
+        }
+        else if (classification.MediaPaths.Count > 1)
+        {
+            await OpenVideoListAsync(classification.MediaPaths);
+        }
+
+        if (classification.HasSubtitles)
+        {
+            long loadGen = Volatile.Read(ref _loadGeneration);
+            if (HasActiveMedia && PlaybackState is not PlaybackState.Loading)
             {
-                subtitlePaths.Add(candidate);
+                await AddExternalSubtitlesAsync(classification.SubtitlePaths);
             }
             else
             {
-                videoPaths.Add(candidate);
+                _pendingExternalSubtitlesAfterLoad = [.. classification.SubtitlePaths];
+                _pendingExternalSubtitlesGeneration = loadGen;
             }
-        }
-
-        if (videoPaths.Count == 1)
-        {
-            await OpenSingleVideoAsync(videoPaths[0]);
-        }
-        else if (videoPaths.Count > 1)
-        {
-            await OpenVideoListAsync(videoPaths);
-        }
-
-        for (int i = 0; i < subtitlePaths.Count; i++)
-        {
-            await AddExternalSubtitleAsync(subtitlePaths[i]);
         }
     }
 
@@ -569,17 +607,47 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _playlistService.CycleRepeatMode();
     }
 
-    public async Task AddExternalSubtitleAsync(string filePath)
+    public Task AddExternalSubtitleAsync(string filePath)
     {
-        if (string.IsNullOrWhiteSpace(filePath) || !HasActiveMedia)
+        return AddExternalSubtitlesAsync([filePath]);
+    }
+
+    public async Task AddExternalSubtitlesAsync(IReadOnlyList<string> filePaths)
+    {
+        if (filePaths.Count == 0 || !HasActiveMedia)
         {
             return;
         }
 
+        List<string> attached = [];
+        bool restoredVisibility = false;
+
         try
         {
-            await _mediaEngine.AddExternalSubtitleAsync(filePath);
-            _autoHideController.NotifyUserActivity();
+            for (int i = 0; i < filePaths.Count; i++)
+            {
+                string candidate = filePaths[i];
+                if (string.IsNullOrWhiteSpace(candidate))
+                {
+                    continue;
+                }
+
+                if (!IsSubtitleVisible && !restoredVisibility)
+                {
+                    await SetSubtitleVisibilityAsync(true);
+                    restoredVisibility = true;
+                }
+
+                await _mediaEngine.AddExternalSubtitleAsync(candidate);
+                attached.Add(candidate.Trim());
+            }
+
+            if (attached.Count > 0)
+            {
+                _autoHideController.NotifyUserActivity();
+                ExternalSubtitleLoaded?.Invoke(this, DroppedMediaClassifier.FormatLoadedSubtitlesOsd(attached));
+                SubtitleStateChanged?.Invoke(this, EventArgs.Empty);
+            }
         }
         catch (Exception ex)
         {
@@ -732,6 +800,37 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         return SeekToSecondsAsync(GetLatestPositionSeconds() + deltaSeconds);
     }
 
+    public async Task<string?> SeekToPercentageDigitAsync(int digit)
+    {
+        if (!HasActiveMedia)
+        {
+            return null;
+        }
+
+        TimeSpan duration = TimeSpan.FromSeconds(DurationSeconds);
+        TimeSpan? target = PercentageSeekCalculator.CalculateTarget(digit, duration);
+        if (!target.HasValue)
+        {
+            return null;
+        }
+
+        await SeekToSecondsAsync(target.Value.TotalSeconds);
+        return PercentageSeekCalculator.FormatOsd(digit, target.Value, duration);
+    }
+
+    public async Task StepFrameAsync(bool forward)
+    {
+        if (!HasActiveMedia)
+        {
+            return;
+        }
+
+        _resumePromptController.NotifyManualSeek();
+        await _mediaEngine.StepFrameAsync(forward);
+        PlaybackState = PlaybackState.Paused;
+        SynchronizePositionFromPending();
+    }
+
     public async Task<ChapterInfo?> SeekPreviousChapterAsync()
     {
         if (!HasActiveMedia || Chapters.Count == 0)
@@ -863,6 +962,154 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         return _mediaEngine.SetSpeedAsync(speed);
     }
 
+    public Task CycleVideoRotationAsync()
+    {
+        return ApplyVideoTransformAsync(VideoTransform.RotateClockwise90());
+    }
+
+    public Task SetHorizontalFlipAsync(bool enabled)
+    {
+        VideoTransformState next = VideoTransform.Normalize() with { IsHorizontallyFlipped = enabled };
+        return ApplyVideoTransformAsync(next);
+    }
+
+    public Task SetVideoAspectRatioAsync(VideoAspectRatioPreset preset)
+    {
+        return ApplyVideoTransformAsync(VideoTransform.WithAspectRatio(preset));
+    }
+
+    public Task SetVideoZoomModeAsync(VideoZoomMode mode)
+    {
+        return ApplyVideoTransformAsync(VideoTransform.WithZoomMode(mode));
+    }
+
+    public Task ResetVideoTransformAsync()
+    {
+        return ApplyVideoTransformAsync(VideoTransformState.Default);
+    }
+
+    private Task ApplyVideoTransformAsync(VideoTransformState next)
+    {
+        if (!HasActiveMedia)
+        {
+            return Task.CompletedTask;
+        }
+
+        VideoTransformState normalized = next.Normalize();
+        VideoTransform = normalized;
+        return _mediaEngine.SetVideoTransformAsync(normalized);
+    }
+
+    public Task StepSubtitleDelayAsync(int steps)
+    {
+        if (!HasActiveMedia)
+        {
+            return Task.CompletedTask;
+        }
+
+        SyncDelayState next = SyncDelay.StepSubtitle(steps);
+        SyncDelay = next;
+        SubtitleStateChanged?.Invoke(this, EventArgs.Empty);
+        return _mediaEngine.SetSubtitleDelayAsync(next.SubtitleDelaySeconds);
+    }
+
+    public Task ResetSubtitleDelayAsync()
+    {
+        if (!HasActiveMedia)
+        {
+            return Task.CompletedTask;
+        }
+
+        SyncDelayState next = SyncDelay.ResetSubtitle();
+        SyncDelay = next;
+        SubtitleStateChanged?.Invoke(this, EventArgs.Empty);
+        return _mediaEngine.SetSubtitleDelayAsync(0.0);
+    }
+
+    public Task StepAudioDelayAsync(int steps)
+    {
+        if (!HasActiveMedia)
+        {
+            return Task.CompletedTask;
+        }
+
+        SyncDelayState next = SyncDelay.StepAudio(steps);
+        SyncDelay = next;
+        SubtitleStateChanged?.Invoke(this, EventArgs.Empty);
+        return _mediaEngine.SetAudioDelayAsync(next.AudioDelaySeconds);
+    }
+
+    public Task ResetAudioDelayAsync()
+    {
+        if (!HasActiveMedia)
+        {
+            return Task.CompletedTask;
+        }
+
+        SyncDelayState next = SyncDelay.ResetAudio();
+        SyncDelay = next;
+        SubtitleStateChanged?.Invoke(this, EventArgs.Empty);
+        return _mediaEngine.SetAudioDelayAsync(0.0);
+    }
+
+    public async Task ResetAllSyncDelaysAsync()
+    {
+        if (!HasActiveMedia)
+        {
+            return;
+        }
+
+        SyncDelay = SyncDelayState.Zero;
+        SubtitleStateChanged?.Invoke(this, EventArgs.Empty);
+        await _mediaEngine.SetSubtitleDelayAsync(0.0);
+        await _mediaEngine.SetAudioDelayAsync(0.0);
+    }
+
+    public Task ToggleSubtitleVisibilityAsync()
+    {
+        return SetSubtitleVisibilityAsync(!IsSubtitleVisible);
+    }
+
+    public Task SetSubtitleVisibilityAsync(bool isVisible)
+    {
+        IsSubtitleVisible = isVisible;
+        SubtitleStateChanged?.Invoke(this, EventArgs.Empty);
+        return _mediaEngine.SetSubtitleVisibilityAsync(isVisible);
+    }
+
+    public void UpdateViewportHeight(double viewportHeightDip)
+    {
+        if (double.IsNaN(viewportHeightDip) || double.IsInfinity(viewportHeightDip) || viewportHeightDip <= 0.0)
+        {
+            return;
+        }
+
+        _viewportHeightDip = viewportHeightDip;
+        ApplyEffectiveSubtitleMargin(force: false);
+    }
+
+    public int GetEffectiveSubtitleMarginY()
+    {
+        bool isHudVisible = HasActiveMedia && AreControlsVisible && IsPlaybackIslandVisible;
+        return SubtitleAutoLiftCalculator.CalculateEffectiveMarginY(
+            CurrentSettings.SubtitleVerticalMarginPercent,
+            isHudVisible,
+            _viewportHeightDip,
+            IsFullscreen);
+    }
+
+    private void ApplyEffectiveSubtitleMargin(bool force = false)
+    {
+        int effectiveMarginY = GetEffectiveSubtitleMarginY();
+        if (!force && effectiveMarginY == _lastAppliedSubtitleMarginY)
+        {
+            return;
+        }
+
+        _lastAppliedSubtitleMarginY = effectiveMarginY;
+        _ = _mediaEngine.SetSubtitleMarginYAsync(effectiveMarginY);
+    }
+
     public async Task SetStableVolumeAsync(bool enabled)
     {
         EnableStableVolume = enabled;
@@ -987,9 +1234,37 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         return _mediaEngine.SelectTrackAsync(TrackType.Audio, trackId);
     }
 
-    public Task SelectSubtitleTrackAsync(int? trackId)
+    public async Task SelectSubtitleTrackAsync(int? trackId)
     {
-        return _mediaEngine.SelectTrackAsync(TrackType.Subtitle, trackId);
+        if (trackId.HasValue && SecondarySubtitleTrackId == trackId)
+        {
+            SecondarySubtitleTrackId = null;
+            await _mediaEngine.SelectSecondarySubtitleTrackAsync(null);
+        }
+
+        PrimarySubtitleTrackId = trackId;
+        await _mediaEngine.SelectTrackAsync(TrackType.Subtitle, trackId);
+        SubtitleStateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public Task SelectSecondarySubtitleTrackAsync(int? trackId)
+    {
+        int? resolved = null;
+        if (trackId is > 0 && trackId != PrimarySubtitleTrackId)
+        {
+            for (int i = 0; i < SubtitleTracks.Count; i++)
+            {
+                if (SubtitleTracks[i].Id == trackId.Value)
+                {
+                    resolved = trackId;
+                    break;
+                }
+            }
+        }
+
+        SecondarySubtitleTrackId = resolved;
+        SubtitleStateChanged?.Invoke(this, EventArgs.Empty);
+        return _mediaEngine.SelectSecondarySubtitleTrackAsync(resolved);
     }
 
     public ResumeEntry? TryCaptureResumeSnapshot(bool treatAsCompleted = false, bool forceForSubtitleOverride = false)
@@ -1089,6 +1364,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _mediaEngine.VideoInfoChanged -= OnEngineVideoInfoChanged;
         _mediaEngine.MediaTitleChanged -= OnEngineMediaTitleChanged;
         _mediaEngine.HardwareDecodingChanged -= OnEngineHardwareDecodingChanged;
+        _mediaEngine.SubtitleVisibilityChanged -= OnEngineSubtitleVisibilityChanged;
         _mediaEngine.PlaybackError -= OnEnginePlaybackError;
         if (_updateService is not null)
         {
@@ -1124,6 +1400,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         _autoHideController.PlaybackState = value;
         NotifyDerivedProperties();
+        ApplyEffectiveSubtitleMargin(force: false);
         TransportIconsInvalidated?.Invoke(this, EventArgs.Empty);
         NotifyTransportStateChanged();
     }
@@ -1143,12 +1420,30 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsOverlayMenuBlurEnabled));
         OnPropertyChanged(nameof(IsStatsOverlayBlurEnabled));
         OnPropertyChanged(nameof(IsStatusPillBlurEnabled));
+        OnPropertyChanged(nameof(IsHoldSpeedPillBlurEnabled));
         OnPropertyChanged(nameof(IsResumePromptBlurEnabled));
     }
 
     partial void OnIsStatusPillBlurActiveChanged(bool value)
     {
         OnPropertyChanged(nameof(IsStatusPillBlurEnabled));
+    }
+
+    partial void OnIsHoldSpeedPillBlurActiveChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsHoldSpeedPillBlurEnabled));
+    }
+
+    partial void OnVideoTransformChanged(VideoTransformState value)
+    {
+        OnPropertyChanged(nameof(HasVideoTransformOverride));
+    }
+
+    partial void OnSyncDelayChanged(SyncDelayState value)
+    {
+        OnPropertyChanged(nameof(HasSyncDelay));
+        OnPropertyChanged(nameof(SubtitleDelayLabel));
+        OnPropertyChanged(nameof(AudioDelayLabel));
     }
 
     partial void OnIsResumePromptBlurActiveChanged(bool value)
@@ -1173,6 +1468,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             IsControlsBlurActive = true;
             SynchronizePositionFromPending();
         }
+
+        ApplyEffectiveSubtitleMargin(force: false);
     }
 
     partial void OnIsControlsBlurActiveChanged(bool value)
@@ -1270,6 +1567,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     partial void OnIsFullscreenChanged(bool value)
     {
         _autoHideController.IsFullscreen = value;
+        ApplyEffectiveSubtitleMargin(force: false);
         TransportIconsInvalidated?.Invoke(this, EventArgs.Empty);
     }
 
@@ -1282,6 +1580,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         StatusErrorMessage = null;
         ClearAbLoopState();
+        VideoTransform = VideoTransformState.Default;
+        SyncDelay = SyncDelayState.Zero;
+        PrimarySubtitleTrackId = null;
+        SecondarySubtitleTrackId = null;
+        _pendingExternalSubtitlesAfterLoad = null;
+        _pendingExternalSubtitlesGeneration = -1;
         _resumePromptController.NotifyMediaChanged();
         _ = Interlocked.Increment(ref _loadGeneration);
         _lastResumeSaveUtc = DateTimeOffset.UtcNow;
@@ -1316,8 +1620,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             DisplayTitle = item.DisplayName;
             WindowTitle = $"{item.DisplayName} — AvioX";
             await _mediaEngine.LoadAsync(item.Source, startPosition);
+            await _mediaEngine.SetVideoTransformAsync(VideoTransformState.Default);
             await _mediaEngine.SetSubtitleScaleAsync(ActiveSubtitleScalePercent / 100.0);
             await _mediaEngine.SetSubtitlePositionAsync(ActiveSubtitlePosition);
+            ApplyEffectiveSubtitleMargin(force: true);
             _autoHideController.NotifyUserActivity();
         }
         catch (MpvLibraryNotFoundException ex)
@@ -1333,6 +1639,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private async Task StopAndResetAsync()
     {
         ClearAbLoopState();
+        VideoTransform = VideoTransformState.Default;
+        SyncDelay = SyncDelayState.Zero;
+        PrimarySubtitleTrackId = null;
+        SecondarySubtitleTrackId = null;
+        IsSubtitleVisible = true;
+        _pendingExternalSubtitlesAfterLoad = null;
+        _pendingExternalSubtitlesGeneration = -1;
         _resumePromptController.NotifyMediaChanged();
         _videoSubtitleScaleOverride = null;
         _videoSubtitlePositionOverride = null;
@@ -1488,6 +1801,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             await _mediaEngine.SetSubtitleScaleAsync(activeScaleOverride.Value / 100.0).ConfigureAwait(false);
         }
+
+        // Preserve runtime Subtitle Auto-Lift offset without altering persisted settings.
+        int effectiveMarginY = SubtitleAutoLiftCalculator.CalculateEffectiveMarginY(
+            normalized.SubtitleVerticalMarginPercent,
+            isHudVisible: HasActiveMedia && AreControlsVisible && IsPlaybackIslandVisible,
+            _viewportHeightDip,
+            IsFullscreen);
+        _lastAppliedSubtitleMarginY = effectiveMarginY;
+        await _mediaEngine.SetSubtitleMarginYAsync(effectiveMarginY).ConfigureAwait(false);
     }
 
     private void SyncPlaylistState()
@@ -1588,6 +1910,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             else if (state == PlaybackState.Ended)
             {
                 HandlePlaybackEnded(observedGeneration);
+            }
+            else if (state is PlaybackState.Playing or PlaybackState.Paused or PlaybackState.Buffering &&
+                     _pendingExternalSubtitlesAfterLoad is { Count: > 0 } pendingSubs &&
+                     observedGeneration == _pendingExternalSubtitlesGeneration)
+            {
+                List<string> toAttach = pendingSubs;
+                _pendingExternalSubtitlesAfterLoad = null;
+                _pendingExternalSubtitlesGeneration = -1;
+                _ = AddExternalSubtitlesAsync(toAttach);
             }
         });
     }
@@ -1832,24 +2163,46 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private void OnEngineTracksChanged(object? sender, IReadOnlyList<MediaTrack> tracks)
     {
-        Dispatcher.UIThread.Post(() =>
+        RunOnUiThread(() =>
         {
             List<MediaTrack> audio = [];
             List<MediaTrack> subtitle = [];
+            int? primarySubId = null;
+            int? secondarySubId = null;
+
             for (int i = 0; i < tracks.Count; i++)
             {
-                if (tracks[i].Type == TrackType.Audio)
+                MediaTrack track = tracks[i];
+                if (track.Type == TrackType.Audio)
                 {
-                    audio.Add(tracks[i]);
+                    audio.Add(track);
                 }
-                else if (tracks[i].Type == TrackType.Subtitle)
+                else if (track.Type == TrackType.Subtitle)
                 {
-                    subtitle.Add(tracks[i]);
+                    subtitle.Add(track);
+                    if (track.IsSelected && primarySubId is null)
+                    {
+                        primarySubId = track.Id;
+                    }
+                    else if (track.IsSecondarySelected && secondarySubId is null)
+                    {
+                        secondarySubId = track.Id;
+                    }
                 }
+            }
+
+            if (secondarySubId.HasValue &&
+                (secondarySubId == primarySubId || !subtitle.Any(t => t.Id == secondarySubId.Value)))
+            {
+                secondarySubId = null;
+                _ = _mediaEngine.SelectSecondarySubtitleTrackAsync(null);
             }
 
             AudioTracks = audio;
             SubtitleTracks = subtitle;
+            PrimarySubtitleTrackId = primarySubId;
+            SecondarySubtitleTrackId = secondarySubId;
+            SubtitleStateChanged?.Invoke(this, EventArgs.Empty);
         });
     }
 
@@ -1917,6 +2270,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
 
             IsHardwareDecodingActive = isActive;
+        });
+    }
+
+    private void OnEngineSubtitleVisibilityChanged(object? sender, bool isVisible)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        RunOnUiThread(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            IsSubtitleVisible = isVisible;
+            SubtitleStateChanged?.Invoke(this, EventArgs.Empty);
         });
     }
 

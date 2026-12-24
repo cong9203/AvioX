@@ -293,6 +293,7 @@ public sealed class ResumePromptAndMigrationTests : IDisposable
         public string? MediaTitle => CurrentSource?.DisplayName;
         public bool IsHardwareDecodingActive => true;
         public string? EngineVersion => "0.42.0";
+        public bool IsSubtitleVisible => true;
         public IReadOnlyList<MediaTrack> Tracks => Array.Empty<MediaTrack>();
         public IReadOnlyList<ChapterInfo> Chapters => Array.Empty<ChapterInfo>();
 
@@ -311,6 +312,7 @@ public sealed class ResumePromptAndMigrationTests : IDisposable
         public event EventHandler? VideoInfoChanged { add { } remove { } }
         public event EventHandler<string?>? MediaTitleChanged { add { } remove { } }
         public event EventHandler<bool>? HardwareDecodingChanged { add { } remove { } }
+        public event EventHandler<bool>? SubtitleVisibilityChanged { add { } remove { } }
         public event EventHandler<string>? PlaybackError { add { } remove { } }
 
         public void ResetPosition(TimeSpan position) => Position = position;
@@ -343,6 +345,13 @@ public sealed class ResumePromptAndMigrationTests : IDisposable
         public Task SetSubtitleScaleAsync(double scale, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task SetSubtitlePositionAsync(int position, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task SetAbLoopAsync(TimeSpan? pointA, TimeSpan? pointB, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task StepFrameAsync(bool forward, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task SetVideoTransformAsync(VideoTransformState transform, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task SelectSecondarySubtitleTrackAsync(int? trackId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task SetSubtitleVisibilityAsync(bool isVisible, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task SetSubtitleDelayAsync(double seconds, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task SetAudioDelayAsync(double seconds, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task SetSubtitleMarginYAsync(int marginY, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task ApplySettingsAsync(AppSettings settings, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public PlaybackStatsSnapshot? GetPlaybackStats() => null;
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;

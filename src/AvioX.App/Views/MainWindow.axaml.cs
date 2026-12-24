@@ -37,12 +37,14 @@ public sealed partial class MainWindow : Window, IDisposable
     {
         Main,
         Speed,
+        Video,
         Audio
     }
 
     private enum SubtitleMenuTab
     {
         Tracks,
+        Sync,
         Appearance
     }
 
@@ -61,6 +63,8 @@ public sealed partial class MainWindow : Window, IDisposable
     private const double TuneSubmenuSlideOffsetX = 16.0;
     private const double StatusPillFadeInDurationMs = 120.0;
     private const double StatusPillFadeOutDurationMs = 150.0;
+    private const double HoldSpeedPillFadeInDurationMs = 100.0;
+    private const double HoldSpeedPillFadeOutDurationMs = 110.0;
     private const double ResumePromptFadeInDurationMs = 150.0;
     private const double ResumePromptFadeOutDurationMs = 160.0;
     private const double ResumePromptSlideOffsetY = 6.0;
@@ -81,7 +85,9 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly DispatcherTimer _statusPillTimer;
     private readonly DispatcherTimer _resumePromptTimer;
     private readonly DispatcherTimer _videoClickPlayPauseTimer;
+    private readonly DispatcherTimer _holdSpeedTimer;
     private readonly DispatcherTimer _statsOverlayTimer;
+    private readonly HoldSpeedBoostController _holdSpeedController = new();
     private readonly InWindowTooltipController _tooltipController;
     private readonly TranslateTransform _playlistDrawerTranslate = new(PlaylistDrawerSlideOffsetX, 0.0);
     private readonly ScaleTransform _overlayMenuScale = new(OverlayMenuClosedScale, OverlayMenuClosedScale);
@@ -98,8 +104,11 @@ public sealed partial class MainWindow : Window, IDisposable
     private int _overlayMenuAnimGeneration;
     private int _tuneSubmenuAnimGeneration;
     private int _statusPillAnimGeneration;
+    private int _holdSpeedPillAnimGeneration;
     private int _resumePromptAnimGeneration;
     private bool _isPointerOverResumePrompt;
+    private bool _isRebuildingSubtitleMenu;
+    private bool _isSubtitleSecondaryComboOpen;
     private int _hoveredIslandCount;
     private PlaybackOverlayMenuKind? _activeOverlayMenuKind;
     private TuneMenuPage _activeTunePage = TuneMenuPage.Main;
@@ -161,9 +170,15 @@ public sealed partial class MainWindow : Window, IDisposable
 
         _videoClickPlayPauseTimer = new DispatcherTimer
         {
-            Interval = TimeSpan.FromMilliseconds(200)
+            Interval = TimeSpan.FromMilliseconds(180)
         };
         _videoClickPlayPauseTimer.Tick += OnVideoClickPlayPauseTimerTick;
+
+        _holdSpeedTimer = new DispatcherTimer
+        {
+            Interval = HoldSpeedBoostController.HoldThreshold
+        };
+        _holdSpeedTimer.Tick += OnHoldSpeedTimerTick;
 
         _statsOverlayTimer = new DispatcherTimer
         {
@@ -183,6 +198,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
         PropertyChanged += OnWindowPropertyChanged;
         ActualThemeVariantChanged += OnWindowThemeVariantChanged;
+        Deactivated += OnWindowDeactivated;
         PointerEntered += OnWindowPointerEntered;
         PointerExited += OnWindowPointerExited;
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
@@ -227,6 +243,8 @@ public sealed partial class MainWindow : Window, IDisposable
         viewModel.TransportIconsInvalidated += OnTransportIconsInvalidated;
         viewModel.TransportStateChanged += OnTransportStateChanged;
         viewModel.RepeatModeVisualChanged += OnRepeatModeVisualChanged;
+        viewModel.ExternalSubtitleLoaded += OnExternalSubtitleLoaded;
+        viewModel.SubtitleStateChanged += OnViewModelSubtitleStateChanged;
         viewModel.AutoHide.VisibilityChanged += OnAutoHideVisibilityChanged;
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
         ipcService.ArgumentsReceived += OnIpcArgumentsReceived;
@@ -282,6 +300,7 @@ public sealed partial class MainWindow : Window, IDisposable
         Win32WindowHelper.EnableNativeWindowAnimations(this);
         Win32WindowHelper.ApplyWindowCornerPreference(this);
         ApplyMaximizedOffScreenInset();
+        _viewModel?.UpdateViewportHeight(RootGrid.Bounds.Height);
 
         if (OperatingSystem.IsWindows())
         {
@@ -431,11 +450,14 @@ public sealed partial class MainWindow : Window, IDisposable
         _overlayMenuAnimGeneration++;
         _tuneSubmenuAnimGeneration++;
         _statusPillAnimGeneration++;
+        _holdSpeedPillAnimGeneration++;
         _resumePromptAnimGeneration++;
         _autoHideTimer.Stop();
         _statusPillTimer.Stop();
         _resumePromptTimer.Stop();
         _videoClickPlayPauseTimer.Stop();
+        _holdSpeedTimer.Stop();
+        CancelHoldSpeedBoost();
         RestoreFullscreenTransitionGuard();
         _tooltipController.Hide();
         CloseOverlayMenu(immediate: true);
@@ -487,6 +509,8 @@ public sealed partial class MainWindow : Window, IDisposable
         _resumePromptTimer.Tick -= OnResumePromptTimerTick;
         _videoClickPlayPauseTimer.Stop();
         _videoClickPlayPauseTimer.Tick -= OnVideoClickPlayPauseTimerTick;
+        _holdSpeedTimer.Stop();
+        _holdSpeedTimer.Tick -= OnHoldSpeedTimerTick;
         _statsOverlayTimer.Stop();
         _statsOverlayTimer.Tick -= OnStatsOverlayTimerTick;
         if (_settingsOverlay is not null)
@@ -499,6 +523,7 @@ public sealed partial class MainWindow : Window, IDisposable
         _tooltipController.Dispose();
 
         ActualThemeVariantChanged -= OnWindowThemeVariantChanged;
+        Deactivated -= OnWindowDeactivated;
         PointerEntered -= OnWindowPointerEntered;
         PointerExited -= OnWindowPointerExited;
         RemoveHandler(KeyDownEvent, OnPreviewKeyDown);
@@ -539,6 +564,8 @@ public sealed partial class MainWindow : Window, IDisposable
             _viewModel.TransportIconsInvalidated -= OnTransportIconsInvalidated;
             _viewModel.TransportStateChanged -= OnTransportStateChanged;
             _viewModel.RepeatModeVisualChanged -= OnRepeatModeVisualChanged;
+            _viewModel.ExternalSubtitleLoaded -= OnExternalSubtitleLoaded;
+            _viewModel.SubtitleStateChanged -= OnViewModelSubtitleStateChanged;
             _viewModel.AutoHide.VisibilityChanged -= OnAutoHideVisibilityChanged;
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             _viewModel.Dispose();
@@ -630,8 +657,36 @@ public sealed partial class MainWindow : Window, IDisposable
             }
         }
 
+        if (e.KeyModifiers == KeyModifiers.Shift)
+        {
+            if (e.Key == Key.Z)
+            {
+                e.Handled = true;
+                _ = StepAudioDelayFromHotkeyAsync(-1);
+                return;
+            }
+
+            if (e.Key == Key.X)
+            {
+                e.Handled = true;
+                _ = StepAudioDelayFromHotkeyAsync(1);
+                return;
+            }
+        }
+
         if (e.KeyModifiers != KeyModifiers.None)
         {
+            return;
+        }
+
+        if (TryMapPercentageDigit(e.Key, out int percentageDigit))
+        {
+            if (!_viewModel.IsOverlayMenuOpen)
+            {
+                e.Handled = true;
+                _ = JumpToPercentageDigitAsync(percentageDigit);
+            }
+
             return;
         }
 
@@ -759,6 +814,31 @@ public sealed partial class MainWindow : Window, IDisposable
             case Key.B:
                 e.Handled = true;
                 _ = ToggleAbLoopCycleAsync();
+                break;
+
+            case Key.OemPeriod:
+                e.Handled = true;
+                _ = StepFrameFromHotkeyAsync(forward: true);
+                break;
+
+            case Key.OemComma:
+                e.Handled = true;
+                _ = StepFrameFromHotkeyAsync(forward: false);
+                break;
+
+            case Key.V:
+                e.Handled = true;
+                _ = ToggleSubtitleVisibilityFromHotkeyAsync();
+                break;
+
+            case Key.Z:
+                e.Handled = true;
+                _ = StepSubtitleDelayFromHotkeyAsync(-1);
+                break;
+
+            case Key.X:
+                e.Handled = true;
+                _ = StepSubtitleDelayFromHotkeyAsync(1);
                 break;
 
             case Key.F:
@@ -958,6 +1038,155 @@ public sealed partial class MainWindow : Window, IDisposable
             _viewModel.AutoHide.NotifyUserActivity();
             ShowPlaybackStatusPill(status, AvioIconKind.Repeat);
         }
+    }
+
+    private static bool TryMapPercentageDigit(Key key, out int digit)
+    {
+        switch (key)
+        {
+            case >= Key.D0 and <= Key.D9:
+                digit = key - Key.D0;
+                return true;
+            case >= Key.NumPad0 and <= Key.NumPad9:
+                digit = key - Key.NumPad0;
+                return true;
+            default:
+                digit = -1;
+                return false;
+        }
+    }
+
+    private async Task JumpToPercentageDigitAsync(int digit)
+    {
+        if (_viewModel is not { HasActiveMedia: true })
+        {
+            return;
+        }
+
+        string? osd = await _viewModel.SeekToPercentageDigitAsync(digit);
+        if (!string.IsNullOrWhiteSpace(osd))
+        {
+            bool keepHudHidden = _viewModel.IsFullscreen && !_viewModel.AreControlsVisible;
+            if (!keepHudHidden)
+            {
+                _viewModel.AutoHide.NotifyUserActivity();
+            }
+
+            ShowPlaybackStatusPill(osd, AvioIconKind.FastForward);
+        }
+    }
+
+    private async Task StepFrameFromHotkeyAsync(bool forward)
+    {
+        if (_viewModel is not { HasActiveMedia: true })
+        {
+            return;
+        }
+
+        CancelHoldSpeedBoost();
+        await _viewModel.StepFrameAsync(forward);
+        bool keepHudHidden = _viewModel.IsFullscreen && !_viewModel.AreControlsVisible;
+        if (!keepHudHidden)
+        {
+            _viewModel.AutoHide.NotifyUserActivity();
+        }
+
+        ShowPlaybackStatusPill(
+            forward ? "Next Frame" : "Previous Frame",
+            forward ? AvioIconKind.SkipForward : AvioIconKind.SkipBack);
+    }
+
+    private async Task ToggleSubtitleVisibilityFromHotkeyAsync()
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        bool nextVisible = !_viewModel.IsSubtitleVisible;
+        await _viewModel.ToggleSubtitleVisibilityAsync();
+        bool keepHudHidden = _viewModel.IsFullscreen && !_viewModel.AreControlsVisible;
+        if (!keepHudHidden)
+        {
+            _viewModel.AutoHide.NotifyUserActivity();
+        }
+
+        ShowPlaybackStatusPill(
+            nextVisible ? "Subtitles: On" : "Subtitles: Off",
+            AvioIconKind.Subtitles);
+    }
+
+    private async Task StepSubtitleDelayFromHotkeyAsync(int steps)
+    {
+        if (_viewModel is not { HasActiveMedia: true })
+        {
+            return;
+        }
+
+        await _viewModel.StepSubtitleDelayAsync(steps);
+        bool keepHudHidden = _viewModel.IsFullscreen && !_viewModel.AreControlsVisible;
+        if (!keepHudHidden)
+        {
+            _viewModel.AutoHide.NotifyUserActivity();
+        }
+
+        ShowPlaybackStatusPill($"Subtitle Delay: {_viewModel.SubtitleDelayLabel}", AvioIconKind.Subtitles);
+    }
+
+    private async Task StepAudioDelayFromHotkeyAsync(int steps)
+    {
+        if (_viewModel is not { HasActiveMedia: true })
+        {
+            return;
+        }
+
+        await _viewModel.StepAudioDelayAsync(steps);
+        bool keepHudHidden = _viewModel.IsFullscreen && !_viewModel.AreControlsVisible;
+        if (!keepHudHidden)
+        {
+            _viewModel.AutoHide.NotifyUserActivity();
+        }
+
+        ShowPlaybackStatusPill($"Audio Delay: {_viewModel.AudioDelayLabel}", AvioIconKind.Headphones);
+    }
+
+    private void OnExternalSubtitleLoaded(object? sender, string message)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!_disposed && !_shutdownPrepared && !string.IsNullOrWhiteSpace(message))
+            {
+                ShowPlaybackStatusPill(message, AvioIconKind.Subtitles);
+            }
+        });
+    }
+
+    private void OnViewModelSubtitleStateChanged(object? sender, EventArgs e)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_disposed ||
+                _shutdownPrepared ||
+                _isRebuildingSubtitleMenu ||
+                _isSubtitleSecondaryComboOpen ||
+                _viewModel is not { IsOverlayMenuOpen: true } ||
+                _isOverlayMenuClosing ||
+                _activeOverlayMenuKind != PlaybackOverlayMenuKind.Subtitle)
+            {
+                return;
+            }
+
+            _isRebuildingSubtitleMenu = true;
+            try
+            {
+                BuildSubtitleOverlayMenu();
+                PositionOverlayMenuAboveAnchor();
+            }
+            finally
+            {
+                _isRebuildingSubtitleMenu = false;
+            }
+        });
     }
 
     private static AvioIconKind ResolveVolumeOsdIcon(double volume, bool isMuted)
@@ -1424,6 +1653,11 @@ public sealed partial class MainWindow : Window, IDisposable
         _viewModel?.AutoHide.NotifyPointerMoved(position.Y, RootGrid.Bounds.Height);
     }
 
+    private void OnWindowDeactivated(object? sender, EventArgs e)
+    {
+        CancelHoldSpeedBoost();
+    }
+
     private void OnVideoPointerPressed(object? sender, PointerPressedEventArgs e)
     {
         if (_viewModel is null)
@@ -1433,15 +1667,152 @@ public sealed partial class MainWindow : Window, IDisposable
 
         _viewModel.AutoHide.NotifyUserActivity();
 
+        if (e.ClickCount >= 2)
+        {
+            _videoClickPlayPauseTimer.Stop();
+            CancelHoldSpeedBoost(fromDoubleClick: true);
+            return;
+        }
+
+        bool modalBlocking = _viewModel.IsSettingsOpen || _viewModel.IsOverlayMenuOpen || _viewModel.IsPlaylistDrawerOpen;
         Point position = e.GetPosition(VideoHitSurface);
         if (_viewModel.HasActiveMedia &&
+            !modalBlocking &&
             e.ClickCount == 1 &&
-            e.GetCurrentPoint(this).Properties.IsLeftButtonPressed &&
+            e.GetCurrentPoint(VideoHitSurface).Properties.IsLeftButtonPressed &&
             VideoInteractionSafeZone.IsClickToPauseAllowed(position.Y, VideoHitSurface.Bounds.Height))
+        {
+            _videoClickPlayPauseTimer.Stop();
+            e.Pointer.Capture(VideoHitSurface);
+            _holdSpeedController.BeginPress(_viewModel.Speed, canBoost: _viewModel.IsPlaying);
+            _holdSpeedTimer.Stop();
+            _holdSpeedTimer.Start();
+        }
+    }
+
+    private void OnHoldSpeedTimerTick(object? sender, EventArgs e)
+    {
+        _holdSpeedTimer.Stop();
+        if (_viewModel is not { HasActiveMedia: true, IsPlaying: true } ||
+            _viewModel.IsSettingsOpen ||
+            _viewModel.IsOverlayMenuOpen ||
+            _viewModel.IsPlaylistDrawerOpen)
+        {
+            CancelHoldSpeedBoost();
+            return;
+        }
+
+        HoldSpeedBoostActivation activation = _holdSpeedController.EvaluateHold();
+        if (activation.ShouldActivate)
+        {
+            _ = _viewModel.SetSpeedAsync(activation.TargetSpeed);
+            ShowHoldSpeedPill();
+        }
+    }
+
+    private void OnVideoPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (e.Pointer.Captured == VideoHitSurface)
+        {
+            e.Pointer.Capture(null);
+        }
+
+        _holdSpeedTimer.Stop();
+        HoldSpeedBoostReleaseResult release = _holdSpeedController.EndPress();
+        if (release.WasBoostActive)
+        {
+            if (release.RestoreSpeed.HasValue && _viewModel is not null)
+            {
+                _ = _viewModel.SetSpeedAsync(release.RestoreSpeed.Value);
+            }
+
+            HideHoldSpeedPill();
+            return;
+        }
+
+        if (release.ShouldAllowClickToPause && _viewModel is { HasActiveMedia: true })
         {
             _videoClickPlayPauseTimer.Stop();
             _videoClickPlayPauseTimer.Start();
         }
+    }
+
+    private void OnVideoPointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
+    {
+        CancelHoldSpeedBoost();
+    }
+
+    private void CancelHoldSpeedBoost(bool fromDoubleClick = false)
+    {
+        _holdSpeedTimer.Stop();
+        HoldSpeedBoostCancelResult result = fromDoubleClick
+            ? _holdSpeedController.NotifyDoubleClick()
+            : _holdSpeedController.Cancel();
+
+        if (result.WasBoostActive)
+        {
+            if (result.RestoreSpeed.HasValue && _viewModel is not null)
+            {
+                _ = _viewModel.SetSpeedAsync(result.RestoreSpeed.Value);
+            }
+
+            HideHoldSpeedPill();
+        }
+    }
+
+    private void ShowHoldSpeedPill()
+    {
+        int generation = ++_holdSpeedPillAnimGeneration;
+        double startOpacity = HoldSpeedPill.IsVisible ? HoldSpeedPill.Opacity : 0.0;
+        if (_viewModel is not null)
+        {
+            _viewModel.IsHoldSpeedPillBlurActive = true;
+        }
+
+        if (!HoldSpeedPill.IsVisible)
+        {
+            HoldSpeedPill.Opacity = 0.0;
+            HoldSpeedPill.IsVisible = true;
+        }
+
+        RunCubicEaseOutAnimation(
+            () => _holdSpeedPillAnimGeneration == generation && _holdSpeedController.IsBoostActive,
+            HoldSpeedPillFadeInDurationMs,
+            eased => HoldSpeedPill.Opacity = startOpacity + ((1.0 - startOpacity) * eased));
+    }
+
+    private void HideHoldSpeedPill()
+    {
+        int generation = ++_holdSpeedPillAnimGeneration;
+        if (!HoldSpeedPill.IsVisible || HoldSpeedPill.Opacity <= 0.001)
+        {
+            HoldSpeedPill.Opacity = 0.0;
+            HoldSpeedPill.IsVisible = false;
+            if (_viewModel is not null)
+            {
+                _viewModel.IsHoldSpeedPillBlurActive = false;
+            }
+
+            return;
+        }
+
+        double startOpacity = HoldSpeedPill.Opacity;
+        RunCubicEaseOutAnimation(
+            () => _holdSpeedPillAnimGeneration == generation && !_holdSpeedController.IsBoostActive,
+            HoldSpeedPillFadeOutDurationMs,
+            eased => HoldSpeedPill.Opacity = startOpacity * (1.0 - eased),
+            onCompleted: () =>
+            {
+                if (_holdSpeedPillAnimGeneration == generation && !_holdSpeedController.IsBoostActive)
+                {
+                    HoldSpeedPill.Opacity = 0.0;
+                    HoldSpeedPill.IsVisible = false;
+                    if (_viewModel is not null)
+                    {
+                        _viewModel.IsHoldSpeedPillBlurActive = false;
+                    }
+                }
+            });
     }
 
     private void OnVideoClickPlayPauseTimerTick(object? sender, EventArgs e)
@@ -1460,6 +1831,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private void OnVideoDoubleTapped(object? sender, TappedEventArgs e)
     {
         _videoClickPlayPauseTimer.Stop();
+        CancelHoldSpeedBoost(fromDoubleClick: true);
         ToggleFullscreen();
     }
 
@@ -1866,6 +2238,7 @@ public sealed partial class MainWindow : Window, IDisposable
     {
         if (e.Property == BoundsProperty)
         {
+            _viewModel?.UpdateViewportHeight(RootGrid.Bounds.Height);
             _ = CloseOverlayMenu();
             return;
         }
@@ -2115,7 +2488,24 @@ public sealed partial class MainWindow : Window, IDisposable
         foreach (IStorageItem item in items)
         {
             string? localPath = item.TryGetLocalPath();
-            if (!string.IsNullOrWhiteSpace(localPath))
+            if (string.IsNullOrWhiteSpace(localPath))
+            {
+                continue;
+            }
+
+            if (Directory.Exists(localPath))
+            {
+                string[] folderFiles = Directory.GetFiles(localPath);
+                Array.Sort(folderFiles, NaturalStringComparer.Instance);
+                foreach (string file in folderFiles)
+                {
+                    if (MediaFileFormats.IsVideoFile(file) || MediaFileFormats.IsSubtitleFile(file))
+                    {
+                        droppedPaths.Add(file);
+                    }
+                }
+            }
+            else
             {
                 droppedPaths.Add(localPath);
             }
@@ -2156,14 +2546,14 @@ public sealed partial class MainWindow : Window, IDisposable
         switch (request.Kind)
         {
             case PlaybackOverlayMenuKind.Tune:
-                OverlayMenuSurface.MinWidth = 264;
-                OverlayMenuSurface.MaxWidth = 310;
+                OverlayMenuSurface.MinWidth = 280;
+                OverlayMenuSurface.MaxWidth = 332;
                 BuildTuneMainMenu();
                 break;
 
             case PlaybackOverlayMenuKind.Subtitle:
-                OverlayMenuSurface.MinWidth = 272;
-                OverlayMenuSurface.MaxWidth = 340;
+                OverlayMenuSurface.MinWidth = 308;
+                OverlayMenuSurface.MaxWidth = 356;
                 BuildSubtitleOverlayMenu();
                 break;
         }
@@ -2260,6 +2650,7 @@ public sealed partial class MainWindow : Window, IDisposable
         _isOverlayMenuClosing = true;
         _activeOverlayMenuKind = null;
         _activeTunePage = TuneMenuPage.Main;
+        _isSubtitleSecondaryComboOpen = false;
         PlaybackIsland.SetActiveOverlayMenu(null);
         OverlayMenuLayer.IsHitTestVisible = false;
 
@@ -2332,6 +2723,10 @@ public sealed partial class MainWindow : Window, IDisposable
                 BuildTuneSpeedSubmenu();
                 break;
 
+            case TuneMenuPage.Video:
+                BuildTuneVideoSubmenu();
+                break;
+
             case TuneMenuPage.Audio:
                 BuildTuneAudioSubmenu();
                 break;
@@ -2402,7 +2797,16 @@ public sealed partial class MainWindow : Window, IDisposable
             useTabularSummary: true,
             () => NavigateTuneMenu(TuneMenuPage.Speed, isForward: true)));
 
-        // 4. Audio Track drill-down row
+        // 4. Video Frame Transforms drill-down row
+        string videoSummary = _viewModel.VideoTransform.FormatSummary();
+        OverlayMenuItemsPanel.Children.Add(CreateDrillDownMenuItem(
+            AvioIconKind.MonitorPlay,
+            "Video",
+            videoSummary,
+            useTabularSummary: false,
+            () => NavigateTuneMenu(TuneMenuPage.Video, isForward: true)));
+
+        // 5. Audio Track drill-down row
         string audioSummary = FormatActiveAudioSummary(_viewModel.AudioTracks);
         OverlayMenuItemsPanel.Children.Add(CreateDrillDownMenuItem(
             AvioIconKind.Headphones,
@@ -2618,6 +3022,245 @@ public sealed partial class MainWindow : Window, IDisposable
         }
     }
 
+    private void BuildTuneVideoSubmenu()
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        OverlayMenuItemsPanel.Children.Add(CreateSubmenuBackHeader("Video"));
+        OverlayMenuItemsPanel.Children.Add(new Border
+        {
+            Height = 1,
+            Margin = new Thickness(4, 4),
+            Background = ResolveOverlayBrush("BorderSubtleBrush")
+        });
+
+        TextBlock rotationReadout = new()
+        {
+            Text = _viewModel.VideoTransform.FormatRotationLabel(),
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = ResolveOverlayBrush("TextSecondaryBrush")
+        };
+        rotationReadout.Classes.Add("tnum");
+
+        Button resetButton = CreateCompactResetButton("Reset");
+
+        void SyncTransformControls(
+            AvioSegmentedPill aspectPill,
+            Button[] aspectButtons,
+            AvioSegmentedPill zoomPill,
+            Button fitButton,
+            Button fillButton)
+        {
+            VideoTransformState state = _viewModel.VideoTransform.Normalize();
+            rotationReadout.Text = state.FormatRotationLabel();
+            resetButton.IsEnabled = !state.IsDefault;
+
+            aspectButtons[0].Classes.Set("active", state.AspectRatio == VideoAspectRatioPreset.Auto);
+            aspectButtons[1].Classes.Set("active", state.AspectRatio == VideoAspectRatioPreset.Ratio16x9);
+            aspectButtons[2].Classes.Set("active", state.AspectRatio == VideoAspectRatioPreset.Ratio4x3);
+            aspectButtons[3].Classes.Set("active", state.AspectRatio == VideoAspectRatioPreset.Ratio21x9);
+
+            fitButton.Classes.Set("active", state.ZoomMode == VideoZoomMode.Fit);
+            fillButton.Classes.Set("active", state.ZoomMode == VideoZoomMode.Fill);
+            _ = aspectPill;
+            _ = zoomPill;
+        }
+
+        // Aspect Ratio segmented pill
+        VideoAspectRatioPreset[] aspectPresets =
+        [
+            VideoAspectRatioPreset.Auto,
+            VideoAspectRatioPreset.Ratio16x9,
+            VideoAspectRatioPreset.Ratio4x3,
+            VideoAspectRatioPreset.Ratio21x9
+        ];
+        AvioSegmentedPill aspectPill = new()
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        Button[] aspectButtons = new Button[aspectPresets.Length];
+
+        // Zoom / Fill segmented pill
+        AvioSegmentedPill zoomPill = new()
+        {
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+        Button fitButton = new()
+        {
+            Content = "Fit",
+            Focusable = false,
+            Padding = new Thickness(12, 4)
+        };
+        fitButton.Classes.Add("segment");
+        Button fillButton = new()
+        {
+            Content = "Fill",
+            Focusable = false,
+            Padding = new Thickness(12, 4)
+        };
+        fillButton.Classes.Add("segment");
+        zoomPill.Segments.Add(fitButton);
+        zoomPill.Segments.Add(fillButton);
+
+        for (int i = 0; i < aspectPresets.Length; i++)
+        {
+            VideoAspectRatioPreset preset = aspectPresets[i];
+            Button btn = new()
+            {
+                Content = VideoTransformState.FormatAspectRatioLabel(preset),
+                Focusable = false,
+                Padding = new Thickness(8, 4)
+            };
+            btn.Classes.Add("segment");
+            btn.Click += (_, _) =>
+            {
+                _ = _viewModel.SetVideoAspectRatioAsync(preset);
+                SyncTransformControls(aspectPill, aspectButtons, zoomPill, fitButton, fillButton);
+            };
+            aspectButtons[i] = btn;
+            aspectPill.Segments.Add(btn);
+        }
+
+        fitButton.Click += (_, _) =>
+        {
+            _ = _viewModel.SetVideoZoomModeAsync(VideoZoomMode.Fit);
+            SyncTransformControls(aspectPill, aspectButtons, zoomPill, fitButton, fillButton);
+        };
+        fillButton.Click += (_, _) =>
+        {
+            _ = _viewModel.SetVideoZoomModeAsync(VideoZoomMode.Fill);
+            SyncTransformControls(aspectPill, aspectButtons, zoomPill, fitButton, fillButton);
+        };
+
+        // 1. Rotate 90° row
+        Grid rotateGrid = new()
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
+            ColumnSpacing = 10
+        };
+        AvioIcon rotateIcon = new()
+        {
+            Kind = AvioIconKind.ArrowCounterClockwise,
+            Width = 17,
+            Height = 17,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = ResolveOverlayBrush("TextSecondaryBrush")
+        };
+        Grid.SetColumn(rotateIcon, 0);
+        rotateGrid.Children.Add(rotateIcon);
+        TextBlock rotateTitle = new()
+        {
+            Text = "Rotate 90°",
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(rotateTitle, 1);
+        rotateGrid.Children.Add(rotateTitle);
+        Grid.SetColumn(rotationReadout, 2);
+        rotateGrid.Children.Add(rotationReadout);
+
+        Button rotateRow = new()
+        {
+            Content = rotateGrid,
+            Focusable = false
+        };
+        rotateRow.Classes.Add("menu-item");
+        rotateRow.Click += (_, _) =>
+        {
+            _ = _viewModel.CycleVideoRotationAsync();
+            SyncTransformControls(aspectPill, aspectButtons, zoomPill, fitButton, fillButton);
+        };
+        OverlayMenuItemsPanel.Children.Add(rotateRow);
+
+        // 2. Horizontal Flip (Mirror) toggle row
+        ToggleButton? flipToggleRef = null;
+        Button flipRow = CreateToggleMenuRow(
+            AvioIconKind.CornersOut,
+            "Horizontal Flip",
+            _viewModel.VideoTransform.IsHorizontallyFlipped,
+            next =>
+            {
+                if (_viewModel.VideoTransform.IsHorizontallyFlipped != next)
+                {
+                    _ = _viewModel.SetHorizontalFlipAsync(next);
+                    SyncTransformControls(aspectPill, aspectButtons, zoomPill, fitButton, fillButton);
+                }
+            });
+        if (flipRow.Content is Grid flipGrid)
+        {
+            foreach (Control child in flipGrid.Children)
+            {
+                if (child is ToggleButton tb)
+                {
+                    flipToggleRef = tb;
+                    break;
+                }
+            }
+        }
+
+        OverlayMenuItemsPanel.Children.Add(flipRow);
+
+        // 3. Aspect Ratio selector
+        StackPanel aspectBlock = new()
+        {
+            Spacing = 6,
+            Margin = new Thickness(10, 6, 10, 6)
+        };
+        aspectBlock.Children.Add(new TextBlock
+        {
+            Text = "Aspect Ratio",
+            FontSize = 12,
+            Foreground = ResolveOverlayBrush("TextSecondaryBrush")
+        });
+        aspectBlock.Children.Add(aspectPill);
+        OverlayMenuItemsPanel.Children.Add(aspectBlock);
+
+        // 4. Zoom / Fill selector
+        Grid zoomGrid = new()
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            ColumnSpacing = 12
+        };
+        TextBlock zoomTitle = new()
+        {
+            Text = "Zoom",
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = ResolveOverlayBrush("TextPrimaryBrush")
+        };
+        Grid.SetColumn(zoomTitle, 0);
+        zoomGrid.Children.Add(zoomTitle);
+        Grid.SetColumn(zoomPill, 1);
+        zoomGrid.Children.Add(zoomPill);
+        OverlayMenuItemsPanel.Children.Add(new Border
+        {
+            Padding = new Thickness(10, 6),
+            Child = zoomGrid
+        });
+
+        OverlayMenuItemsPanel.Children.Add(new Border
+        {
+            Height = 1,
+            Margin = new Thickness(4, 4),
+            Background = ResolveOverlayBrush("BorderSubtleBrush")
+        });
+
+        resetButton.Click += (_, _) =>
+        {
+            _ = _viewModel.ResetVideoTransformAsync();
+            if (flipToggleRef is not null)
+            {
+                flipToggleRef.IsChecked = false;
+            }
+
+            SyncTransformControls(aspectPill, aspectButtons, zoomPill, fitButton, fillButton);
+        };
+        OverlayMenuItemsPanel.Children.Add(resetButton);
+
+        SyncTransformControls(aspectPill, aspectButtons, zoomPill, fitButton, fillButton);
+    }
+
     private void BuildTuneAudioSubmenu()
     {
         if (_viewModel is null)
@@ -2637,38 +3280,48 @@ public sealed partial class MainWindow : Window, IDisposable
         if (tracks.Count == 0)
         {
             OverlayMenuItemsPanel.Children.Add(CreateOverlayEmptyLabel("No audio tracks"));
-            return;
         }
-
-        bool anySelected = false;
-        foreach (MediaTrack track in tracks)
+        else
         {
-            if (track.IsSelected)
+            bool anySelected = false;
+            foreach (MediaTrack track in tracks)
             {
-                anySelected = true;
-                break;
+                if (track.IsSelected)
+                {
+                    anySelected = true;
+                    break;
+                }
+            }
+
+            OverlayMenuItemsPanel.Children.Add(CreateOverlayMenuItem("Off", !anySelected, useTabularNumbers: false, () =>
+            {
+                _ = _viewModel.SelectAudioTrackAsync(null);
+                _ = CloseOverlayMenu();
+            }));
+
+            foreach (MediaTrack track in tracks)
+            {
+                int trackId = track.Id;
+                OverlayMenuItemsPanel.Children.Add(CreateOverlayMenuItem(
+                    FormatOverlayTrackLabel(track, "Audio"),
+                    track.IsSelected,
+                    useTabularNumbers: false,
+                    () =>
+                    {
+                        _ = _viewModel.SelectAudioTrackAsync(trackId);
+                        _ = CloseOverlayMenu();
+                    }));
             }
         }
 
-        OverlayMenuItemsPanel.Children.Add(CreateOverlayMenuItem("Off", !anySelected, useTabularNumbers: false, () =>
+        OverlayMenuItemsPanel.Children.Add(new Border
         {
-            _ = _viewModel.SelectAudioTrackAsync(null);
-            _ = CloseOverlayMenu();
-        }));
+            Height = 1,
+            Margin = new Thickness(4, 6, 4, 4),
+            Background = ResolveOverlayBrush("BorderSubtleBrush")
+        });
 
-        foreach (MediaTrack track in tracks)
-        {
-            int trackId = track.Id;
-            OverlayMenuItemsPanel.Children.Add(CreateOverlayMenuItem(
-                FormatOverlayTrackLabel(track, "Audio"),
-                track.IsSelected,
-                useTabularNumbers: false,
-                () =>
-                {
-                    _ = _viewModel.SelectAudioTrackAsync(trackId);
-                    _ = CloseOverlayMenu();
-                }));
-        }
+        OverlayMenuItemsPanel.Children.Add(CreateAudioDelayStepperRow());
     }
 
     private static string FormatSpeedDisplay(double speed)
@@ -2730,31 +3383,44 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             Content = "Tracks",
             Focusable = false,
-            Padding = new Thickness(16, 5)
+            Padding = new Thickness(12, 5)
         };
         tracksTab.Classes.Add("segment");
+
+        Button syncTab = new()
+        {
+            Content = "Sync",
+            Focusable = false,
+            Padding = new Thickness(12, 5)
+        };
+        syncTab.Classes.Add("segment");
 
         Button appearanceTab = new()
         {
             Content = "Appearance",
             Focusable = false,
-            Padding = new Thickness(16, 5)
+            Padding = new Thickness(12, 5)
         };
         appearanceTab.Classes.Add("segment");
 
         void RenderActiveTab(bool reposition)
         {
             tracksTab.Classes.Set("active", _activeSubtitleTab == SubtitleMenuTab.Tracks);
+            syncTab.Classes.Set("active", _activeSubtitleTab == SubtitleMenuTab.Sync);
             appearanceTab.Classes.Set("active", _activeSubtitleTab == SubtitleMenuTab.Appearance);
 
             tabBodyPanel.Children.Clear();
-            if (_activeSubtitleTab == SubtitleMenuTab.Tracks)
+            switch (_activeSubtitleTab)
             {
-                BuildSubtitleTracksTab(tabBodyPanel);
-            }
-            else
-            {
-                BuildSubtitleAppearanceTab(tabBodyPanel);
+                case SubtitleMenuTab.Tracks:
+                    BuildSubtitleTracksTab(tabBodyPanel);
+                    break;
+                case SubtitleMenuTab.Sync:
+                    BuildSubtitleSyncTab(tabBodyPanel);
+                    break;
+                default:
+                    BuildSubtitleAppearanceTab(tabBodyPanel);
+                    break;
             }
 
             if (reposition)
@@ -2772,6 +3438,15 @@ public sealed partial class MainWindow : Window, IDisposable
             }
         };
 
+        syncTab.Click += (_, _) =>
+        {
+            if (_activeSubtitleTab != SubtitleMenuTab.Sync)
+            {
+                _activeSubtitleTab = SubtitleMenuTab.Sync;
+                RenderActiveTab(reposition: true);
+            }
+        };
+
         appearanceTab.Click += (_, _) =>
         {
             if (_activeSubtitleTab != SubtitleMenuTab.Appearance)
@@ -2782,6 +3457,7 @@ public sealed partial class MainWindow : Window, IDisposable
         };
 
         pill.Segments.Add(tracksTab);
+        pill.Segments.Add(syncTab);
         pill.Segments.Add(appearanceTab);
 
         OverlayMenuItemsPanel.Children.Add(pill);
@@ -2803,36 +3479,119 @@ public sealed partial class MainWindow : Window, IDisposable
             return;
         }
 
-        IReadOnlyList<MediaTrack> tracks = _viewModel.SubtitleTracks;
-        bool anySelected = false;
-        foreach (MediaTrack track in tracks)
-        {
-            if (track.IsSelected)
+        targetPanel.Children.Add(CreateToggleMenuRow(
+            AvioIconKind.Subtitles,
+            "Show Subtitles",
+            _viewModel.IsSubtitleVisible,
+            next =>
             {
-                anySelected = true;
-                break;
-            }
-        }
+                if (_viewModel.IsSubtitleVisible != next)
+                {
+                    _ = _viewModel.SetSubtitleVisibilityAsync(next);
+                }
+            }));
 
-        targetPanel.Children.Add(CreateOverlayMenuItem("Off", !anySelected, useTabularNumbers: false, () =>
+        targetPanel.Children.Add(new Border
         {
-            _ = CloseOverlayMenu();
+            Height = 1,
+            Margin = new Thickness(4, 4),
+            Background = ResolveOverlayBrush("BorderSubtleBrush")
+        });
+
+        IReadOnlyList<MediaTrack> tracks = _viewModel.SubtitleTracks;
+        int? primaryId = _viewModel.PrimarySubtitleTrackId;
+        bool anyPrimarySelected = primaryId.HasValue;
+
+        targetPanel.Children.Add(CreateOverlayMenuItem("Off", !anyPrimarySelected, useTabularNumbers: false, () =>
+        {
             _ = _viewModel.SelectSubtitleTrackAsync(null);
+            _ = CloseOverlayMenu();
         }));
 
         foreach (MediaTrack track in tracks)
         {
             int trackId = track.Id;
+            bool isPrimary = primaryId == trackId;
             targetPanel.Children.Add(CreateOverlayMenuItem(
                 FormatOverlayTrackLabel(track, "Subtitle"),
-                track.IsSelected,
+                isPrimary,
                 useTabularNumbers: false,
                 () =>
                 {
-                    _ = CloseOverlayMenu();
                     _ = _viewModel.SelectSubtitleTrackAsync(trackId);
+                    _ = CloseOverlayMenu();
                 }));
         }
+
+        // Dual Subtitles (secondary-sid) selector using fixed monochrome ComboBox with AvioScrollIsolation.
+        targetPanel.Children.Add(new Border
+        {
+            Height = 1,
+            Margin = new Thickness(4, 6, 4, 4),
+            Background = ResolveOverlayBrush("BorderSubtleBrush")
+        });
+
+        StackPanel secondaryBlock = new()
+        {
+            Spacing = 6,
+            Margin = new Thickness(8, 2, 8, 4)
+        };
+        secondaryBlock.Children.Add(new TextBlock
+        {
+            Text = "Secondary Subtitle",
+            FontSize = 12,
+            Foreground = ResolveOverlayBrush("TextSecondaryBrush")
+        });
+
+        List<int?> secondaryTrackIds = [null];
+        List<string> secondaryLabels = ["Off"];
+        int selectedSecondaryIndex = 0;
+        int? activeSecondaryId = _viewModel.SecondarySubtitleTrackId;
+
+        foreach (MediaTrack track in tracks)
+        {
+            if (primaryId == track.Id)
+            {
+                continue;
+            }
+
+            if (activeSecondaryId == track.Id)
+            {
+                selectedSecondaryIndex = secondaryTrackIds.Count;
+            }
+
+            secondaryTrackIds.Add(track.Id);
+            secondaryLabels.Add(FormatOverlayTrackLabel(track, "Subtitle"));
+        }
+
+        ComboBox secondaryCombo = new()
+        {
+            ItemsSource = secondaryLabels,
+            SelectedIndex = selectedSecondaryIndex,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            IsEnabled = tracks.Count > 0
+        };
+        secondaryCombo.DropDownOpened += (_, _) => _isSubtitleSecondaryComboOpen = true;
+        secondaryCombo.DropDownClosed += (_, _) => _isSubtitleSecondaryComboOpen = false;
+        secondaryCombo.SelectionChanged += (_, _) =>
+        {
+            if (_isRebuildingSubtitleMenu)
+            {
+                return;
+            }
+
+            int idx = secondaryCombo.SelectedIndex;
+            if (idx >= 0 && idx < secondaryTrackIds.Count)
+            {
+                int? chosenId = secondaryTrackIds[idx];
+                if (_viewModel.SecondarySubtitleTrackId != chosenId)
+                {
+                    _ = _viewModel.SelectSecondarySubtitleTrackAsync(chosenId);
+                }
+            }
+        };
+        secondaryBlock.Children.Add(secondaryCombo);
+        targetPanel.Children.Add(secondaryBlock);
 
         targetPanel.Children.Add(new Border
         {
@@ -2846,6 +3605,217 @@ public sealed partial class MainWindow : Window, IDisposable
             _ = CloseOverlayMenu();
             _ = OpenSubtitlePickerAsync();
         }));
+    }
+
+    private void BuildSubtitleSyncTab(StackPanel targetPanel)
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        Button resetAllButton = CreateCompactResetButton("Reset Sync Delays");
+        resetAllButton.IsEnabled = _viewModel.HasSyncDelay;
+
+        targetPanel.Children.Add(CreateDelayStepperRow(
+            titleText: "Subtitle Delay",
+            readoutText: _viewModel.SubtitleDelayLabel,
+            decreaseTooltip: "Subtitle Delay -0.1s (Z)",
+            increaseTooltip: "Subtitle Delay +0.1s (X)",
+            resetTooltip: "Reset Subtitle Delay",
+            isResetEnabled: _viewModel.SyncDelay.HasSubtitleDelay,
+            onStep: (delta, readout, resetBtn) =>
+            {
+                _ = _viewModel.StepSubtitleDelayAsync(delta);
+                readout.Text = _viewModel.SubtitleDelayLabel;
+                resetBtn.IsEnabled = _viewModel.SyncDelay.HasSubtitleDelay;
+                resetAllButton.IsEnabled = _viewModel.HasSyncDelay;
+            },
+            onReset: (readout, resetBtn) =>
+            {
+                _ = _viewModel.ResetSubtitleDelayAsync();
+                readout.Text = _viewModel.SubtitleDelayLabel;
+                resetBtn.IsEnabled = _viewModel.SyncDelay.HasSubtitleDelay;
+                resetAllButton.IsEnabled = _viewModel.HasSyncDelay;
+            }));
+
+        targetPanel.Children.Add(CreateAudioDelayStepperRow(() =>
+        {
+            resetAllButton.IsEnabled = _viewModel.HasSyncDelay;
+        }));
+
+        targetPanel.Children.Add(new Border
+        {
+            Height = 1,
+            Margin = new Thickness(4, 4),
+            Background = ResolveOverlayBrush("BorderSubtleBrush")
+        });
+
+        resetAllButton.Click += (_, _) =>
+        {
+            _ = _viewModel.ResetAllSyncDelaysAsync();
+            if (_activeOverlayMenuKind == PlaybackOverlayMenuKind.Subtitle && !_isOverlayMenuClosing)
+            {
+                _isRebuildingSubtitleMenu = true;
+                try
+                {
+                    BuildSubtitleOverlayMenu();
+                    PositionOverlayMenuAboveAnchor();
+                }
+                finally
+                {
+                    _isRebuildingSubtitleMenu = false;
+                }
+            }
+        };
+        targetPanel.Children.Add(resetAllButton);
+    }
+
+    private Border CreateAudioDelayStepperRow(Action? afterChange = null)
+    {
+        return CreateDelayStepperRow(
+            titleText: "Audio Delay",
+            readoutText: _viewModel!.AudioDelayLabel,
+            decreaseTooltip: "Audio Delay -50ms (Shift+Z)",
+            increaseTooltip: "Audio Delay +50ms (Shift+X)",
+            resetTooltip: "Reset Audio Delay",
+            isResetEnabled: _viewModel.SyncDelay.HasAudioDelay,
+            onStep: (delta, readout, resetBtn) =>
+            {
+                _ = _viewModel.StepAudioDelayAsync(delta);
+                readout.Text = _viewModel.AudioDelayLabel;
+                resetBtn.IsEnabled = _viewModel.SyncDelay.HasAudioDelay;
+                afterChange?.Invoke();
+            },
+            onReset: (readout, resetBtn) =>
+            {
+                _ = _viewModel.ResetAudioDelayAsync();
+                readout.Text = _viewModel.AudioDelayLabel;
+                resetBtn.IsEnabled = _viewModel.SyncDelay.HasAudioDelay;
+                afterChange?.Invoke();
+            });
+    }
+
+    private Border CreateDelayStepperRow(
+        string titleText,
+        string readoutText,
+        string decreaseTooltip,
+        string increaseTooltip,
+        string resetTooltip,
+        bool isResetEnabled,
+        Action<int, TextBlock, Button> onStep,
+        Action<TextBlock, Button> onReset)
+    {
+        Grid grid = new()
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            ColumnSpacing = 10
+        };
+
+        TextBlock title = new()
+        {
+            Text = titleText,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = ResolveOverlayBrush("TextPrimaryBrush")
+        };
+        Grid.SetColumn(title, 0);
+        grid.Children.Add(title);
+
+        StackPanel controls = new()
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 4,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        TextBlock readout = new()
+        {
+            Text = readoutText,
+            Width = 54,
+            TextAlignment = TextAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            FontWeight = FontWeight.Medium,
+            Foreground = ResolveOverlayBrush("TextPrimaryBrush")
+        };
+        readout.Classes.Add("tnum");
+
+        Button resetButton = new()
+        {
+            Focusable = false,
+            IsEnabled = isResetEnabled,
+            Content = new AvioIcon { Kind = AvioIconKind.ArrowCounterClockwise, Width = 13, Height = 13 }
+        };
+        resetButton.Classes.Add("stepper");
+        AvioTooltip.SetText(resetButton, resetTooltip);
+        resetButton.Click += (_, _) => onReset(readout, resetButton);
+
+        Button decreaseButton = new()
+        {
+            Focusable = false,
+            Content = new AvioIcon { Kind = AvioIconKind.Minus, Width = 13, Height = 13 }
+        };
+        decreaseButton.Classes.Add("stepper");
+        AvioTooltip.SetText(decreaseButton, decreaseTooltip);
+        decreaseButton.Click += (_, _) => onStep(-1, readout, resetButton);
+
+        Button increaseButton = new()
+        {
+            Focusable = false,
+            Content = new AvioIcon { Kind = AvioIconKind.Plus, Width = 13, Height = 13 }
+        };
+        increaseButton.Classes.Add("stepper");
+        AvioTooltip.SetText(increaseButton, increaseTooltip);
+        increaseButton.Click += (_, _) => onStep(1, readout, resetButton);
+
+        controls.Children.Add(decreaseButton);
+        controls.Children.Add(readout);
+        controls.Children.Add(increaseButton);
+        controls.Children.Add(resetButton);
+
+        Grid.SetColumn(controls, 1);
+        grid.Children.Add(controls);
+
+        return new Border
+        {
+            Padding = new Thickness(10, 6),
+            Child = grid
+        };
+    }
+
+    private Button CreateCompactResetButton(string labelText)
+    {
+        Grid grid = new()
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+            ColumnSpacing = 8
+        };
+
+        AvioIcon icon = new()
+        {
+            Kind = AvioIconKind.ArrowCounterClockwise,
+            Width = 15,
+            Height = 15,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = ResolveOverlayBrush("TextSecondaryBrush")
+        };
+        Grid.SetColumn(icon, 0);
+        grid.Children.Add(icon);
+
+        TextBlock label = new()
+        {
+            Text = labelText,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(label, 1);
+        grid.Children.Add(label);
+
+        Button button = new()
+        {
+            Content = grid,
+            Focusable = false
+        };
+        button.Classes.Add("menu-item");
+        return button;
     }
 
     private void BuildSubtitleAppearanceTab(StackPanel targetPanel)
@@ -3189,6 +4159,29 @@ public sealed partial class MainWindow : Window, IDisposable
         if (e.PropertyName == nameof(MainWindowViewModel.HasActiveMedia))
         {
             _d3d11VideoView?.SetMediaActive(_viewModel.HasActiveMedia);
+            if (!_viewModel.HasActiveMedia)
+            {
+                CancelHoldSpeedBoost();
+            }
+        }
+        else if (e.PropertyName == nameof(MainWindowViewModel.PlaybackState))
+        {
+            if (!_viewModel.IsPlaying)
+            {
+                CancelHoldSpeedBoost();
+            }
+        }
+        else if (e.PropertyName == nameof(MainWindowViewModel.DisplayTitle))
+        {
+            CancelHoldSpeedBoost();
+        }
+        else if (e.PropertyName is nameof(MainWindowViewModel.IsSettingsOpen) or
+                 nameof(MainWindowViewModel.IsOverlayMenuOpen))
+        {
+            if (_viewModel.IsSettingsOpen || _viewModel.IsOverlayMenuOpen)
+            {
+                CancelHoldSpeedBoost();
+            }
         }
         else if (e.PropertyName == nameof(MainWindowViewModel.IsPlaybackIslandVisible))
         {
@@ -3217,6 +4210,11 @@ public sealed partial class MainWindow : Window, IDisposable
         }
         else if (e.PropertyName == nameof(MainWindowViewModel.IsPlaylistDrawerOpen))
         {
+            if (_viewModel.IsPlaylistDrawerOpen)
+            {
+                CancelHoldSpeedBoost();
+            }
+
             TitleBarIsland.UpdatePlaylistIcon(_viewModel.IsPlaylistDrawerOpen);
             int generation = ++_playlistDrawerAnimGeneration;
 

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using AvioX.Core.Abstractions;
+using AvioX.Core.Controllers;
 using AvioX.Core.Formatting;
 using AvioX.Core.Models;
 using AvioX.Media.Mpv.Interop;
@@ -59,6 +60,9 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
     private bool _hasActiveFile;
     private bool _isLoadingFile;
     private bool _stableVolumeApplied;
+    private volatile bool _isSubtitleVisible = true;
+    private bool _horizontalFlipApplied;
+    private string? _appliedHorizontalFlipShaderPath;
     private long _lastPositionEmitTimestamp;
     private double _lastEmittedPositionSeconds = double.NaN;
 
@@ -109,6 +113,8 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
 
     public string? EngineVersion => _engineVersion;
 
+    public bool IsSubtitleVisible => _isSubtitleVisible;
+
     public IReadOnlyList<MediaTrack> Tracks => _tracks;
 
     public IReadOnlyList<ChapterInfo> Chapters => _chapters;
@@ -127,6 +133,7 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
     public event EventHandler? VideoInfoChanged;
     public event EventHandler<string?>? MediaTitleChanged;
     public event EventHandler<bool>? HardwareDecodingChanged;
+    public event EventHandler<bool>? SubtitleVisibilityChanged;
     public event EventHandler<string>? PlaybackError;
 
     public void Initialize(Func<string, nint> getProcAddress)
@@ -538,6 +545,7 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
             : "none";
         _ = LibMpvNative.SetPropertyString(ctx, "start", startArg);
         ClearAbLoopNative(ctx);
+        ResetPerMediaNativeState(ctx, resetSubtitleVisibility: false);
 
         string target = source is LocalFileSource localFile
             ? localFile.FilePath
@@ -600,6 +608,7 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
         _currentSource = null;
         ResetVideoMetadata();
         ClearAbLoopNative(ctx);
+        ResetPerMediaNativeState(ctx, resetSubtitleVisibility: true);
         _ = LibMpvNative.CommandAsync(ctx, 0, ["stop"]);
         UpdateState(PlaybackState.Idle);
         return Task.CompletedTask;
@@ -764,6 +773,123 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
         string bValue = FormatAbLoopPoint(pointB);
         _ = LibMpvNative.SetPropertyString(ctx, "ab-loop-a", aValue);
         _ = LibMpvNative.SetPropertyString(ctx, "ab-loop-b", bValue);
+        return Task.CompletedTask;
+    }
+
+    public Task StepFrameAsync(bool forward, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!TryGetNativeHandle(out nint ctx))
+        {
+            return Task.CompletedTask;
+        }
+
+        _lastEmittedPositionSeconds = double.NaN;
+        _ = LibMpvNative.CommandAsync(ctx, 0, MpvOptionBuilder.BuildFrameStepCommandArgs(forward));
+        return Task.CompletedTask;
+    }
+
+    public Task SetVideoTransformAsync(VideoTransformState transform, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(transform);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!TryGetNativeHandle(out nint ctx))
+        {
+            return Task.CompletedTask;
+        }
+
+        VideoTransformState normalized = transform.Normalize();
+        _ = LibMpvNative.SetPropertyString(
+            ctx,
+            "video-rotate",
+            normalized.RotationDegrees.ToString(CultureInfo.InvariantCulture));
+        _ = LibMpvNative.SetPropertyString(
+            ctx,
+            "video-aspect-override",
+            VideoTransformState.ToMpvAspectRatioOverride(normalized.AspectRatio));
+        SetDoublePropertyAsync(ctx, "panscan", VideoTransformState.ToMpvPanscan(normalized.ZoomMode));
+
+        ApplyHorizontalFlipShader(ctx, normalized.IsHorizontallyFlipped);
+        return Task.CompletedTask;
+    }
+
+    public Task SelectSecondarySubtitleTrackAsync(int? trackId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!TryGetNativeHandle(out nint ctx))
+        {
+            return Task.CompletedTask;
+        }
+
+        string value = trackId is > 0
+            ? trackId.Value.ToString(CultureInfo.InvariantCulture)
+            : "no";
+
+        _ = LibMpvNative.SetPropertyString(ctx, "secondary-sid", value);
+        return Task.CompletedTask;
+    }
+
+    public Task SetSubtitleVisibilityAsync(bool isVisible, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        _isSubtitleVisible = isVisible;
+
+        if (!TryGetNativeHandle(out nint ctx))
+        {
+            SubtitleVisibilityChanged?.Invoke(this, isVisible);
+            return Task.CompletedTask;
+        }
+
+        SetFlagPropertyAsync(ctx, "sub-visibility", isVisible);
+        return Task.CompletedTask;
+    }
+
+    public Task SetSubtitleDelayAsync(double seconds, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!TryGetNativeHandle(out nint ctx))
+        {
+            return Task.CompletedTask;
+        }
+
+        double minSeconds = SyncDelayState.MinSubtitleDelayMilliseconds / 1000.0;
+        double maxSeconds = SyncDelayState.MaxSubtitleDelayMilliseconds / 1000.0;
+        double clamped = double.IsNaN(seconds) || double.IsInfinity(seconds)
+            ? 0.0
+            : Math.Clamp(seconds, minSeconds, maxSeconds);
+
+        SetDoublePropertyAsync(ctx, "sub-delay", clamped);
+        return Task.CompletedTask;
+    }
+
+    public Task SetAudioDelayAsync(double seconds, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!TryGetNativeHandle(out nint ctx))
+        {
+            return Task.CompletedTask;
+        }
+
+        double minSeconds = SyncDelayState.MinAudioDelayMilliseconds / 1000.0;
+        double maxSeconds = SyncDelayState.MaxAudioDelayMilliseconds / 1000.0;
+        double clamped = double.IsNaN(seconds) || double.IsInfinity(seconds)
+            ? 0.0
+            : Math.Clamp(seconds, minSeconds, maxSeconds);
+
+        SetDoublePropertyAsync(ctx, "audio-delay", clamped);
+        return Task.CompletedTask;
+    }
+
+    public Task SetSubtitleMarginYAsync(int marginY, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!TryGetNativeHandle(out nint ctx))
+        {
+            return Task.CompletedTask;
+        }
+
+        int clamped = Math.Clamp(marginY, 0, 300);
+        _ = LibMpvNative.SetPropertyString(ctx, "sub-margin-y", clamped.ToString(CultureInfo.InvariantCulture));
         return Task.CompletedTask;
     }
 
@@ -1031,6 +1157,7 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
         _ = LibMpvNative.ObserveProperty(ctx, 15, "video-params/gamma", MpvFormat.String);
         _ = LibMpvNative.ObserveProperty(ctx, 16, "video-params/primaries", MpvFormat.String);
         _ = LibMpvNative.ObserveProperty(ctx, 17, "video-params/sig-peak", MpvFormat.Double);
+        _ = LibMpvNative.ObserveProperty(ctx, 18, "sub-visibility", MpvFormat.Flag);
     }
 
     private void EventLoop(object? state)
@@ -1274,6 +1401,15 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
                     HardwareDecodingChanged?.Invoke(this, hwActive);
                 }
                 break;
+
+            case "sub-visibility" when prop.Format == MpvFormat.Flag && prop.Data != nint.Zero:
+                bool subVisible = *(int*)prop.Data != 0;
+                if (_isSubtitleVisible != subVisible)
+                {
+                    _isSubtitleVisible = subVisible;
+                    SubtitleVisibilityChanged?.Invoke(this, subVisible);
+                }
+                break;
         }
     }
 
@@ -1469,6 +1605,80 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
     {
         _ = LibMpvNative.SetPropertyString(ctx, "ab-loop-a", "no");
         _ = LibMpvNative.SetPropertyString(ctx, "ab-loop-b", "no");
+    }
+
+    private void ResetPerMediaNativeState(nint ctx, bool resetSubtitleVisibility)
+    {
+        _ = LibMpvNative.SetPropertyString(ctx, "video-rotate", "0");
+        _ = LibMpvNative.SetPropertyString(ctx, "video-aspect-override", "no");
+        SetDoublePropertyAsync(ctx, "panscan", 0.0);
+        ApplyHorizontalFlipShader(ctx, enabled: false);
+
+        _ = LibMpvNative.SetPropertyString(ctx, "secondary-sid", "no");
+        SetDoublePropertyAsync(ctx, "sub-delay", 0.0);
+        SetDoublePropertyAsync(ctx, "audio-delay", 0.0);
+
+        if (resetSubtitleVisibility)
+        {
+            _isSubtitleVisible = true;
+            SetFlagPropertyAsync(ctx, "sub-visibility", true);
+        }
+    }
+
+    private void ApplyHorizontalFlipShader(nint ctx, bool enabled)
+    {
+        if (enabled == _horizontalFlipApplied)
+        {
+            return;
+        }
+
+        if (enabled)
+        {
+            string shaderPath = EnsureHorizontalFlipShaderFile();
+            _ = LibMpvNative.CommandAsync(
+                ctx,
+                0,
+                MpvOptionBuilder.BuildHorizontalFlipShaderCommandArgs(enabled: true, shaderPath));
+            _appliedHorizontalFlipShaderPath = shaderPath;
+            _horizontalFlipApplied = true;
+        }
+        else
+        {
+            if (!string.IsNullOrWhiteSpace(_appliedHorizontalFlipShaderPath))
+            {
+                _ = LibMpvNative.CommandAsync(
+                    ctx,
+                    0,
+                    MpvOptionBuilder.BuildHorizontalFlipShaderCommandArgs(
+                        enabled: false,
+                        _appliedHorizontalFlipShaderPath));
+            }
+
+            _horizontalFlipApplied = false;
+        }
+    }
+
+    private static string EnsureHorizontalFlipShaderFile()
+    {
+        string shaderPath = MpvOptionBuilder.GetHorizontalFlipShaderPath();
+        string? directory = Path.GetDirectoryName(shaderPath);
+        if (!string.IsNullOrWhiteSpace(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        if (!File.Exists(shaderPath) ||
+            !string.Equals(
+                File.ReadAllText(shaderPath),
+                MpvOptionBuilder.HorizontalFlipShaderSource,
+                StringComparison.Ordinal))
+        {
+            string tempPath = shaderPath + ".tmp";
+            File.WriteAllText(tempPath, MpvOptionBuilder.HorizontalFlipShaderSource);
+            File.Move(tempPath, shaderPath, overwrite: true);
+        }
+
+        return shaderPath;
     }
 }
 

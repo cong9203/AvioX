@@ -18,6 +18,7 @@ public interface IMediaEngine : IAsyncDisposable
     string? MediaTitle { get; }
     bool IsHardwareDecodingActive { get; }
     string? EngineVersion { get; }
+    bool IsSubtitleVisible { get; }
     IReadOnlyList<MediaTrack> Tracks { get; }
     IReadOnlyList<ChapterInfo> Chapters { get; }
 
@@ -33,6 +34,7 @@ public interface IMediaEngine : IAsyncDisposable
     event EventHandler? VideoInfoChanged;
     event EventHandler<string?>? MediaTitleChanged;
     event EventHandler<bool>? HardwareDecodingChanged;
+    event EventHandler<bool>? SubtitleVisibilityChanged;
     event EventHandler<string>? PlaybackError;
 
     Task LoadAsync(IMediaSource source, TimeSpan? startPosition = null, CancellationToken cancellationToken = default);
@@ -48,6 +50,13 @@ public interface IMediaEngine : IAsyncDisposable
     Task SetSubtitleScaleAsync(double scale, CancellationToken cancellationToken = default);
     Task SetSubtitlePositionAsync(int position, CancellationToken cancellationToken = default);
     Task SetAbLoopAsync(TimeSpan? pointA, TimeSpan? pointB, CancellationToken cancellationToken = default);
+    Task StepFrameAsync(bool forward, CancellationToken cancellationToken = default);
+    Task SetVideoTransformAsync(VideoTransformState transform, CancellationToken cancellationToken = default);
+    Task SelectSecondarySubtitleTrackAsync(int? trackId, CancellationToken cancellationToken = default);
+    Task SetSubtitleVisibilityAsync(bool isVisible, CancellationToken cancellationToken = default);
+    Task SetSubtitleDelayAsync(double seconds, CancellationToken cancellationToken = default);
+    Task SetAudioDelayAsync(double seconds, CancellationToken cancellationToken = default);
+    Task SetSubtitleMarginYAsync(int marginY, CancellationToken cancellationToken = default);
     Task ApplySettingsAsync(AppSettings settings, CancellationToken cancellationToken = default);
     PlaybackStatsSnapshot? GetPlaybackStats();
 }

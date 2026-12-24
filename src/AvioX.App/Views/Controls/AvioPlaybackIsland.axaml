@@ -196,7 +196,7 @@
                   Classes="pill-icon"
                   Focusable="False"
                   Click="OnTuneButtonClick"
-                  controls:AvioTooltip.Text="Playback &amp; Audio">
+                  controls:AvioTooltip.Text="Playback, Video &amp; Audio">
             <controls:AvioIcon Kind="SlidersHorizontal"
                                Width="20"
                                Height="20" />

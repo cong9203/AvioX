@@ -1,5 +1,6 @@
 using System.Globalization;
 using AvioX.Core.Abstractions;
+using AvioX.Core.Controllers;
 using AvioX.Core.Models;
 
 namespace AvioX.Media.Mpv;
@@ -12,11 +13,42 @@ public static class MpvOptionBuilder
     public const string StreamDemuxerMaxBackBytes = "32MiB";
     public const string StableVolumeFilterLabel = "@stablevol";
     public const string StableVolumeAudioFilter = "@stablevol:lavfi=[dynaudnorm=f=150:g=15]";
+    public const string HorizontalFlipShaderFileName = "hflip.glsl";
+    public const string HorizontalFlipShaderSource =
+        "//!HOOK MAIN\n" +
+        "//!BIND HOOKED\n" +
+        "//!DESC AvioX Horizontal Flip\n\n" +
+        "vec4 hook() {\n" +
+        "    vec2 coord = vec2(1.0 - HOOKED_pos.x, HOOKED_pos.y);\n" +
+        "    return HOOKED_tex(coord);\n" +
+        "}\n";
 
     public static string GetDefaultShaderCacheDirectory()
     {
         string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         return Path.Combine(localAppData, "AvioX", "shader-cache");
+    }
+
+    public static string GetDefaultShadersDirectory()
+    {
+        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return Path.Combine(localAppData, "AvioX", "shaders");
+    }
+
+    public static string GetHorizontalFlipShaderPath()
+    {
+        return Path.Combine(GetDefaultShadersDirectory(), HorizontalFlipShaderFileName);
+    }
+
+    public static string[] BuildHorizontalFlipShaderCommandArgs(bool enabled, string shaderPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(shaderPath);
+        return ["change-list", "glsl-shaders", enabled ? "append" : "remove", shaderPath];
+    }
+
+    public static string[] BuildFrameStepCommandArgs(bool forward)
+    {
+        return forward ? ["frame-step"] : ["frame-back-step"];
     }
 
     public static IReadOnlyDictionary<string, string> BuildInitialOptions(AppSettings settings)
@@ -185,12 +217,7 @@ public static class MpvOptionBuilder
     /// </summary>
     public static int MapSubtitleMarginY(int verticalMarginPercent)
     {
-        int clamped = Math.Clamp(
-            verticalMarginPercent,
-            AppSettings.MinSubtitleVerticalMarginPercent,
-            AppSettings.MaxSubtitleVerticalMarginPercent);
-
-        return (int)Math.Round(clamped * 7.2, MidpointRounding.AwayFromZero);
+        return SubtitleAutoLiftCalculator.MapBaseMarginPercentToMpvUnits(verticalMarginPercent);
     }
 
     /// <summary>
