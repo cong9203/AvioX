@@ -48,6 +48,78 @@ public sealed class ToggleSwitchTests
         Assert.DoesNotContain("<!-- Section: Links -->", settingsXaml, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void PopoverTogglesSuppressInitialTransitionsOnlyUntilAttachedAndRefreshInPlace()
+    {
+        string repoRoot = ResolveRepoRoot();
+        string mainWindowCs = File.ReadAllText(Path.Combine(repoRoot, "src", "AvioX.App", "Views", "MainWindow.axaml.cs"));
+
+        Assert.Contains("toggleSwitch.Classes.Add(\"no-transitions\")", mainWindowCs, StringComparison.Ordinal);
+        Assert.Contains("toggleSwitch.Classes.Remove(\"no-transitions\")", mainWindowCs, StringComparison.Ordinal);
+        Assert.Contains("_refreshActiveOverlayMenu?.Invoke();", mainWindowCs, StringComparison.Ordinal);
+
+        // OnViewModelSubtitleStateChanged must never rebuild the full popover visual tree.
+        int handlerStart = mainWindowCs.IndexOf("private void OnViewModelSubtitleStateChanged", StringComparison.Ordinal);
+        Assert.True(handlerStart >= 0, "Expected OnViewModelSubtitleStateChanged handler.");
+        int handlerEnd = mainWindowCs.IndexOf("private static AvioIconKind ResolveVolumeOsdIcon", handlerStart, StringComparison.Ordinal);
+        Assert.True(handlerEnd > handlerStart, "Could not locate end of OnViewModelSubtitleStateChanged.");
+        string handlerBody = mainWindowCs[handlerStart..handlerEnd];
+        Assert.DoesNotContain("BuildSubtitleOverlayMenu(", handlerBody, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ButtonAndColorTokensDefineRaisedMonochromeSegmentedPillsAndInteractiveStates()
+    {
+        string repoRoot = ResolveRepoRoot();
+        string colorsXaml = File.ReadAllText(Path.Combine(repoRoot, "src", "AvioX.App", "DesignSystem", "Tokens", "Colors.axaml"));
+        string buttonXaml = File.ReadAllText(Path.Combine(repoRoot, "src", "AvioX.App", "DesignSystem", "Controls", "Button.axaml"));
+        string settingsXaml = File.ReadAllText(Path.Combine(repoRoot, "src", "AvioX.App", "Views", "Controls", "AvioSettingsOverlay.axaml"));
+
+        string[] requiredTokens =
+        [
+            "SegmentedTrackBackgroundBrush",
+            "SegmentedTrackBorderBrush",
+            "SegmentedTrackShadow",
+            "SegmentedActiveBackgroundBrush",
+            "SegmentedActiveBorderBrush",
+            "SegmentedActiveShadow",
+            "SegmentedHoverBrush",
+            "StepperBackgroundBrush",
+            "StepperHoverBackgroundBrush",
+            "StepperPressedBackgroundBrush",
+            "StepperHoverBorderBrush",
+            "StepperPressedBorderBrush"
+        ];
+
+        foreach (string token in requiredTokens)
+        {
+            int first = colorsXaml.IndexOf(token, StringComparison.Ordinal);
+            Assert.True(first >= 0, $"Missing Dark theme token '{token}'.");
+            int second = colorsXaml.IndexOf(token, first + token.Length, StringComparison.Ordinal);
+            Assert.True(second > first, $"Missing Light theme token '{token}'.");
+        }
+
+        Assert.Contains("^.segment:pointerover", buttonXaml, StringComparison.Ordinal);
+        Assert.Contains("^.segment:pressed", buttonXaml, StringComparison.Ordinal);
+        Assert.Contains("^.stepper:pointerover", buttonXaml, StringComparison.Ordinal);
+        Assert.Contains("^.stepper:pressed", buttonXaml, StringComparison.Ordinal);
+        Assert.Contains("^.stepper:disabled", buttonXaml, StringComparison.Ordinal);
+        Assert.Contains("^.reset-action:pointerover", buttonXaml, StringComparison.Ordinal);
+        Assert.Contains("^.reset-action:pressed", buttonXaml, StringComparison.Ordinal);
+        Assert.Contains("^.reset-action:disabled", buttonXaml, StringComparison.Ordinal);
+        Assert.Contains("^.reset-pill:pointerover", buttonXaml, StringComparison.Ordinal);
+        Assert.Contains("^.reset-pill:pressed", buttonXaml, StringComparison.Ordinal);
+        Assert.Contains("^.reset-pill:disabled", buttonXaml, StringComparison.Ordinal);
+        Assert.Contains("Classes=\"pill reset-pill\"", settingsXaml, StringComparison.Ordinal);
+
+        // Enforce Monochrome Cinema discipline: only approved neutral grays/black/white plus the two semantic reds.
+        string[] forbiddenAccents = ["#3B82F6", "#2563EB", "#6366F1", "#8B5CF6", "#10B981", "#22C55E", "#F59E0B", "#F97316", "#06B6D4"];
+        foreach (string hex in forbiddenAccents)
+        {
+            Assert.DoesNotContain(hex, colorsXaml, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
     private static string ResolveRepoRoot()
     {
         DirectoryInfo? current = new(AppContext.BaseDirectory);

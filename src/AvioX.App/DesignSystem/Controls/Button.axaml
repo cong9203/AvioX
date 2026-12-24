@@ -39,7 +39,8 @@
     </Style>
 
     <Style Selector="^:disabled">
-      <Setter Property="Opacity" Value="0.4" />
+      <Setter Property="Opacity" Value="0.38" />
+      <Setter Property="Cursor" Value="Arrow" />
     </Style>
 
     <Style Selector="^.chrome-icon">
@@ -106,6 +107,21 @@
       <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
     </Style>
 
+    <Style Selector="^.menu-item /template/ Border#PART_Border">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.11" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+
+    <Style Selector="^.menu-item:disabled">
+      <Setter Property="Opacity" Value="0.38" />
+      <Setter Property="Cursor" Value="Arrow" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+    </Style>
+
     <Style Selector="^.menu-item.active">
       <Setter Property="Background" Value="{DynamicResource ActiveSurfaceBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
@@ -125,13 +141,21 @@
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
 
+    <Style Selector="^.primary-action /template/ Border#PART_Border">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.11" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+
     <Style Selector="^.primary-action:pointerover">
       <Setter Property="Background" Value="{DynamicResource TextSecondaryBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource InvertedTextBrush}" />
     </Style>
 
     <Style Selector="^.primary-action:pressed">
-      <Setter Property="Background" Value="{DynamicResource TextSecondaryBrush}" />
+      <Setter Property="Background" Value="{DynamicResource TextMutedBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource InvertedTextBrush}" />
     </Style>
 
@@ -141,6 +165,24 @@
       <Setter Property="FontSize" Value="{StaticResource FontSizeSm}" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    </Style>
+
+    <Style Selector="^.segment /template/ Border#PART_Border">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.11" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+
+    <Style Selector="^.segment:pointerover">
+      <Setter Property="Background" Value="{DynamicResource SegmentedHoverBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+
+    <Style Selector="^.segment:pressed">
+      <Setter Property="Background" Value="{DynamicResource ControlPressedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
     </Style>
 
     <Style Selector="^.segment.active">
@@ -189,10 +231,118 @@
       <Setter Property="Height" Value="28" />
       <Setter Property="Padding" Value="0" />
       <Setter Property="CornerRadius" Value="7" />
-      <Setter Property="Background" Value="{DynamicResource BadgeSurfaceBrush}" />
+      <Setter Property="Background" Value="{DynamicResource StepperBackgroundBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+
+    <Style Selector="^.stepper /template/ Border#PART_Border">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.11" Easing="CubicEaseOut" />
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.11" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+
+    <Style Selector="^.stepper:pointerover">
+      <Setter Property="Background" Value="{DynamicResource StepperHoverBackgroundBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource StepperHoverBorderBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+
+    <Style Selector="^.stepper:pressed">
+      <Setter Property="Background" Value="{DynamicResource StepperPressedBackgroundBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource StepperPressedBorderBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+
+    <Style Selector="^.stepper:disabled">
+      <Setter Property="Opacity" Value="0.38" />
+      <Setter Property="Cursor" Value="Arrow" />
+      <Setter Property="Background" Value="{DynamicResource StepperBackgroundBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+    </Style>
+
+    <Style Selector="^.reset-action">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Padding" Value="10,7" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+
+    <Style Selector="^.reset-action /template/ Border#PART_Border">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.11" Easing="CubicEaseOut" />
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.11" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+
+    <Style Selector="^.reset-action:pointerover">
+      <Setter Property="Background" Value="{DynamicResource StepperHoverBackgroundBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource StepperHoverBorderBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+
+    <Style Selector="^.reset-action:pressed">
+      <Setter Property="Background" Value="{DynamicResource StepperPressedBackgroundBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource StepperPressedBorderBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+
+    <Style Selector="^.reset-action:disabled">
+      <Setter Property="Opacity" Value="0.38" />
+      <Setter Property="Cursor" Value="Arrow" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+    </Style>
+
+    <Style Selector="^.reset-pill">
+      <Setter Property="Background" Value="{DynamicResource StepperBackgroundBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderHairlineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+
+    <Style Selector="^.reset-pill /template/ Border#PART_Border">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.11" Easing="CubicEaseOut" />
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.11" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+
+    <Style Selector="^.reset-pill:pointerover">
+      <Setter Property="Background" Value="{DynamicResource StepperHoverBackgroundBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource StepperHoverBorderBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+
+    <Style Selector="^.reset-pill:pressed">
+      <Setter Property="Background" Value="{DynamicResource StepperPressedBackgroundBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource StepperPressedBorderBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+
+    <Style Selector="^.reset-pill:disabled">
+      <Setter Property="Opacity" Value="0.38" />
+      <Setter Property="Cursor" Value="Arrow" />
+      <Setter Property="Background" Value="{DynamicResource StepperBackgroundBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
     </Style>
   </ControlTheme>
 </ResourceDictionary>

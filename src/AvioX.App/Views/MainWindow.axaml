@@ -203,19 +203,26 @@
         <dsControls:GlassSurface x:Name="OverlayMenuSurface"
                                  HorizontalAlignment="Right"
                                  VerticalAlignment="Bottom"
+                                 HorizontalContentAlignment="Stretch"
+                                 VerticalContentAlignment="Stretch"
                                  CornerRadius="12"
-                                 Padding="6"
+                                 Padding="8"
                                  Opacity="0"
                                  RenderTransformOrigin="0.5,1"
                                  IsBlurEnabled="{Binding IsOverlayMenuBlurEnabled}"
                                  PointerEntered="OnIslandPointerEntered"
                                  PointerExited="OnIslandPointerExited">
-          <ScrollViewer x:Name="OverlayMenuScrollViewer"
-                        MaxHeight="320"
-                        HorizontalScrollBarVisibility="Disabled">
-            <StackPanel x:Name="OverlayMenuItemsPanel"
-                        Spacing="2" />
-          </ScrollViewer>
+          <Grid x:Name="OverlayMenuRootGrid"
+                RowDefinitions="Auto,Auto,*">
+            <Border x:Name="OverlayMenuHeaderHost"
+                    Grid.Row="0" />
+            <Border Grid.Row="1"
+                    Height="1"
+                    Margin="4,8,4,8"
+                    Background="{DynamicResource BorderSubtleBrush}" />
+            <Border x:Name="OverlayMenuBodyHost"
+                    Grid.Row="2" />
+          </Grid>
         </dsControls:GlassSurface>
       </Panel>
     </Panel>

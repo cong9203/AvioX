@@ -15,7 +15,7 @@ namespace AvioX.App.DesignSystem.Controls;
 /// segment buttons, preserving slides across ThemeVariant/layout passes and snapping cleanly
 /// on initial layout, tab switch, or resize.
 /// </summary>
-public sealed class AvioSegmentedPill : Border
+public sealed partial class AvioSegmentedPill : Border
 {
     private const double LayoutEpsilon = 0.5;
     private const double SlideDurationMs = 180.0;
@@ -23,7 +23,7 @@ public sealed class AvioSegmentedPill : Border
     private readonly Grid _trackGrid;
     private readonly Border _indicator;
     private readonly TranslateTransform _indicatorTransform;
-    private readonly StackPanel _buttonsPanel;
+    private readonly Grid _buttonsGrid;
     private readonly List<Button> _trackedButtons = [];
 
     private Button? _lastActiveButton;
@@ -46,8 +46,9 @@ public sealed class AvioSegmentedPill : Border
         BorderThickness = new Thickness(1);
         Padding = new Thickness(3);
 
-        Bind(BackgroundProperty, this.GetResourceObservable("BadgeSurfaceBrush"));
-        Bind(BorderBrushProperty, this.GetResourceObservable("BorderSubtleBrush"));
+        Bind(BackgroundProperty, this.GetResourceObservable("SegmentedTrackBackgroundBrush"));
+        Bind(BorderBrushProperty, this.GetResourceObservable("SegmentedTrackBorderBrush"));
+        Bind(BoxShadowProperty, this.GetResourceObservable("SegmentedTrackShadow"));
 
         _indicatorTransform = new TranslateTransform();
         _indicator = new Border
@@ -55,35 +56,72 @@ public sealed class AvioSegmentedPill : Border
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Stretch,
             CornerRadius = new CornerRadius(999),
+            BorderThickness = new Thickness(1),
             IsHitTestVisible = false,
             IsVisible = false,
             RenderTransform = _indicatorTransform
         };
-        _indicator.Bind(BackgroundProperty, this.GetResourceObservable("TextPrimaryBrush"));
+        _indicator.Bind(BackgroundProperty, this.GetResourceObservable("SegmentedActiveBackgroundBrush"));
+        _indicator.Bind(BorderBrushProperty, this.GetResourceObservable("SegmentedActiveBorderBrush"));
+        _indicator.Bind(BoxShadowProperty, this.GetResourceObservable("SegmentedActiveShadow"));
 
-        _buttonsPanel = new StackPanel
+        _buttonsGrid = new Grid
         {
-            Orientation = Orientation.Horizontal,
-            Spacing = 2
+            ColumnSpacing = 2,
+            HorizontalAlignment = HorizontalAlignment.Left
         };
-        _buttonsPanel.Children.CollectionChanged += OnSegmentsCollectionChanged;
+        _buttonsGrid.Children.CollectionChanged += OnSegmentsCollectionChanged;
 
         _trackGrid = new Grid();
         _trackGrid.Children.Add(_indicator);
-        _trackGrid.Children.Add(_buttonsPanel);
+        _trackGrid.Children.Add(_buttonsGrid);
 
         Child = _trackGrid;
 
         LayoutUpdated += OnTrackLayoutUpdated;
     }
 
+    [GeneratedStyledProperty(DefaultValue = false)]
+    public partial bool EqualSegmentWidths { get; set; }
+
     [Content]
-    public Avalonia.Controls.Controls Segments => _buttonsPanel.Children;
+    public Avalonia.Controls.Controls Segments => _buttonsGrid.Children;
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+
+        if (change.Property == EqualSegmentWidthsProperty)
+        {
+            RebuildColumnDefinitions();
+            ScheduleIndicatorUpdate(animate: false);
+        }
+    }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         ResetSnapState();
         base.OnDetachedFromVisualTree(e);
+    }
+
+    private void RebuildColumnDefinitions()
+    {
+        bool equal = EqualSegmentWidths;
+        _buttonsGrid.HorizontalAlignment = equal ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
+        _buttonsGrid.ColumnDefinitions.Clear();
+
+        for (int i = 0; i < _buttonsGrid.Children.Count; i++)
+        {
+            _buttonsGrid.ColumnDefinitions.Add(new ColumnDefinition(
+                equal ? new GridLength(1, GridUnitType.Star) : GridLength.Auto));
+
+            Control child = _buttonsGrid.Children[i];
+            Grid.SetColumn(child, i);
+            if (equal)
+            {
+                child.HorizontalAlignment = HorizontalAlignment.Stretch;
+            }
+        }
     }
 
     private void OnSegmentsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -119,7 +157,7 @@ public sealed class AvioSegmentedPill : Border
             }
 
             _trackedButtons.Clear();
-            foreach (Control child in _buttonsPanel.Children)
+            foreach (Control child in _buttonsGrid.Children)
             {
                 if (child is Button button)
                 {
@@ -129,6 +167,7 @@ public sealed class AvioSegmentedPill : Border
             }
         }
 
+        RebuildColumnDefinitions();
         ScheduleIndicatorUpdate(animate: false);
     }
 

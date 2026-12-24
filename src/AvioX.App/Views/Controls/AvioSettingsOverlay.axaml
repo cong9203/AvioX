@@ -989,13 +989,11 @@
 
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                           <Button IsVisible="{Binding !IsResetConfirmationVisible}"
-                                  Classes="pill"
-                                  BorderBrush="{DynamicResource BorderHairlineBrush}"
-                                  BorderThickness="1"
+                                  Classes="pill reset-pill"
                                   Click="OnResetRequestClick"
                                   Content="Reset to Defaults" />
                           <Button IsVisible="{Binding IsResetConfirmationVisible}"
-                                  Classes="pill"
+                                  Classes="pill reset-pill"
                                   Click="OnResetCancelClick"
                                   Content="Cancel" />
                           <Button IsVisible="{Binding IsResetConfirmationVisible}"

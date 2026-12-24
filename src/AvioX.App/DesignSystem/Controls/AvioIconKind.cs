@@ -60,5 +60,8 @@ public enum AvioIconKind
     ArrowUp,
     ArrowDown,
     ArrowCounterClockwise,
-    BookmarkSimple
+    BookmarkSimple,
+    ClosedCaptioning,
+    PlusMinus,
+    Swatches
 }

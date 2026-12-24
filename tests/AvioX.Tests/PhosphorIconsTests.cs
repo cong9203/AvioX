@@ -46,4 +46,32 @@ public sealed class PhosphorIconsTests
             PhosphorIconPaths.GetPathData(AvioIconKind.RepeatFill),
             PhosphorIconPaths.GetPathData(AvioIconKind.RepeatOnceFill));
     }
+
+    [Fact]
+    public void PopoverTabIconsResolveDistinctValidOfficialPhosphorGeometries()
+    {
+        AvioIconKind[] popoverTabIcons =
+        [
+            AvioIconKind.ClosedCaptioning,
+            AvioIconKind.PlusMinus,
+            AvioIconKind.Swatches,
+            AvioIconKind.Headphones,
+            AvioIconKind.Gauge,
+            AvioIconKind.MonitorPlay
+        ];
+
+        HashSet<string> uniquePaths = new(StringComparer.Ordinal);
+        foreach (AvioIconKind kind in popoverTabIcons)
+        {
+            string pathData = PhosphorIconPaths.GetPathData(kind);
+            Assert.True(uniquePaths.Add(pathData), $"Duplicate Phosphor path data detected for {kind}.");
+            Assert.False(string.IsNullOrWhiteSpace(pathData), $"Missing Phosphor path data for {kind}.");
+            Assert.StartsWith("M", pathData, StringComparison.Ordinal);
+            Assert.True(pathData.Length >= 32, $"Unexpectedly short SVG path data for {kind}.");
+
+            PathGeometry parsed = PathGeometry.Parse(pathData);
+            Assert.NotNull(parsed.Figures);
+            Assert.NotEmpty(parsed.Figures);
+        }
+    }
 }
