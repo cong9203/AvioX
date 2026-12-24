@@ -137,9 +137,11 @@ public sealed class PopoverUiPolishTests
                         Math.Abs(aspectSumW - expectedAspectInnerWidth) <= 2.0,
                         $"Aspect Ratio buttons should fill full track ({expectedAspectInnerWidth:F2}px), got {aspectSumW:F2}px.");
 
-                    // Active raised indicator matches active button bounds.
+                    // Active raised indicator matches active button bounds and shadows remain unclipped.
+                    Assert.False(aspectPill.ClipToBounds);
                     Grid? aspectTrackGrid = aspectPill.Child as Grid;
                     Assert.NotNull(aspectTrackGrid);
+                    Assert.False(aspectTrackGrid.ClipToBounds);
                     Border? aspectIndicator = aspectTrackGrid.Children.OfType<Border>().FirstOrDefault();
                     Assert.NotNull(aspectIndicator);
                     Assert.True(aspectIndicator.IsVisible);
@@ -147,7 +149,8 @@ public sealed class PopoverUiPolishTests
                         Math.Abs(aspectIndicator.Width - aspectButtons[0].Bounds.Width) <= 1.0,
                         $"Indicator width ({aspectIndicator.Width:F2}) must match active button ({aspectButtons[0].Bounds.Width:F2}).");
 
-                    // 3-tab icon-only pill divides track into 3 equal widths.
+                    // 3-tab icon-only pill divides track into 3 equal widths and does not clip shadows.
+                    Assert.False(tabPill.ClipToBounds);
                     double expectedTabInnerWidth = 308.0 - 8.0;
                     double tabMinW = tabButtons.Min(b => b.Bounds.Width);
                     double tabMaxW = tabButtons.Max(b => b.Bounds.Width);

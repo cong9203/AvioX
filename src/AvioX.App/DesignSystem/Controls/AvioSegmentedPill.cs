@@ -45,6 +45,7 @@ public sealed partial class AvioSegmentedPill : Border
         CornerRadius = new CornerRadius(999);
         BorderThickness = new Thickness(1);
         Padding = new Thickness(3);
+        ClipToBounds = false;
 
         Bind(BackgroundProperty, this.GetResourceObservable("SegmentedTrackBackgroundBrush"));
         Bind(BorderBrushProperty, this.GetResourceObservable("SegmentedTrackBorderBrush"));
@@ -55,7 +56,7 @@ public sealed partial class AvioSegmentedPill : Border
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Stretch,
             CornerRadius = new CornerRadius(999),
-            BorderThickness = new Thickness(0.5),
+            BorderThickness = new Thickness(1),
             IsHitTestVisible = false,
             IsVisible = false,
             RenderTransform = _indicatorTransform
@@ -71,7 +72,10 @@ public sealed partial class AvioSegmentedPill : Border
         };
         _buttonsGrid.Children.CollectionChanged += OnSegmentsCollectionChanged;
 
-        _trackGrid = new Grid();
+        _trackGrid = new Grid
+        {
+            ClipToBounds = false
+        };
         _trackGrid.Children.Add(_indicator);
         _trackGrid.Children.Add(_buttonsGrid);
 
