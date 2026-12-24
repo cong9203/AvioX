@@ -144,7 +144,10 @@
             </Border>
 
             <!-- Scrollable Grouped-Card Body -->
-            <ScrollViewer Grid.Row="1" Padding="24,18,24,20">
+            <ScrollViewer x:Name="SettingsContentScrollViewer"
+                          Grid.Row="1"
+                          Padding="24,18,24,20"
+                          ScrollChanged="OnSettingsScrollChanged">
               <Panel>
                 <!-- TAB 1: GENERAL -->
                 <StackPanel IsVisible="{Binding IsTabGeneral}" Spacing="18">

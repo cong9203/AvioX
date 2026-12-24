@@ -65,6 +65,7 @@
                  IsLightDismissEnabled="True"
                  InheritsTransform="True">
             <Border x:Name="PopupBorder"
+                    controls:AvioScrollIsolation.IsolateBringIntoView="True"
                     Background="{DynamicResource DropdownSurfaceBrush}"
                     BorderBrush="{DynamicResource BorderHairlineBrush}"
                     BorderThickness="1"

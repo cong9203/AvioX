@@ -60,7 +60,7 @@ public sealed partial class AvioSettingsOverlay : UserControl, IDisposable
 
     public void Close(bool immediate = false)
     {
-        ResumePlaybackComboBox.IsDropDownOpen = false;
+        CloseOpenDropDowns();
         SettingsViewModel? closingVm = _viewModel;
         _isOpen = false;
         int generation = ++_fadeGeneration;
@@ -93,9 +93,8 @@ public sealed partial class AvioSettingsOverlay : UserControl, IDisposable
 
     public bool TryHandleEscape()
     {
-        if (ResumePlaybackComboBox.IsDropDownOpen)
+        if (CloseOpenDropDowns())
         {
-            ResumePlaybackComboBox.IsDropDownOpen = false;
             return true;
         }
 
@@ -253,12 +252,35 @@ public sealed partial class AvioSettingsOverlay : UserControl, IDisposable
         CloseRequested?.Invoke(this, EventArgs.Empty);
     }
 
+    private void OnSettingsScrollChanged(object? sender, ScrollChangedEventArgs e)
+    {
+        if (Math.Abs(e.OffsetDelta.Y) > 0.01 || Math.Abs(e.OffsetDelta.X) > 0.01)
+        {
+            CloseOpenDropDowns();
+        }
+    }
+
+    private bool CloseOpenDropDowns()
+    {
+        bool closedAny = false;
+        foreach (ILogical logical in this.GetLogicalDescendants())
+        {
+            if (logical is ComboBox { IsDropDownOpen: true } comboBox)
+            {
+                comboBox.IsDropDownOpen = false;
+                closedAny = true;
+            }
+        }
+
+        return closedAny;
+    }
+
     private void OnTabClick(object? sender, RoutedEventArgs e)
     {
         if (_viewModel is not null && sender is Button { Tag: string tag } &&
             int.TryParse(tag, CultureInfo.InvariantCulture, out int index))
         {
-            ResumePlaybackComboBox.IsDropDownOpen = false;
+            CloseOpenDropDowns();
             SetSwitchTransitionsSuppressed(true);
             _ = _viewModel.CommitTextSettingsAsync();
             _viewModel.SelectedTabIndex = index;

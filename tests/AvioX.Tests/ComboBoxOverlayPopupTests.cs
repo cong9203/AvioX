@@ -29,7 +29,7 @@ public sealed class ComboBoxOverlayPopupTests
 
         if (!string.Equals(Environment.GetEnvironmentVariable(IsolatedUiEnvVar), "1", StringComparison.Ordinal))
         {
-            RunInIsolatedProcess();
+            RunInIsolatedProcess(nameof(ResumePlaybackComboBoxOpensInOverlayLayerWithoutThrowingAndUpdatesSettingsViewModel));
             return;
         }
 
@@ -145,7 +145,126 @@ public sealed class ComboBoxOverlayPopupTests
         }
     }
 
-    private static void RunInIsolatedProcess()
+    [Fact]
+    public void ResumePlaybackComboBoxDoesNotJumpScrolledSettingsScrollViewer()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        if (!string.Equals(Environment.GetEnvironmentVariable(IsolatedUiEnvVar), "1", StringComparison.Ordinal))
+        {
+            RunInIsolatedProcess(nameof(ResumePlaybackComboBoxDoesNotJumpScrolledSettingsScrollViewer));
+            return;
+        }
+
+        Exception? capturedException = null;
+
+        Thread staThread = new(() =>
+        {
+            try
+            {
+                _ = AppBuilder.Configure<TestAvaloniaApplication>()
+                    .UsePlatformDetect()
+                    .SetupWithoutStarting();
+
+                InMemorySettingsStore store = new(AppSettings.Default);
+                using SettingsViewModel vm = new(store);
+                using AvioSettingsOverlay settingsOverlay = new();
+
+                // Size the Window so the General tab ScrollViewer is scrollable.
+                Window window = new()
+                {
+                    Width = 860,
+                    Height = 460,
+                    Opacity = 0.0,
+                    ShowInTaskbar = false,
+                    WindowStartupLocation = WindowStartupLocation.Manual,
+                    Position = new PixelPoint(-10000, -10000),
+                    Content = settingsOverlay
+                };
+
+                try
+                {
+                    window.Show();
+                    settingsOverlay.Open(vm);
+                    Dispatcher.UIThread.RunJobs();
+                    window.UpdateLayout();
+
+                    ComboBox? comboBox = settingsOverlay.FindControl<ComboBox>("ResumePlaybackComboBox");
+                    Assert.NotNull(comboBox);
+
+                    ScrollViewer? scrollViewer = comboBox.FindAncestorOfType<ScrollViewer>();
+                    Assert.NotNull(scrollViewer);
+                    Assert.True(
+                        scrollViewer.Extent.Height > scrollViewer.Viewport.Height + 40.0,
+                        $"Expected General tab ScrollViewer to be scrollable (Extent={scrollViewer.Extent.Height}, Viewport={scrollViewer.Viewport.Height}).");
+
+                    // Scroll down to a non-zero Offset.Y where ResumePlaybackComboBox is visible in the viewport.
+                    double targetOffsetY = Math.Min(120.0, Math.Max(40.0, scrollViewer.Extent.Height - scrollViewer.Viewport.Height));
+                    scrollViewer.Offset = new Vector(0.0, targetOffsetY);
+                    Dispatcher.UIThread.RunJobs();
+                    window.UpdateLayout();
+
+                    double offsetBeforeOpen = scrollViewer.Offset.Y;
+                    Assert.True(offsetBeforeOpen >= 40.0, $"Expected non-zero scroll offset before opening ComboBox, got {offsetBeforeOpen}.");
+
+                    // Open the dropdown and flush layout/dispatcher frames.
+                    comboBox.IsDropDownOpen = true;
+                    Dispatcher.UIThread.RunJobs();
+                    window.UpdateLayout();
+                    Dispatcher.UIThread.RunJobs();
+
+                    double offsetAfterOpen = scrollViewer.Offset.Y;
+                    Assert.True(
+                        Math.Abs(offsetAfterOpen - offsetBeforeOpen) <= 0.5,
+                        $"ScrollViewer jumped when opening ComboBox! Before={offsetBeforeOpen:F2}, After={offsetAfterOpen:F2}.");
+
+                    Popup? popup = comboBox.GetVisualDescendants().OfType<Popup>().FirstOrDefault();
+                    Assert.NotNull(popup);
+                    Assert.True(popup.IsOpen);
+
+                    Border? popupBorder = popup.Child as Border;
+                    Assert.NotNull(popupBorder);
+
+                    Point? comboBottomLeft = comboBox.TranslatePoint(new Point(0.0, comboBox.Bounds.Height), window);
+                    Point? popupTopLeft = popupBorder.TranslatePoint(new Point(0.0, 0.0), window);
+                    Assert.NotNull(comboBottomLeft);
+                    Assert.NotNull(popupTopLeft);
+                    Assert.True(
+                        popupTopLeft.Value.Y >= comboBottomLeft.Value.Y - 1.0,
+                        $"Expected popup top ({popupTopLeft.Value.Y:F2}) to sit below ComboBox bottom ({comboBottomLeft.Value.Y:F2}).");
+
+                    // Scrolling the outer Settings ScrollViewer while dropdown is open must close the dropdown cleanly.
+                    scrollViewer.Offset = new Vector(0.0, Math.Max(0.0, offsetBeforeOpen - 20.0));
+                    Dispatcher.UIThread.RunJobs();
+                    Assert.False(comboBox.IsDropDownOpen);
+                }
+                finally
+                {
+                    settingsOverlay.Close(immediate: true);
+                    window.Close();
+                    Dispatcher.UIThread.RunJobs();
+                }
+            }
+            catch (Exception ex)
+            {
+                capturedException = ex;
+            }
+        });
+
+        staThread.SetApartmentState(ApartmentState.STA);
+        staThread.Start();
+        Assert.True(staThread.Join(TimeSpan.FromSeconds(15)), "STA Avalonia UI test timed out.");
+
+        if (capturedException is not null)
+        {
+            throw new Xunit.Sdk.XunitException($"ComboBox scrolled ScrollViewer test failed: {capturedException}");
+        }
+    }
+
+    private static void RunInIsolatedProcess(string methodName)
     {
         string? processPath = Environment.ProcessPath;
         Assert.False(string.IsNullOrWhiteSpace(processPath));
@@ -163,8 +282,8 @@ public sealed class ComboBoxOverlayPopupTests
             startInfo.ArgumentList.Add(typeof(ComboBoxOverlayPopupTests).Assembly.Location);
         }
 
-        startInfo.ArgumentList.Add("--filter-class");
-        startInfo.ArgumentList.Add(typeof(ComboBoxOverlayPopupTests).FullName!);
+        startInfo.ArgumentList.Add("--filter-method");
+        startInfo.ArgumentList.Add($"{typeof(ComboBoxOverlayPopupTests).FullName}.{methodName}");
         startInfo.Environment[IsolatedUiEnvVar] = "1";
 
         using Process process = Process.Start(startInfo)
