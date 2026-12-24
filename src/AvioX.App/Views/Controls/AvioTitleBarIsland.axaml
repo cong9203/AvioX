@@ -25,7 +25,15 @@
                Stretch="Uniform"
                RenderOptions.BitmapInterpolationMode="HighQuality"
                IsVisible="False"
-               VerticalAlignment="Center" />
+               VerticalAlignment="Center">
+          <Image.Effect>
+            <DropShadowEffect BlurRadius="6"
+                              OffsetX="0"
+                              OffsetY="1"
+                              Opacity="0.35"
+                              Color="#000000" />
+          </Image.Effect>
+        </Image>
         <TextBlock Classes="display glass-legible"
                    Text="{Binding DisplayTitle}"
                    FontSize="{StaticResource FontSizeMd}"

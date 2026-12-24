@@ -206,7 +206,7 @@ public sealed class SettingsViewModelTests
         Assert.Contains("Inter", vm.ThirdPartyNoticesText, StringComparison.Ordinal);
         Assert.Contains("Phosphor Icons", vm.ThirdPartyNoticesText, StringComparison.Ordinal);
         Assert.DoesNotContain("Material.Icons", vm.ThirdPartyNoticesText, StringComparison.Ordinal);
-        Assert.DoesNotContain("LiquidGlassAvaloniaUI", vm.ThirdPartyNoticesText, StringComparison.Ordinal);
+        Assert.Contains("LiquidGlassAvaloniaUI", vm.ThirdPartyNoticesText, StringComparison.Ordinal);
 
         vm.SelectedTabIndex = 0;
         Assert.False(vm.IsLicensesViewerOpen);

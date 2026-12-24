@@ -61,7 +61,7 @@
         <GradientStop Color="#00FFFFFF" Offset="0.52" />
         <GradientStop Color="#12FFFFFF" Offset="1" />
       </LinearGradientBrush>
-      <BoxShadows x:Key="GlassShadow">0 6 18 0 #44000000</BoxShadows>
+      <BoxShadows x:Key="GlassShadow">0 2 5 0 #3C000000, 0 10 28 0 #44000000</BoxShadows>
       <SolidColorBrush x:Key="GlassForegroundBrush" Color="{StaticResource GlassForegroundColor}" />
       <SolidColorBrush x:Key="GlassSecondaryForegroundBrush" Color="{StaticResource GlassSecondaryForegroundColor}" />
       <SolidColorBrush x:Key="SurfaceElevatedBrush" Color="{StaticResource SurfaceElevatedColor}" />
@@ -167,7 +167,7 @@
         <GradientStop Color="#00FFFFFF" Offset="0.52" />
         <GradientStop Color="#2EFFFFFF" Offset="1" />
       </LinearGradientBrush>
-      <BoxShadows x:Key="GlassShadow">0 4 14 0 #1C000000</BoxShadows>
+      <BoxShadows x:Key="GlassShadow">0 2 5 0 #10000000, 0 10 28 0 #16000000</BoxShadows>
       <SolidColorBrush x:Key="GlassForegroundBrush" Color="{StaticResource GlassForegroundColor}" />
       <SolidColorBrush x:Key="GlassSecondaryForegroundBrush" Color="{StaticResource GlassSecondaryForegroundColor}" />
       <SolidColorBrush x:Key="SurfaceElevatedBrush" Color="{StaticResource SurfaceElevatedColor}" />

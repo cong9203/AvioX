@@ -19,7 +19,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Performance
 - Eliminated continuous frame drops during `30fps` and `60fps` HDR playback on the native Direct3D 11 backend by moving video rendering onto a dedicated event-driven render thread with triple-buffered shared textures, offloading playback stats queries off the UI thread, and collapsing hidden overlays and chrome layers during active playback.
-- Eliminated `60fps` frame drops when the Liquid Glass HUD is visible by replacing full-resolution per-frame glass passes and full-window opacity layers with a downsampled, region-clipped, cadence-throttled backdrop blur pipeline while keeping `Off` and `Clear` transparency modes blur-free.
 
 ## [0.3.2] - 2026-12-24
 

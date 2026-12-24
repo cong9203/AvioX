@@ -9,18 +9,22 @@ using Avalonia.Skia;
 using Avalonia.Styling;
 using AvioX.App.Controls;
 using AvioX.Core.Models;
+using LiquidGlassAvaloniaUI;
 
 namespace AvioX.App.DesignSystem.Controls;
 
 [PseudoClasses(":blur-enabled")]
 public partial class GlassSurface : ContentControl
 {
+    private static readonly Color FinalDarkTint = Color.Parse("#8018181C");
+    private static readonly Color FinalLightTint = Color.Parse("#40F8F8FC");
+
     private static GlassTransparencyMode s_globalTransparencyMode = GlassTransparencyMode.Default;
     private static bool s_deferLiquidGlassForStartup;
     private static int s_angleCacheHooked;
 
     private Panel? _liquidBackdropHost;
-    private GlassBackdropLayer? _backdropLayer;
+    private LiquidGlassSurface? _liquidGlassBackdrop;
     private GlassTransparencyMode? _appliedTransparencyMode;
     private ThemeVariant? _appliedThemeVariant;
     private CornerRadius? _appliedCornerRadius;
@@ -30,8 +34,8 @@ public partial class GlassSurface : ContentControl
     public static GlassTransparencyMode GlobalTransparencyMode => s_globalTransparencyMode;
 
     /// <summary>
-    /// Temporarily defers mounting the live glass backdrop during cold startup so the
-    /// initial window frame paints and uncloaks immediately before ANGLE compiles GPU shaders.
+    /// Temporarily defers mounting <see cref="LiquidGlassSurface"/> during cold startup so the
+    /// initial window frame paints and uncloaks immediately before ANGLE compiles the SkSL blur shader.
     /// </summary>
     public static void SetStartupGlassDeferral(bool deferred)
     {
@@ -58,10 +62,7 @@ public partial class GlassSurface : ContentControl
     public override void Render(DrawingContext context)
     {
         base.Render(context);
-        if (s_globalTransparencyMode != GlassTransparencyMode.Off &&
-            !s_deferLiquidGlassForStartup &&
-            IsBlurEnabled &&
-            Volatile.Read(ref s_angleCacheHooked) == 0)
+        if (Volatile.Read(ref s_angleCacheHooked) == 0)
         {
             context.Custom(AngleCacheHookDrawOp.Instance);
         }
@@ -173,9 +174,9 @@ public partial class GlassSurface : ContentControl
         }
 
         bool createdNew = false;
-        if (_backdropLayer is null)
+        if (_liquidGlassBackdrop is null)
         {
-            _backdropLayer = new GlassBackdropLayer();
+            _liquidGlassBackdrop = CreateLiquidGlassBackdrop();
             createdNew = true;
         }
 
@@ -184,19 +185,23 @@ public partial class GlassSurface : ContentControl
                              _appliedThemeVariant != ActualThemeVariant ||
                              _appliedCornerRadius != CornerRadius;
 
-        if (!_liquidBackdropHost.Children.Contains(_backdropLayer))
+        if (paramsChanged)
         {
-            _liquidBackdropHost.Children.Add(_backdropLayer);
+            ApplyMonochromeCinemaParameters(_liquidGlassBackdrop, mode);
+            _appliedTransparencyMode = mode;
+            _appliedThemeVariant = ActualThemeVariant;
+            _appliedCornerRadius = CornerRadius;
+        }
+
+        if (!_liquidBackdropHost.Children.Contains(_liquidGlassBackdrop))
+        {
+            _liquidBackdropHost.Children.Add(_liquidGlassBackdrop);
             paramsChanged = true;
         }
 
         if (paramsChanged)
         {
-            bool isLight = ActualThemeVariant == ThemeVariant.Light;
-            _backdropLayer.Configure(mode, isLight, CornerRadius, forceRefresh: true);
-            _appliedTransparencyMode = mode;
-            _appliedThemeVariant = ActualThemeVariant;
-            _appliedCornerRadius = CornerRadius;
+            _liquidGlassBackdrop.InvalidateVisual();
             _liquidBackdropHost.InvalidateVisual();
             InvalidateVisual();
         }
@@ -204,16 +209,80 @@ public partial class GlassSurface : ContentControl
 
     private void DetachLiquidBackdrop()
     {
-        if (_liquidBackdropHost is not null && _backdropLayer is not null)
+        if (_liquidBackdropHost is not null && _liquidGlassBackdrop is not null)
         {
-            _liquidBackdropHost.Children.Remove(_backdropLayer);
+            _liquidBackdropHost.Children.Remove(_liquidGlassBackdrop);
         }
 
-        // Removing the layer triggers OnDetachedFromVisualTree and releases its ref-counted
-        // GPU surfaces deterministically on Avalonia's render thread.
-        _backdropLayer = null;
+        // LiquidGlassSurface.OnDetachedFromVisualTree permanently disposes its internal
+        // LiquidGlassBlurEngine (_disposed = true). Discard the detached instance so
+        // re-attaching creates a fresh LiquidGlassSurface with an active blur engine.
+        _liquidGlassBackdrop = null;
         _appliedTransparencyMode = null;
         _appliedThemeVariant = null;
         _appliedCornerRadius = null;
+    }
+
+    private static LiquidGlassSurface CreateLiquidGlassBackdrop()
+    {
+        return new LiquidGlassSurface
+        {
+            IsHitTestVisible = false,
+            IsInteractive = false,
+            CornerSmoothing = 0.70,
+            BlurEdge = true,
+            GlareAngle = -45.0,
+            ShadowIntensity = 0.0
+        };
+    }
+
+    private void ApplyMonochromeCinemaParameters(LiquidGlassSurface surface, GlassTransparencyMode mode)
+    {
+        bool isLight = ActualThemeVariant == ThemeVariant.Light;
+        double effectiveBlurRadius = mode switch
+        {
+            GlassTransparencyMode.Clear => 0.0,
+            GlassTransparencyMode.Frosted => 40.0,
+            _ => isLight ? 12.0 : 8.0
+        };
+
+        surface.CornerRadius = CornerRadius;
+        surface.CornerSmoothing = 0.70;
+        surface.BlurEdge = true;
+
+        if (isLight)
+        {
+            if (surface.Preset != LiquidGlassPreset.Subtle)
+            {
+                surface.Preset = LiquidGlassPreset.Subtle;
+            }
+
+            surface.BlurRadius = effectiveBlurRadius;
+            surface.IndexOfRefraction = 1.40;
+            surface.Dispersion = 5.0;
+            surface.Tint = FinalLightTint;
+            surface.RefractionThickness = 7.0;
+            surface.RefractionDistance = 0.070;
+            surface.FresnelIntensity = 0.10;
+            surface.GlareIntensity = 0.36;
+            surface.DarkEdgeIntensity = 0.36;
+        }
+        else
+        {
+            if (surface.Preset != LiquidGlassPreset.Dark)
+            {
+                surface.Preset = LiquidGlassPreset.Dark;
+            }
+
+            surface.BlurRadius = effectiveBlurRadius;
+            surface.IndexOfRefraction = 1.20;
+            surface.Dispersion = 5.0;
+            surface.Tint = FinalDarkTint;
+            surface.RefractionThickness = 10.0;
+            surface.RefractionDistance = 0.122;
+            surface.FresnelIntensity = 0.30;
+            surface.GlareIntensity = 0.36;
+            surface.DarkEdgeIntensity = 0.26;
+        }
     }
 }
