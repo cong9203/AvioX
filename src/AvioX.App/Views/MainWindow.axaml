@@ -162,10 +162,8 @@
                  Foreground="{DynamicResource TextPrimaryBrush}" />
     </Border>
 
-    <!-- Floating Monochrome Glass Chrome Host: RequiresFullOpacityHandling forces a GPU SaveLayer during
-         Opacity < 1 so LiquidGlassSurface (raw Skia custom draw op) + rim + shadow + content fade as one unified visual. -->
-    <Panel x:Name="GlassChromeHost"
-           RenderOptions.RequiresFullOpacityHandling="True">
+    <!-- Floating Monochrome Glass Chrome Host (GlassBackdropLayer honors CurrentOpacity natively; zero full-window SaveLayer) -->
+    <Panel x:Name="GlassChromeHost">
       <!-- Floating Monochrome Glass Title Bar Island (8px outer margins) -->
       <islandControls:AvioTitleBarIsland x:Name="TitleBarIsland"
                                          VerticalAlignment="Top"
@@ -243,7 +241,6 @@
                                HorizontalAlignment="Left"
                                Padding="16,9"
                                CornerRadius="12"
-                               RenderOptions.RequiresFullOpacityHandling="True"
                                IsHitTestVisible="False"
                                IsVisible="False"
                                Opacity="0"
@@ -273,7 +270,6 @@
                              Margin="0,68,0,0"
                              Padding="14,7"
                              CornerRadius="999"
-                             RenderOptions.RequiresFullOpacityHandling="True"
                              IsHitTestVisible="False"
                              IsVisible="False"
                              Opacity="0"
@@ -301,7 +297,6 @@
                              Margin="16,0,16,96"
                              Padding="14,6,8,6"
                              CornerRadius="999"
-                             RenderOptions.RequiresFullOpacityHandling="True"
                              IsHitTestVisible="False"
                              IsVisible="False"
                              Opacity="0"

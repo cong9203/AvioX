@@ -6,7 +6,6 @@
     <!-- UI Framework (Zero-Theme Base: NO Fluent/Fluent2/Simple/FluentAvalonia) -->
     <PackageVersion Include="Avalonia" Version="12.2.2" />
     <PackageVersion Include="Avalonia.Desktop" Version="12.2.2" />
-    <PackageVersion Include="LiquidGlassAvaloniaUI" Version="1.2.0" />
 
     <!-- MVVM, Dependency Injection & Auto-Update -->
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
