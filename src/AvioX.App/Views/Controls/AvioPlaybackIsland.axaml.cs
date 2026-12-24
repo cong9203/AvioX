@@ -41,10 +41,16 @@ public sealed partial class AvioPlaybackIsland : UserControl
     public event EventHandler<OverlayMenuRequest>? OverlayMenuRequested;
     public event EventHandler? FullscreenToggleRequested;
     public event EventHandler<bool>? SliderDragStateChanged;
+    public event EventHandler<SeekHoverState>? SeekHoverStateChanged;
 
     public double? GetSeekBarTopIn(Visual relativeTo)
     {
         return SeekSlider.TranslatePoint(new Point(0, 0), relativeTo)?.Y;
+    }
+
+    public Point? GetSeekBarOriginIn(Visual relativeTo)
+    {
+        return SeekSlider.TranslatePoint(new Point(0, 0), relativeTo);
     }
 
     public void UpdateTransportIcons(bool isPlaying, bool isMuted, double volume, bool isFullscreen)
@@ -66,23 +72,7 @@ public sealed partial class AvioPlaybackIsland : UserControl
 
     private void OnSeekHoverStateChanged(object? sender, SeekHoverState state)
     {
-        if (!state.IsVisible || string.IsNullOrEmpty(state.Label))
-        {
-            SeekHoverTooltip.IsVisible = false;
-            return;
-        }
-
-        SeekHoverTooltipText.Text = state.Label;
-        SeekHoverTooltip.IsVisible = true;
-        SeekHoverTooltip.Measure(Size.Infinity);
-
-        double tooltipWidth = SeekHoverTooltip.DesiredSize.Width;
-        double sliderWidth = SeekSlider.Bounds.Width;
-        double maxLeft = Math.Max(0.0, sliderWidth - tooltipWidth);
-        double left = Math.Clamp(state.AnchorX - (tooltipWidth / 2.0), 0.0, maxLeft);
-
-        Canvas.SetLeft(SeekHoverTooltip, left);
-        Canvas.SetBottom(SeekHoverTooltip, 2.0);
+        SeekHoverStateChanged?.Invoke(this, state);
     }
 
     private void OnVolumePillPointerEntered(object? sender, PointerEventArgs e)

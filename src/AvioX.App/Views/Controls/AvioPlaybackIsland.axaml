@@ -6,34 +6,12 @@
              x:DataType="vm:MainWindowViewModel"
              UseLayoutRounding="True"
              ClipToBounds="False">
-  <Grid RowDefinitions="28,Auto,Auto"
+  <Grid RowDefinitions="Auto,Auto"
         RowSpacing="6"
         ClipToBounds="False">
-    <!-- Row 0: Unclipped Floating Hover Timestamp Pill -->
-    <Canvas x:Name="SeekTooltipCanvas"
-            Grid.Row="0"
-            Height="28"
-            IsHitTestVisible="False"
-            ClipToBounds="False">
-      <Border x:Name="SeekHoverTooltip"
-              IsVisible="False"
-              Background="{DynamicResource PopupSurfaceBrush}"
-              BorderBrush="{DynamicResource BorderHairlineBrush}"
-              BorderThickness="1"
-              CornerRadius="8"
-              BoxShadow="{StaticResource ElevationPopover}"
-              Padding="8,3">
-        <TextBlock x:Name="SeekHoverTooltipText"
-                   Classes="tnum"
-                   FontSize="{StaticResource FontSizeXs}"
-                   FontWeight="Medium"
-                   Foreground="{DynamicResource TextPrimaryBrush}" />
-      </Border>
-    </Canvas>
-
-    <!-- Row 1: Detached Full-Width Floating Progress Bar -->
+    <!-- Row 0: Detached Full-Width Floating Progress Bar -->
     <controls:AvioSeekSlider x:Name="SeekSlider"
-                             Grid.Row="1"
+                             Grid.Row="0"
                              PositionSeconds="{Binding PositionSeconds}"
                              DurationSeconds="{Binding DurationSeconds}"
                              Chapters="{Binding Chapters}"
@@ -41,8 +19,8 @@
                              LoopPointASeconds="{Binding LoopPointASeconds}"
                              LoopPointBSeconds="{Binding LoopPointBSeconds}" />
 
-    <!-- Row 2: Modular Monochrome Cinema Glass Pills (44px height) -->
-    <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto">
+    <!-- Row 1: Modular Monochrome Cinema Glass Pills (44px height) -->
+    <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto">
       <!-- Left Cluster (spaced by 8px) -->
       <StackPanel Grid.Column="0"
                   Orientation="Horizontal"

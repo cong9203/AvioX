@@ -120,6 +120,10 @@ public sealed partial class MainWindow : Window, IDisposable
     private MpvVideoView? _glVideoView;
     private MpvD3D11VideoView? _d3d11VideoView;
     private bool _fallbackToAngleCompleted;
+    private WriteableBitmap? _seekPreviewBitmap;
+    private SeekHoverState _lastSeekHoverState;
+    private int _lastDisplayedThumbnailBucket = -1;
+    private string? _lastDisplayedThumbnailMediaPath;
 
     public MainWindow()
     {
@@ -244,6 +248,10 @@ public sealed partial class MainWindow : Window, IDisposable
         viewModel.SubtitleStateChanged += OnViewModelSubtitleStateChanged;
         viewModel.AutoHide.VisibilityChanged += OnAutoHideVisibilityChanged;
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        if (viewModel.ThumbnailProvider is not null)
+        {
+            viewModel.ThumbnailProvider.ThumbnailReady += OnThumbnailReady;
+        }
         ipcService.ArgumentsReceived += OnIpcArgumentsReceived;
 
         if (_smtcService is not null)
@@ -517,6 +525,7 @@ public sealed partial class MainWindow : Window, IDisposable
         }
 
         _tooltipController.Dispose();
+        DisposeSeekPreviewBitmap();
 
         ActualThemeVariantChanged -= OnWindowThemeVariantChanged;
         Deactivated -= OnWindowDeactivated;
@@ -556,6 +565,10 @@ public sealed partial class MainWindow : Window, IDisposable
 
         if (_viewModel is not null)
         {
+            if (_viewModel.ThumbnailProvider is not null)
+            {
+                _viewModel.ThumbnailProvider.ThumbnailReady -= OnThumbnailReady;
+            }
             _viewModel.VideoSizeAvailable -= OnVideoSizeAvailable;
             _viewModel.TransportIconsInvalidated -= OnTransportIconsInvalidated;
             _viewModel.TransportStateChanged -= OnTransportStateChanged;
@@ -930,6 +943,7 @@ public sealed partial class MainWindow : Window, IDisposable
                 _viewModel.AutoHide.IsDraggingSlider = dragging;
             }
         };
+        PlaybackIsland.SeekHoverStateChanged += OnSeekHoverStateChanged;
 
         PlaylistDrawer.CloseRequested += (_, _) =>
         {
@@ -1643,6 +1657,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private void OnWindowDeactivated(object? sender, EventArgs e)
     {
         CancelHoldSpeedBoost();
+        HideSeekPreviewPopup();
     }
 
     private void OnVideoPointerPressed(object? sender, PointerPressedEventArgs e)
@@ -1914,6 +1929,7 @@ public sealed partial class MainWindow : Window, IDisposable
         else
         {
             _tooltipController.Hide();
+            HideSeekPreviewPopup();
             TitleBarIsland.IsHitTestVisible = false;
             PlaybackIsland.IsHitTestVisible = false;
 
@@ -2038,6 +2054,256 @@ public sealed partial class MainWindow : Window, IDisposable
         }
 
         RequestAnimationFrame(Step);
+    }
+
+    private void OnSeekHoverStateChanged(object? sender, SeekHoverState state)
+    {
+        _lastSeekHoverState = state;
+        if (!state.IsVisible || _viewModel is null || !_viewModel.AreControlsVisible || !_viewModel.IsPlaybackIslandVisible)
+        {
+            HideSeekPreviewPopup();
+            return;
+        }
+
+        UpdateSeekPreviewPopup(state);
+    }
+
+    private void UpdateSeekPreviewPopup(SeekHoverState state)
+    {
+        if (_viewModel is null || !state.IsVisible || string.IsNullOrEmpty(state.Label))
+        {
+            HideSeekPreviewPopup();
+            return;
+        }
+
+        Point? seekOrigin = PlaybackIsland.GetSeekBarOriginIn(RootGrid);
+        double viewportWidth = RootGrid.Bounds.Width;
+        double viewportHeight = RootGrid.Bounds.Height;
+        if (seekOrigin is null || viewportWidth <= 0.0 || viewportHeight <= 0.0)
+        {
+            HideSeekPreviewPopup();
+            return;
+        }
+
+        double anchorInRootX = seekOrigin.Value.X + state.AnchorX;
+        double seekTopInRootY = seekOrigin.Value.Y;
+
+        bool useThumbnailCard = _viewModel.SeekbarThumbnailPreview &&
+                                _viewModel.HasVideoTrack &&
+                                _viewModel.ThumbnailProvider is not null &&
+                                !string.IsNullOrWhiteSpace(_viewModel.CurrentLocalFilePath);
+
+        if (!useThumbnailCard)
+        {
+            SeekPreviewCard.IsVisible = false;
+            SeekPreviewCompactText.Text = state.Label;
+            SeekPreviewCompactPill.IsVisible = true;
+            SeekPreviewCompactPill.Measure(Size.Infinity);
+
+            Size pillSize = SeekPreviewCompactPill.DesiredSize;
+            double left = ThumbnailLayoutCalculator.CalculatePopupLeft(
+                anchorInRootX,
+                pillSize.Width,
+                viewportWidth,
+                edgeMargin: 8.0);
+            double top = ComputeSeekPreviewTop(seekTopInRootY, pillSize.Height, left, pillSize.Width);
+
+            Canvas.SetLeft(SeekPreviewCompactPill, left);
+            Canvas.SetTop(SeekPreviewCompactPill, top);
+            return;
+        }
+
+        SeekPreviewCompactPill.IsVisible = false;
+
+        ThumbnailDisplaySize thumbSize = _viewModel.GetThumbnailDisplaySize();
+        SeekPreviewImageHost.Width = thumbSize.Width;
+        SeekPreviewImageHost.Height = thumbSize.Height;
+        SeekPreviewMetadataHost.MaxWidth = thumbSize.Width;
+
+        // Always update timestamp and chapter immediately on every pointer move (never blocked on decode).
+        SeekPreviewTimestampText.Text = string.IsNullOrEmpty(state.TimestampText)
+            ? state.Label
+            : state.TimestampText;
+        bool hasChapter = !string.IsNullOrWhiteSpace(state.ChapterTitle);
+        SeekPreviewChapterText.Text = hasChapter ? state.ChapterTitle : string.Empty;
+        SeekPreviewChapterText.IsVisible = hasChapter;
+
+        IThumbnailProvider provider = _viewModel.ThumbnailProvider!;
+        string? mediaPath = _viewModel.CurrentLocalFilePath;
+        if (!string.Equals(_lastDisplayedThumbnailMediaPath, mediaPath, StringComparison.OrdinalIgnoreCase))
+        {
+            _lastDisplayedThumbnailMediaPath = mediaPath;
+            _lastDisplayedThumbnailBucket = -1;
+            SeekPreviewImage.IsVisible = false;
+        }
+
+        ThumbnailBucket bucket = ThumbnailBucketQuantizer.Quantize(state.HoverSeconds, _viewModel.DurationSeconds);
+        if (provider.TryGetCached(state.HoverSeconds, out ThumbnailFrame? cachedFrame) && cachedFrame is not null)
+        {
+            if (_lastDisplayedThumbnailBucket != bucket.Index || !SeekPreviewImage.IsVisible)
+            {
+                ApplyThumbnailFrameToBitmap(cachedFrame);
+                _lastDisplayedThumbnailBucket = bucket.Index;
+            }
+        }
+        else
+        {
+            if (!SeekPreviewImage.IsVisible &&
+                provider.TryGetNearestCached(state.HoverSeconds, out ThumbnailFrame? nearestFrame) &&
+                nearestFrame is not null)
+            {
+                ApplyThumbnailFrameToBitmap(nearestFrame);
+            }
+
+            provider.RequestThumbnail(state.HoverSeconds);
+        }
+
+        SeekPreviewCard.IsVisible = true;
+        SeekPreviewCard.Measure(Size.Infinity);
+
+        Size cardSize = SeekPreviewCard.DesiredSize;
+        double cardLeft = ThumbnailLayoutCalculator.CalculatePopupLeft(
+            anchorInRootX,
+            cardSize.Width,
+            viewportWidth,
+            edgeMargin: 8.0);
+        double cardTop = ComputeSeekPreviewTop(seekTopInRootY, cardSize.Height, cardLeft, cardSize.Width);
+
+        Canvas.SetLeft(SeekPreviewCard, cardLeft);
+        Canvas.SetTop(SeekPreviewCard, cardTop);
+    }
+
+    private double ComputeSeekPreviewTop(double seekTopInRootY, double popupHeight, double popupLeft, double popupWidth)
+    {
+        const double gapAboveSeekBar = 8.0;
+        const double topEdgeMargin = 8.0;
+
+        double top = seekTopInRootY - gapAboveSeekBar - popupHeight;
+
+        // Avoid colliding with ResumePromptPill if visible and horizontally overlapping.
+        if (ResumePromptPill.IsVisible && ResumePromptPill.Opacity > 0.01 && ResumePromptPill.Bounds.Height > 0.0)
+        {
+            Point? resumeOrigin = ResumePromptPill.TranslatePoint(new Point(0, 0), RootGrid);
+            if (resumeOrigin is not null)
+            {
+                double resumeLeft = resumeOrigin.Value.X;
+                double resumeRight = resumeLeft + ResumePromptPill.Bounds.Width;
+                double popupRight = popupLeft + popupWidth;
+                bool horizontallyOverlaps = popupLeft < resumeRight + 6.0 && popupRight > resumeLeft - 6.0;
+                if (horizontallyOverlaps)
+                {
+                    double liftedTop = resumeOrigin.Value.Y - 8.0 - popupHeight;
+                    top = Math.Min(top, liftedTop);
+                }
+            }
+        }
+
+        return Math.Max(topEdgeMargin, top);
+    }
+
+    private void OnThumbnailReady(object? sender, ThumbnailReadyEventArgs e)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_disposed ||
+                _viewModel is null ||
+                !_lastSeekHoverState.IsVisible ||
+                !SeekPreviewCard.IsVisible)
+            {
+                return;
+            }
+
+            if (!string.Equals(_viewModel.CurrentLocalFilePath, e.MediaPath, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            ThumbnailBucket hoveredBucket = ThumbnailBucketQuantizer.Quantize(
+                _lastSeekHoverState.HoverSeconds,
+                _viewModel.DurationSeconds);
+
+            if (hoveredBucket.Index == e.BucketIndex || !SeekPreviewImage.IsVisible)
+            {
+                ApplyThumbnailFrameToBitmap(e.Frame);
+                _lastDisplayedThumbnailMediaPath = e.MediaPath;
+                _lastDisplayedThumbnailBucket = e.BucketIndex;
+            }
+        }, DispatcherPriority.Render);
+    }
+
+    private unsafe void ApplyThumbnailFrameToBitmap(ThumbnailFrame frame)
+    {
+        if (frame.Width <= 0 || frame.Height <= 0 || frame.BgraPixels.Length < frame.Stride * frame.Height)
+        {
+            return;
+        }
+
+        bool needsNewBitmap = _seekPreviewBitmap is null ||
+                              _seekPreviewBitmap.PixelSize.Width != frame.Width ||
+                              _seekPreviewBitmap.PixelSize.Height != frame.Height;
+
+        WriteableBitmap targetBitmap = needsNewBitmap
+            ? new WriteableBitmap(
+                new PixelSize(frame.Width, frame.Height),
+                new Vector(96.0, 96.0),
+                PixelFormat.Bgra8888,
+                AlphaFormat.Opaque)
+            : _seekPreviewBitmap!;
+
+        using (ILockedFramebuffer fb = targetBitmap.Lock())
+        {
+            int copyBytesPerRow = Math.Min(frame.Stride, fb.RowBytes);
+            int rows = Math.Min(frame.Height, fb.Size.Height);
+            fixed (byte* srcBase = frame.BgraPixels)
+            {
+                byte* dstBase = (byte*)fb.Address;
+                for (int y = 0; y < rows; y++)
+                {
+                    Buffer.MemoryCopy(
+                        srcBase + (y * frame.Stride),
+                        dstBase + (y * fb.RowBytes),
+                        fb.RowBytes,
+                        copyBytesPerRow);
+                }
+            }
+        }
+
+        if (needsNewBitmap)
+        {
+            WriteableBitmap? previous = _seekPreviewBitmap;
+            _seekPreviewBitmap = targetBitmap;
+            // Swap Image.Source BEFORE disposing the previous WriteableBitmap to avoid render-thread UAF.
+            SeekPreviewImage.Source = targetBitmap;
+            previous?.Dispose();
+        }
+        else
+        {
+            SeekPreviewImage.InvalidateVisual();
+        }
+
+        SeekPreviewImage.IsVisible = true;
+    }
+
+    private void HideSeekPreviewPopup()
+    {
+        _lastSeekHoverState = default;
+        SeekPreviewCard.IsVisible = false;
+        SeekPreviewCompactPill.IsVisible = false;
+    }
+
+    private void DisposeSeekPreviewBitmap()
+    {
+        SeekPreviewImage.Source = null;
+        SeekPreviewImage.IsVisible = false;
+        _seekPreviewBitmap?.Dispose();
+        _seekPreviewBitmap = null;
+        _lastDisplayedThumbnailBucket = -1;
+        _lastDisplayedThumbnailMediaPath = null;
     }
 
     private void OnTransportIconsInvalidated(object? sender, EventArgs e)
@@ -4113,6 +4379,18 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             PlaybackIsland.IsVisible = _viewModel.IsPlaybackIslandVisible &&
                                        (_viewModel.AreControlsVisible || PlaybackIsland.Opacity > 0.001);
+            if (!_viewModel.IsPlaybackIslandVisible)
+            {
+                HideSeekPreviewPopup();
+            }
+        }
+        else if (e.PropertyName is nameof(MainWindowViewModel.SeekbarThumbnailPreview) or
+                 nameof(MainWindowViewModel.HasVideoTrack))
+        {
+            if (_lastSeekHoverState.IsVisible)
+            {
+                UpdateSeekPreviewPopup(_lastSeekHoverState);
+            }
         }
         else if (e.PropertyName == nameof(MainWindowViewModel.IsResumePromptVisible))
         {

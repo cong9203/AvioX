@@ -51,6 +51,35 @@ public static class MpvOptionBuilder
         return forward ? ["frame-step"] : ["frame-back-step"];
     }
 
+    public static IReadOnlyDictionary<string, string> BuildThumbnailOptions()
+    {
+        return new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["vo"] = "libmpv",
+            ["hwdec"] = "no",
+            ["aid"] = "no",
+            ["sid"] = "no",
+            ["vid"] = "auto",
+            ["pause"] = "yes",
+            ["keep-open"] = "yes",
+            ["hr-seek"] = "no",
+            ["cache"] = "no",
+            ["osc"] = "no",
+            ["osd-level"] = "0",
+            ["idle"] = "yes",
+            ["load-scripts"] = "no",
+            ["config"] = "no",
+            ["ytdl"] = "no",
+            ["sws-fast"] = "yes",
+            ["demuxer-max-bytes"] = "4MiB",
+            ["demuxer-max-back-bytes"] = "1MiB",
+            ["sub-auto"] = "no",
+            ["audio-file-auto"] = "no",
+            ["terminal"] = "no",
+            ["msg-level"] = "all=no"
+        };
+    }
+
     public static IReadOnlyDictionary<string, string> BuildInitialOptions(AppSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);

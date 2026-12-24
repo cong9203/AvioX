@@ -77,6 +77,7 @@ public sealed partial class App : Application
             new MpvMediaEngine(sp.GetRequiredService<ISettingsStore>(), ActiveRenderingBackend));
         services.AddSingleton<IMediaEngine>(sp => sp.GetRequiredService<MpvMediaEngine>());
         services.AddSingleton<IMpvRenderHost>(sp => sp.GetRequiredService<MpvMediaEngine>());
+        services.AddSingleton<IThumbnailProvider, MpvThumbnailProvider>();
         services.AddSingleton<MainWindowViewModel>();
         services.AddTransient<SettingsViewModel>();
         services.AddSingleton<Func<SettingsViewModel>>(sp => () => sp.GetRequiredService<SettingsViewModel>());

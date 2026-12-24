@@ -5,6 +5,18 @@ All notable changes to **AvioX** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-24
+
+### Added
+- **Windows 11 Integration:** Added System Media Transport Controls (SMTC) for hardware media keys and Windows flyout integration, HiDPI theme-aware Taskbar Thumbnail Toolbar controls (`Previous`, `Play/Pause`, `Next`), and **Smart Auto-Pause** on Windows lock (`Win+L`) or active audio output disconnect.
+- **Seekbar Thumbnail Preview:** Added live video frame previews when hovering over the seekbar, powered by a dedicated background `libmpv` software-decoding worker with a bounded LRU cache, rotation-aware aspect sizing, chapter titles, and a **Seekbar Thumbnail Preview** toggle in **Settings → General → Playback**.
+- **Playback, Navigation & Seeking:** Added Hold-to-`2×` speed gesture (press and hold on the video canvas), `0`–`9` percentage jump shortcuts, `.`/`,` frame-by-frame stepping, persistent Volume / Mute / Volume Boost state across sessions, and a **Smart Resume** prompt (`Off` | `Ask` | `Auto`) with a non-intrusive Liquid Glass pill.
+- **Video Transforms & Subtitles:** Added `Rotate 90°`, Horizontal Flip, Aspect Ratio (`Auto` / `16:9` / `4:3` / `21:9`), and Zoom (`Fit` / `Fill`) controls in the Tune popover; drag-and-drop external subtitle loading, Dual Subtitles, Subtitle (`±0.1s`) and Audio (`±50ms`) sync delay controls, 1-key subtitle visibility toggle (`V`), and HUD-aware Subtitle Auto-Lift.
+
+### Changed
+- Unified the HUD Tune and Subtitle popovers into fixed-size 3-tab icon-only layouts with restored smooth switch animations and tactile hover/pressed states on stepper and reset buttons.
+- Refined segmented pills with a clean iOS/macOS-inspired subtly lifted monochrome style and added a Zero-Theme monochrome dropdown (`ComboBox`) with in-window overlay positioning and scroll isolation.
+
 ## [0.3.2] - 2026-12-24
 
 ### Changed

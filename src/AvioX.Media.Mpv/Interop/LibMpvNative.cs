@@ -10,6 +10,8 @@ internal static unsafe partial class LibMpvNative
 
     public const string D3D11ApiType = "d3d11";
 
+    public const string SwApiType = "sw";
+
     public const ulong MinimumD3D11ClientApiVersion = (2UL << 16) | 6UL;
 
     [LibraryImport(LibraryName, EntryPoint = "mpv_client_api_version")]

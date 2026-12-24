@@ -12,6 +12,7 @@ public interface IMediaEngine : IAsyncDisposable
     bool IsMuted { get; }
     double Speed { get; }
     (int Width, int Height) VideoSize { get; }
+    (int Width, int Height) VideoDisplaySize => VideoSize;
     int VideoWidth { get; }
     int VideoHeight { get; }
     bool IsHdrContent { get; }

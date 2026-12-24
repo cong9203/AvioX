@@ -41,6 +41,8 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
     private bool _isMuted;
     private double _speed = 1.0;
     private (int Width, int Height) _videoSize = (0, 0);
+    private (int Width, int Height) _videoDisplaySize = (0, 0);
+    private int _videoRotation;
     private string? _videoGamma;
     private string? _videoPrimaries;
     private double _videoSigPeak;
@@ -96,6 +98,21 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
     public double Speed => _speed;
 
     public (int Width, int Height) VideoSize => _videoSize;
+
+    public (int Width, int Height) VideoDisplaySize
+    {
+        get
+        {
+            (int dw, int dh) = _videoDisplaySize;
+            if (dw > 0 && dh > 0)
+            {
+                return (dw, dh);
+            }
+
+            (int w, int h) = _videoSize;
+            return AvioX.Core.Controllers.ThumbnailLayoutCalculator.ApplyRotation(w, h, _videoRotation);
+        }
+    }
 
     public int VideoWidth => _videoSize.Width;
 
@@ -1158,6 +1175,9 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
         _ = LibMpvNative.ObserveProperty(ctx, 16, "video-params/primaries", MpvFormat.String);
         _ = LibMpvNative.ObserveProperty(ctx, 17, "video-params/sig-peak", MpvFormat.Double);
         _ = LibMpvNative.ObserveProperty(ctx, 18, "sub-visibility", MpvFormat.Flag);
+        _ = LibMpvNative.ObserveProperty(ctx, 19, "dwidth", MpvFormat.Int64);
+        _ = LibMpvNative.ObserveProperty(ctx, 20, "dheight", MpvFormat.Int64);
+        _ = LibMpvNative.ObserveProperty(ctx, 21, "video-params/rotate", MpvFormat.Int64);
     }
 
     private void EventLoop(object? state)
@@ -1354,6 +1374,34 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
                 UpdateVideoSize(_videoSize.Width, newHeight);
                 break;
 
+            case "dwidth":
+                int newDisplayWidth = prop.Format == MpvFormat.Int64 && prop.Data != nint.Zero
+                    ? (int)*(long*)prop.Data
+                    : 0;
+                UpdateVideoDisplaySize(newDisplayWidth, _videoDisplaySize.Height);
+                break;
+
+            case "dheight":
+                int newDisplayHeight = prop.Format == MpvFormat.Int64 && prop.Data != nint.Zero
+                    ? (int)*(long*)prop.Data
+                    : 0;
+                UpdateVideoDisplaySize(_videoDisplaySize.Width, newDisplayHeight);
+                break;
+
+            case "video-params/rotate":
+                int newRotation = prop.Format == MpvFormat.Int64 && prop.Data != nint.Zero
+                    ? (int)*(long*)prop.Data
+                    : 0;
+                if (_videoRotation != newRotation)
+                {
+                    _videoRotation = newRotation;
+                    if (!_shuttingDown && !_disposing)
+                    {
+                        VideoInfoChanged?.Invoke(this, EventArgs.Empty);
+                    }
+                }
+                break;
+
             case "video-params/gamma":
                 string? gamma = prop.Format == MpvFormat.String && prop.Data != nint.Zero
                     ? Marshal.PtrToStringUTF8(*(nint*)prop.Data)
@@ -1474,10 +1522,31 @@ public sealed unsafe class MpvMediaEngine : IMediaEngine, IMpvRenderHost
         }
     }
 
+    private void UpdateVideoDisplaySize(int width, int height)
+    {
+        if (width == _videoDisplaySize.Width && height == _videoDisplaySize.Height)
+        {
+            return;
+        }
+
+        _videoDisplaySize = (width, height);
+        if (!_shuttingDown && !_disposing)
+        {
+            VideoInfoChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
     private void ResetVideoMetadata()
     {
-        bool changed = _videoSize.Width != 0 || _videoSize.Height != 0 || _isHdrContent;
+        bool changed = _videoSize.Width != 0 ||
+                       _videoSize.Height != 0 ||
+                       _videoDisplaySize.Width != 0 ||
+                       _videoDisplaySize.Height != 0 ||
+                       _videoRotation != 0 ||
+                       _isHdrContent;
         _videoSize = (0, 0);
+        _videoDisplaySize = (0, 0);
+        _videoRotation = 0;
         _videoGamma = null;
         _videoPrimaries = null;
         _videoSigPeak = 0.0;

@@ -62,6 +62,10 @@ internal enum MpvRenderParamType
     NextFrameInfo = 11,
     BlockForTargetTime = 12,
     SkipRendering = 13,
+    SwSize = 17,
+    SwFormat = 18,
+    SwStride = 19,
+    SwPointer = 20,
     D3D11InitParams = 21,
     D3D11Fbo = 22
 }

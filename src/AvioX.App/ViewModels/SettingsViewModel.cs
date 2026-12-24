@@ -52,7 +52,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private int _downloadProgressPercent;
 
-    // Playback (6)
+    // Playback (7)
     [ObservableProperty]
     private ResumePlaybackMode _resumePlayback = ResumePlaybackMode.Ask;
 
@@ -70,6 +70,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private bool _smartAutoPause = true;
+
+    [ObservableProperty]
+    private bool _seekbarThumbnailPreview = true;
 
     // Video & Audio (6)
     [ObservableProperty]
@@ -151,7 +154,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
         string? version = Assembly.GetExecutingAssembly()
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-        AppVersion = string.IsNullOrWhiteSpace(version) ? "0.3.2" : version.Split('+')[0];
+        AppVersion = string.IsNullOrWhiteSpace(version) ? "0.4.0" : version.Split('+')[0];
 
         Version? avaloniaVersion = typeof(Application).Assembly.GetName().Version;
         AvaloniaBadgeLabel = avaloniaVersion is not null
@@ -330,6 +333,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             EndOfPlaybackAction = EndOfPlaybackAction,
             PauseOnMinimize = PauseOnMinimize,
             SmartAutoPause = SmartAutoPause,
+            SeekbarThumbnailPreview = SeekbarThumbnailPreview,
             RenderingBackend = current.RenderingBackend,
             HardwareDecodingMode = HardwareDecodingMode,
             HdrToneMapping = HdrToneMapping,
@@ -466,6 +470,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             EndOfPlaybackAction = normalized.EndOfPlaybackAction;
             PauseOnMinimize = normalized.PauseOnMinimize;
             SmartAutoPause = normalized.SmartAutoPause;
+            SeekbarThumbnailPreview = normalized.SeekbarThumbnailPreview;
 
             HardwareDecodingMode = normalized.HardwareDecodingMode;
             HdrToneMapping = normalized.HdrToneMapping;
@@ -550,6 +555,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     partial void OnAutoLoadFolderToPlaylistChanged(bool value) => PersistIfInteractive();
     partial void OnPauseOnMinimizeChanged(bool value) => PersistIfInteractive();
     partial void OnSmartAutoPauseChanged(bool value) => PersistIfInteractive();
+    partial void OnSeekbarThumbnailPreviewChanged(bool value) => PersistIfInteractive();
 
     partial void OnWindowResizeBehaviorChanged(WindowResizeBehavior value)
     {

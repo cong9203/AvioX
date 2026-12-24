@@ -316,6 +316,22 @@
 
                         <Border Height="1" Margin="16,0" Background="{DynamicResource BorderSubtleBrush}" />
 
+                        <!-- Seekbar Thumbnail Preview -->
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="16,11">
+                          <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                            <TextBlock Text="Seekbar Thumbnail Preview" Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock Text="Show video frame preview when hovering the seekbar"
+                                       FontSize="{StaticResource FontSizeXs}"
+                                       Foreground="{DynamicResource TextMutedBrush}" />
+                          </StackPanel>
+                          <ToggleButton Grid.Column="1"
+                                        Classes="switch"
+                                        VerticalAlignment="Center"
+                                        IsChecked="{Binding SeekbarThumbnailPreview}" />
+                        </Grid>
+
+                        <Border Height="1" Margin="16,0" Background="{DynamicResource BorderSubtleBrush}" />
+
                         <!-- When Video Ends -->
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="16,10">
                           <TextBlock Grid.Column="0"

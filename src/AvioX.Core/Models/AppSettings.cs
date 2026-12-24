@@ -16,13 +16,14 @@ public sealed record AppSettings
     public const int MaxSubtitlePosition = 110;
     public const int DefaultSubtitlePosition = 100;
 
-    // Playback (6)
+    // Playback (7)
     public ResumePlaybackMode ResumePlayback { get; init; } = ResumePlaybackMode.Ask;
     public bool AutoLoadFolderToPlaylist { get; init; } = true;
     public int SeekStepSeconds { get; init; } = 5;
     public EndOfPlaybackAction EndOfPlaybackAction { get; init; } = EndOfPlaybackAction.PlayNext;
     public bool PauseOnMinimize { get; init; } = true;
     public bool SmartAutoPause { get; init; } = true;
+    public bool SeekbarThumbnailPreview { get; init; } = true;
 
     // Video & Audio (9)
     public RenderingBackend RenderingBackend { get; init; } = RenderingBackend.D3D11;

@@ -8,7 +8,13 @@ using AvioX.Core.Models;
 
 namespace AvioX.App.DesignSystem.Controls;
 
-public readonly record struct SeekHoverState(bool IsVisible, string Label, double AnchorX);
+public readonly record struct SeekHoverState(
+    bool IsVisible,
+    string Label,
+    double AnchorX,
+    double HoverSeconds = 0.0,
+    string TimestampText = "",
+    string? ChapterTitle = null);
 
 public sealed partial class AvioSeekSlider : Control
 {
@@ -333,7 +339,7 @@ public sealed partial class AvioSeekSlider : Control
             ? trackLeft + (trackWidth * Math.Clamp(_dragSeconds / duration, 0.0, 1.0))
             : Math.Clamp(_hoverX, trackLeft, trackLeft + trackWidth);
 
-        HoverStateChanged?.Invoke(this, new SeekHoverState(true, label, anchorX));
+        HoverStateChanged?.Invoke(this, new SeekHoverState(true, label, anchorX, targetSec, timeText, chapterTitle));
     }
 
     private double PointToSeconds(double x)

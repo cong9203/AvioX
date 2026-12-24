@@ -344,6 +344,78 @@
       </StackPanel>
     </dsControls:GlassSurface>
 
+    <!-- Unclipped Monochrome Cinema Seekbar Preview Overlay (Zero hit-test interference; above ResumePromptPill) -->
+    <Canvas x:Name="SeekPreviewOverlayCanvas"
+            IsHitTestVisible="False"
+            ClipToBounds="True">
+      <!-- Rich Thumbnail Preview Card (shown when SeekbarThumbnailPreview=true and video track active) -->
+      <Border x:Name="SeekPreviewCard"
+              IsVisible="False"
+              IsHitTestVisible="False"
+              Background="{DynamicResource PopupSurfaceBrush}"
+              BorderBrush="{DynamicResource BorderHairlineBrush}"
+              BorderThickness="1"
+              CornerRadius="10"
+              BoxShadow="{StaticResource ElevationPopover}"
+              Padding="4">
+        <StackPanel Spacing="5"
+                    IsHitTestVisible="False">
+          <Border x:Name="SeekPreviewImageHost"
+                  Width="192"
+                  Height="108"
+                  CornerRadius="7"
+                  Background="#FF0D0D0F"
+                  BorderBrush="{DynamicResource BorderSubtleBrush}"
+                  BorderThickness="1"
+                  ClipToBounds="True"
+                  IsHitTestVisible="False">
+            <Image x:Name="SeekPreviewImage"
+                   Stretch="UniformToFill"
+                   RenderOptions.BitmapInterpolationMode="HighQuality"
+                   IsVisible="False"
+                   IsHitTestVisible="False" />
+          </Border>
+          <StackPanel x:Name="SeekPreviewMetadataHost"
+                      Spacing="1"
+                      Margin="4,0,4,2"
+                      MaxWidth="192"
+                      HorizontalAlignment="Center"
+                      IsHitTestVisible="False">
+            <TextBlock x:Name="SeekPreviewTimestampText"
+                       Classes="tnum"
+                       FontSize="{StaticResource FontSizeXs}"
+                       FontWeight="SemiBold"
+                       HorizontalAlignment="Center"
+                       Foreground="{DynamicResource TextPrimaryBrush}" />
+            <TextBlock x:Name="SeekPreviewChapterText"
+                       IsVisible="False"
+                       FontSize="11"
+                       HorizontalAlignment="Center"
+                       TextTrimming="CharacterEllipsis"
+                       MaxLines="1"
+                       Foreground="{DynamicResource TextSecondaryBrush}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- Compact Timestamp-Only Fallback Pill (shown when thumbnail preview is disabled or audio-only) -->
+      <Border x:Name="SeekPreviewCompactPill"
+              IsVisible="False"
+              IsHitTestVisible="False"
+              Background="{DynamicResource PopupSurfaceBrush}"
+              BorderBrush="{DynamicResource BorderHairlineBrush}"
+              BorderThickness="1"
+              CornerRadius="8"
+              BoxShadow="{StaticResource ElevationPopover}"
+              Padding="8,3">
+        <TextBlock x:Name="SeekPreviewCompactText"
+                   Classes="tnum"
+                   FontSize="{StaticResource FontSizeXs}"
+                   FontWeight="Medium"
+                   Foreground="{DynamicResource TextPrimaryBrush}" />
+      </Border>
+    </Canvas>
+
     <!-- Lazy Host for In-App Monochrome Settings Modal Overlay (instantiated on first open for fast startup) -->
     <Panel x:Name="SettingsOverlayHost" />
 

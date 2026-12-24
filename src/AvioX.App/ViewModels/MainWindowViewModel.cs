@@ -27,6 +27,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly IPlaylistService _playlistService;
     private readonly IResumeStore _resumeStore;
     private readonly IUpdateService? _updateService;
+    private readonly IThumbnailProvider? _thumbnailProvider;
     private readonly TimeProvider _timeProvider;
     private readonly AutoHideController _autoHideController;
     private readonly ResumePromptController _resumePromptController;
@@ -157,6 +158,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool _showChapterMarkers = true;
 
     [ObservableProperty]
+    private bool _seekbarThumbnailPreview = true;
+
+    [ObservableProperty]
+    private int _videoDisplayWidth;
+
+    [ObservableProperty]
+    private int _videoDisplayHeight;
+
+    [ObservableProperty]
     private bool _showSpeedBadge = true;
 
     [ObservableProperty]
@@ -267,13 +277,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         IPlaylistService playlistService,
         IResumeStore resumeStore,
         IUpdateService? updateService = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IThumbnailProvider? thumbnailProvider = null)
     {
         _settingsStore = settingsStore;
         _mediaEngine = mediaEngine;
         _playlistService = playlistService;
         _resumeStore = resumeStore;
         _updateService = updateService;
+        _thumbnailProvider = thumbnailProvider;
         _timeProvider = timeProvider ?? TimeProvider.System;
 
         AppSettings settings = _settingsStore.Current.Normalize();
@@ -290,6 +302,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _activeSubtitleScalePercent = settings.SubtitleFontScalePercent;
         _activeSubtitlePosition = AppSettings.DefaultSubtitlePosition;
         _showChapterMarkers = settings.ShowChapterMarkers;
+        _seekbarThumbnailPreview = settings.SeekbarThumbnailPreview;
         _showSpeedBadge = settings.ShowSpeedBadge;
         _showResolutionBadge = settings.ShowResolutionBadge;
         _showHdrBadge = settings.ShowHdrBadge;
@@ -341,6 +354,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public AutoHideController AutoHide => _autoHideController;
 
     public ResumePromptController ResumePrompt => _resumePromptController;
+
+    public IThumbnailProvider? ThumbnailProvider => _thumbnailProvider;
+
+    public bool HasVideoTrack => HasActiveMedia && VideoDisplayWidth > 0 && VideoDisplayHeight > 0;
+
+    public ThumbnailDisplaySize GetThumbnailDisplaySize()
+    {
+        return ThumbnailLayoutCalculator.CalculateDisplaySize(VideoDisplayWidth, VideoDisplayHeight);
+    }
 
     public string? CurrentLocalFilePath =>
         _mediaEngine.CurrentSource is LocalFileSource localFile ? localFile.FilePath : null;
@@ -1587,6 +1609,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _pendingExternalSubtitlesAfterLoad = null;
         _pendingExternalSubtitlesGeneration = -1;
         _resumePromptController.NotifyMediaChanged();
+        _thumbnailProvider?.ClearMedia();
         _ = Interlocked.Increment(ref _loadGeneration);
         _lastResumeSaveUtc = DateTimeOffset.UtcNow;
 
@@ -1647,6 +1670,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _pendingExternalSubtitlesAfterLoad = null;
         _pendingExternalSubtitlesGeneration = -1;
         _resumePromptController.NotifyMediaChanged();
+        _thumbnailProvider?.ClearMedia();
         _videoSubtitleScaleOverride = null;
         _videoSubtitlePositionOverride = null;
         SyncActiveSubtitleAppearanceProperties();
@@ -1717,6 +1741,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             SyncActiveSubtitleAppearanceProperties();
 
             ShowChapterMarkers = normalized.ShowChapterMarkers;
+            SeekbarThumbnailPreview = normalized.SeekbarThumbnailPreview;
             ShowSpeedBadge = normalized.ShowSpeedBadge;
             ShowResolutionBadge = normalized.ShowResolutionBadge;
             ShowHdrBadge = normalized.ShowHdrBadge;
@@ -1900,8 +1925,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 WindowTitle = "AvioX";
                 VideoWidth = 0;
                 VideoHeight = 0;
+                VideoDisplayWidth = 0;
+                VideoDisplayHeight = 0;
                 IsHdrContent = false;
                 IsHardwareDecodingActive = CurrentSettings.HardwareDecodingMode != HardwareDecodingMode.Software;
+                _thumbnailProvider?.ClearMedia();
+                OnPropertyChanged(nameof(HasVideoTrack));
             }
             else if (state == PlaybackState.Paused)
             {
@@ -2131,6 +2160,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
             DurationSeconds = duration.TotalSeconds;
             UpdateFormattedTimestamps();
+            SyncThumbnailProviderMedia();
         });
     }
 
@@ -2225,6 +2255,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         int width = _mediaEngine.VideoWidth;
         int height = _mediaEngine.VideoHeight;
+        (int displayWidth, int displayHeight) = _mediaEngine.VideoDisplaySize;
         bool isHdr = _mediaEngine.IsHdrContent;
 
         Dispatcher.UIThread.Post(() =>
@@ -2236,8 +2267,33 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
             VideoWidth = width;
             VideoHeight = height;
+            VideoDisplayWidth = displayWidth > 0 ? displayWidth : width;
+            VideoDisplayHeight = displayHeight > 0 ? displayHeight : height;
             IsHdrContent = isHdr;
+            OnPropertyChanged(nameof(HasVideoTrack));
+            SyncThumbnailProviderMedia();
         });
+    }
+
+    private void SyncThumbnailProviderMedia()
+    {
+        if (_thumbnailProvider is null)
+        {
+            return;
+        }
+
+        string? localPath = CurrentLocalFilePath;
+        if (!HasActiveMedia ||
+            string.IsNullOrWhiteSpace(localPath) ||
+            DurationSeconds <= 0.0 ||
+            VideoDisplayWidth <= 0 ||
+            VideoDisplayHeight <= 0)
+        {
+            _thumbnailProvider.ClearMedia();
+            return;
+        }
+
+        _thumbnailProvider.SetMedia(localPath, DurationSeconds, VideoDisplayWidth, VideoDisplayHeight);
     }
 
     private void OnEngineMediaTitleChanged(object? sender, string? title)
