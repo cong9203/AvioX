@@ -162,14 +162,18 @@
                  Foreground="{DynamicResource TextPrimaryBrush}" />
     </Border>
 
-    <!-- Floating Monochrome Glass Chrome Host: RequiresFullOpacityHandling is scoped narrowly to
-         individual islands/drawers rather than this full-window host to avoid full-screen SaveLayers. -->
-    <Panel x:Name="GlassChromeHost">
+    <!-- Floating Monochrome Glass Chrome Host: In Avalonia's PreSubgraph walk, PushOpacity runs before
+         PushRenderOptions on the same visual. Setting RequiresFullOpacityHandling="True" on this
+         always-Opacity=1 parent ensures each fading child opens one compact SaveLayer (sized to the
+         child's bounds) during 0 < Opacity < 1, while resetting it to "False" on each child avoids
+         nested SaveLayers on inner subtree descendants during steady-state Opacity == 1 playback. -->
+    <Panel x:Name="GlassChromeHost"
+           RenderOptions.RequiresFullOpacityHandling="True">
       <!-- Floating Monochrome Glass Title Bar Island (8px outer margins) -->
       <islandControls:AvioTitleBarIsland x:Name="TitleBarIsland"
                                          VerticalAlignment="Top"
                                          Margin="8,8,8,0"
-                                         RenderOptions.RequiresFullOpacityHandling="True"
+                                         RenderOptions.RequiresFullOpacityHandling="False"
                                          PointerEntered="OnIslandPointerEntered"
                                          PointerExited="OnIslandPointerExited" />
 
@@ -178,7 +182,7 @@
                                          VerticalAlignment="Bottom"
                                          HorizontalAlignment="Stretch"
                                          Margin="8,0,8,8"
-                                         RenderOptions.RequiresFullOpacityHandling="True"
+                                         RenderOptions.RequiresFullOpacityHandling="False"
                                          IsVisible="False"
                                          PointerEntered="OnIslandPointerEntered"
                                          PointerExited="OnIslandPointerExited" />
@@ -189,7 +193,7 @@
                                          VerticalAlignment="Stretch"
                                          Margin="0,62,8,88"
                                          Opacity="0"
-                                         RenderOptions.RequiresFullOpacityHandling="True"
+                                         RenderOptions.RequiresFullOpacityHandling="False"
                                          IsVisible="False"
                                          IsHitTestVisible="False"
                                          PointerEntered="OnIslandPointerEntered"
@@ -210,7 +214,7 @@
                                  CornerRadius="12"
                                  Padding="8"
                                  Opacity="0"
-                                 RenderOptions.RequiresFullOpacityHandling="True"
+                                 RenderOptions.RequiresFullOpacityHandling="False"
                                  RenderTransformOrigin="0.5,1"
                                  IsBlurEnabled="{Binding IsOverlayMenuBlurEnabled}"
                                  PointerEntered="OnIslandPointerEntered"
@@ -236,17 +240,19 @@
                 VerticalAlignment="Top"
                 Margin="16,64,0,0"
                 Spacing="8"
+                RenderOptions.RequiresFullOpacityHandling="True"
                 IsHitTestVisible="False">
       <!-- Minimal Top-Left Stats Overlay (toggled via I or Tab; zero polling overhead when hidden) -->
       <islandControls:AvioStatsOverlay x:Name="StatsOverlay"
-                                       HorizontalAlignment="Left" />
+                                       HorizontalAlignment="Left"
+                                       RenderOptions.RequiresFullOpacityHandling="False" />
 
       <!-- Transient Liquid Glass OSD Feedback Pill (stacks cleanly below StatsOverlay with zero overlap) -->
       <dsControls:GlassSurface x:Name="PlaybackStatusPill"
                                HorizontalAlignment="Left"
                                Padding="16,9"
                                CornerRadius="12"
-                               RenderOptions.RequiresFullOpacityHandling="True"
+                               RenderOptions.RequiresFullOpacityHandling="False"
                                IsHitTestVisible="False"
                                IsVisible="False"
                                Opacity="0"
@@ -269,83 +275,88 @@
       </dsControls:GlassSurface>
     </StackPanel>
 
-    <!-- Persistent Monochrome Liquid Glass Hold-to-2x Speed Pill -->
-    <dsControls:GlassSurface x:Name="HoldSpeedPill"
-                             HorizontalAlignment="Center"
-                             VerticalAlignment="Top"
-                             Margin="0,68,0,0"
-                             Padding="14,7"
-                             CornerRadius="999"
-                             RenderOptions.RequiresFullOpacityHandling="True"
-                             IsHitTestVisible="False"
-                             IsVisible="False"
-                             Opacity="0"
-                             IsBlurEnabled="{Binding IsHoldSpeedPillBlurEnabled}">
-      <StackPanel Orientation="Horizontal"
-                  Spacing="6"
-                  VerticalAlignment="Center">
-        <dsControls:AvioIcon Kind="FastForward"
-                             Width="15"
-                             Height="15"
-                             Foreground="{DynamicResource GlassForegroundBrush}" />
-        <TextBlock Classes="tnum glass-legible"
-                   Text="2×"
-                   FontSize="{StaticResource FontSizeSm}"
-                   FontWeight="SemiBold"
-                   VerticalAlignment="Center"
-                   Foreground="{DynamicResource GlassForegroundBrush}" />
-      </StackPanel>
-    </dsControls:GlassSurface>
+    <!-- Transient Glass Pills Host: always Opacity=1, null Background (click-through outside pills),
+         default IsHitTestVisible=True so ResumePromptPill retains pointer hover and button clicks. -->
+    <Panel x:Name="TransientPillsHost"
+           RenderOptions.RequiresFullOpacityHandling="True">
+      <!-- Persistent Monochrome Liquid Glass Hold-to-2x Speed Pill -->
+      <dsControls:GlassSurface x:Name="HoldSpeedPill"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Top"
+                               Margin="0,68,0,0"
+                               Padding="14,7"
+                               CornerRadius="999"
+                               RenderOptions.RequiresFullOpacityHandling="False"
+                               IsHitTestVisible="False"
+                               IsVisible="False"
+                               Opacity="0"
+                               IsBlurEnabled="{Binding IsHoldSpeedPillBlurEnabled}">
+        <StackPanel Orientation="Horizontal"
+                    Spacing="6"
+                    VerticalAlignment="Center">
+          <dsControls:AvioIcon Kind="FastForward"
+                               Width="15"
+                               Height="15"
+                               Foreground="{DynamicResource GlassForegroundBrush}" />
+          <TextBlock Classes="tnum glass-legible"
+                     Text="2×"
+                     FontSize="{StaticResource FontSizeSm}"
+                     FontWeight="SemiBold"
+                     VerticalAlignment="Center"
+                     Foreground="{DynamicResource GlassForegroundBrush}" />
+        </StackPanel>
+      </dsControls:GlassSurface>
 
-    <!-- Compact Liquid Glass Smart Resume Floating Pill (bottom-center above PlaybackIsland, non-intrusive) -->
-    <dsControls:GlassSurface x:Name="ResumePromptPill"
-                             HorizontalAlignment="Center"
-                             VerticalAlignment="Bottom"
-                             Margin="16,0,16,96"
-                             Padding="14,6,8,6"
-                             CornerRadius="999"
-                             RenderOptions.RequiresFullOpacityHandling="True"
-                             IsHitTestVisible="False"
-                             IsVisible="False"
-                             Opacity="0"
-                             IsBlurEnabled="{Binding IsResumePromptBlurEnabled}"
-                             PointerEntered="OnResumePromptPointerEntered"
-                             PointerExited="OnResumePromptPointerExited"
-                             PointerPressed="OnResumePromptPointerPressed"
-                             DoubleTapped="OnResumePromptDoubleTapped">
-      <StackPanel Orientation="Horizontal"
-                  Spacing="10"
-                  VerticalAlignment="Center">
-        <dsControls:AvioIcon Kind="ArrowCounterClockwise"
-                             Width="15"
-                             Height="15"
-                             Foreground="{DynamicResource GlassSecondaryForegroundBrush}" />
-        <TextBlock Classes="tnum glass-legible"
-                   Text="{Binding ResumePromptMessage}"
-                   FontSize="{StaticResource FontSizeSm}"
-                   FontWeight="Medium"
-                   VerticalAlignment="Center"
-                   Foreground="{DynamicResource GlassForegroundBrush}" />
-        <Button Classes="primary-action"
-                Focusable="False"
-                Padding="12,5"
-                FontSize="{StaticResource FontSizeXs}"
-                Click="OnResumePromptAcceptClick"
-                Content="Resume" />
-        <Button Width="26"
-                Height="26"
-                Padding="0"
-                CornerRadius="999"
-                Focusable="False"
-                Foreground="{DynamicResource GlassForegroundBrush}"
-                Click="OnResumePromptDismissClick"
-                dsControls:AvioTooltip.Text="Dismiss">
-          <dsControls:AvioIcon Kind="X"
-                               Width="13"
-                               Height="13" />
-        </Button>
-      </StackPanel>
-    </dsControls:GlassSurface>
+      <!-- Compact Liquid Glass Smart Resume Floating Pill (bottom-center above PlaybackIsland, non-intrusive) -->
+      <dsControls:GlassSurface x:Name="ResumePromptPill"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Bottom"
+                               Margin="16,0,16,96"
+                               Padding="14,6,8,6"
+                               CornerRadius="999"
+                               RenderOptions.RequiresFullOpacityHandling="False"
+                               IsHitTestVisible="False"
+                               IsVisible="False"
+                               Opacity="0"
+                               IsBlurEnabled="{Binding IsResumePromptBlurEnabled}"
+                               PointerEntered="OnResumePromptPointerEntered"
+                               PointerExited="OnResumePromptPointerExited"
+                               PointerPressed="OnResumePromptPointerPressed"
+                               DoubleTapped="OnResumePromptDoubleTapped">
+        <StackPanel Orientation="Horizontal"
+                    Spacing="10"
+                    VerticalAlignment="Center">
+          <dsControls:AvioIcon Kind="ArrowCounterClockwise"
+                               Width="15"
+                               Height="15"
+                               Foreground="{DynamicResource GlassSecondaryForegroundBrush}" />
+          <TextBlock Classes="tnum glass-legible"
+                     Text="{Binding ResumePromptMessage}"
+                     FontSize="{StaticResource FontSizeSm}"
+                     FontWeight="Medium"
+                     VerticalAlignment="Center"
+                     Foreground="{DynamicResource GlassForegroundBrush}" />
+          <Button Classes="primary-action"
+                  Focusable="False"
+                  Padding="12,5"
+                  FontSize="{StaticResource FontSizeXs}"
+                  Click="OnResumePromptAcceptClick"
+                  Content="Resume" />
+          <Button Width="26"
+                  Height="26"
+                  Padding="0"
+                  CornerRadius="999"
+                  Focusable="False"
+                  Foreground="{DynamicResource GlassForegroundBrush}"
+                  Click="OnResumePromptDismissClick"
+                  dsControls:AvioTooltip.Text="Dismiss">
+            <dsControls:AvioIcon Kind="X"
+                                 Width="13"
+                                 Height="13" />
+          </Button>
+        </StackPanel>
+      </dsControls:GlassSurface>
+    </Panel>
 
     <!-- Unclipped Monochrome Cinema Seekbar Preview Overlay (Zero hit-test interference; above ResumePromptPill) -->
     <Canvas x:Name="SeekPreviewOverlayCanvas"

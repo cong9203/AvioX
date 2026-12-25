@@ -115,21 +115,60 @@ public sealed class LiquidGlassPerformanceTests
     }
 
     [Fact]
-    public void MainWindowScopesRequiresFullOpacityHandlingOffFullWindowGlassChromeHost()
+    public void MainWindowAppliesParentTrueChildFalseOpacityHandlingForAllGlassFadeTargets()
     {
         string repoRoot = FindRepoRoot();
         string mainWindowAxaml = File.ReadAllText(Path.Combine(repoRoot, "src", "AvioX.App", "Views", "MainWindow.axaml"));
+        string glassSurfaceAxaml = File.ReadAllText(Path.Combine(repoRoot, "src", "AvioX.App", "DesignSystem", "Controls", "GlassSurface.axaml"));
 
-        Match glassChromeHostTag = Regex.Match(mainWindowAxaml, @"<Panel\s+x:Name=""GlassChromeHost""[^>]*>");
-        Assert.True(glassChromeHostTag.Success, "Could not locate GlassChromeHost opening tag in MainWindow.axaml.");
-        Assert.DoesNotContain("RequiresFullOpacityHandling", glassChromeHostTag.Value, StringComparison.Ordinal);
+        // RootGrid must never enable RequiresFullOpacityHandling window-wide.
+        Match rootGridTag = Regex.Match(mainWindowAxaml, @"<Grid\s+x:Name=""RootGrid""[^>]*>");
+        Assert.True(rootGridTag.Success, "Could not locate RootGrid opening tag in MainWindow.axaml.");
+        Assert.DoesNotContain("RequiresFullOpacityHandling", rootGridTag.Value, StringComparison.Ordinal);
 
-        Assert.Matches(
-            new Regex(@"<islandControls:AvioTitleBarIsland[\s\S]*?RenderOptions\.RequiresFullOpacityHandling=""True""[\s\S]*?/>"),
-            mainWindowAxaml);
-        Assert.Matches(
-            new Regex(@"<islandControls:AvioPlaybackIsland[\s\S]*?RenderOptions\.RequiresFullOpacityHandling=""True""[\s\S]*?/>"),
-            mainWindowAxaml);
+        // Always-Opacity=1 parents must enable RequiresFullOpacityHandling="True" so Avalonia's
+        // PreSubgraph PushOpacity (which runs before the child's PushRenderOptions) opens one
+        // compact SaveLayer sized to the fading child during 0 < Opacity < 1.
+        string[] parentHosts = ["GlassChromeHost", "TopLeftOverlayStack", "TransientPillsHost"];
+        foreach (string hostName in parentHosts)
+        {
+            Match hostTag = Regex.Match(mainWindowAxaml, $@"<[A-Za-z0-9_:]+\s+x:Name=""{hostName}""[^>]*>");
+            Assert.True(hostTag.Success, $"Could not locate {hostName} opening tag in MainWindow.axaml.");
+            Assert.Contains("RenderOptions.RequiresFullOpacityHandling=\"True\"", hostTag.Value, StringComparison.Ordinal);
+            Assert.DoesNotContain("Opacity=", hostTag.Value, StringComparison.Ordinal);
+        }
+
+        // TransientPillsHost must remain click-through (no Background) while keeping default
+        // IsHitTestVisible="True" so ResumePromptPill retains pointer hover and button clicks.
+        Match transientPillsHostTag = Regex.Match(mainWindowAxaml, @"<Panel\s+x:Name=""TransientPillsHost""[^>]*>");
+        Assert.True(transientPillsHostTag.Success, "Could not locate TransientPillsHost opening tag in MainWindow.axaml.");
+        Assert.DoesNotContain("IsHitTestVisible=\"False\"", transientPillsHostTag.Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("Background=", transientPillsHostTag.Value, StringComparison.Ordinal);
+
+        // Every opacity-animating glass target (plus non-fading StatsOverlay sibling) must reset
+        // RequiresFullOpacityHandling="False" so steady-state Opacity==1 playback and inner subtree
+        // descendants (e.g. disabled buttons, VolumeSliderHost) never trigger nested SaveLayers.
+        string[] childTargets =
+        [
+            "TitleBarIsland",
+            "PlaybackIsland",
+            "PlaylistDrawer",
+            "OverlayMenuSurface",
+            "StatsOverlay",
+            "PlaybackStatusPill",
+            "HoldSpeedPill",
+            "ResumePromptPill"
+        ];
+        foreach (string childName in childTargets)
+        {
+            Match childTag = Regex.Match(mainWindowAxaml, $@"<[A-Za-z0-9_:]+\s+x:Name=""{childName}""[^>]*>");
+            Assert.True(childTag.Success, $"Could not locate {childName} opening tag in MainWindow.axaml.");
+            Assert.Contains("RenderOptions.RequiresFullOpacityHandling=\"False\"", childTag.Value, StringComparison.Ordinal);
+        }
+
+        // GlassSurface template root must not set RequiresFullOpacityHandling="True" (ineffective
+        // for GlassSurface.Opacity and forces nested SaveLayers on < 1 opacity child controls).
+        Assert.DoesNotContain("RequiresFullOpacityHandling", glassSurfaceAxaml, StringComparison.Ordinal);
     }
 
     [Fact]
