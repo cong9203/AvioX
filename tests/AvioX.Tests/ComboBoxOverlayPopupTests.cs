@@ -7,6 +7,7 @@ using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using AvioX.App.DesignSystem.Controls;
 using AvioX.App.ViewModels;
 using AvioX.App.Views.Controls;
 using AvioX.Core.Abstractions;
@@ -79,11 +80,13 @@ public sealed class ComboBoxOverlayPopupTests
                     Assert.NotNull(popup);
                     Assert.True(popup.IsOpen);
                     Assert.True(popup.IsUsingOverlayLayer);
+                    Assert.True(AvioPopupAnimation.GetAnimateOpen(popup));
 
                     // Verify OverlayPopupHost is unclipped & transparent (zero square corner shadow artifacts)
                     // and PopupBorder renders with a 100% opaque solid monochrome background.
                     Border? popupBorder = popup.Child as Border;
                     Assert.NotNull(popupBorder);
+                    Assert.IsType<TransformGroup>(popupBorder.RenderTransform);
                     ISolidColorBrush? solidBg = popupBorder.Background as ISolidColorBrush;
                     Assert.NotNull(solidBg);
                     Assert.Equal(byte.MaxValue, solidBg.Color.A);
@@ -121,6 +124,7 @@ public sealed class ComboBoxOverlayPopupTests
                     comboBox.IsDropDownOpen = false;
                     Dispatcher.UIThread.RunJobs();
                     Assert.False(comboBox.IsDropDownOpen);
+                    Assert.Equal(1.0, popupBorder.Opacity, precision: 3);
                 }
                 finally
                 {
@@ -262,6 +266,45 @@ public sealed class ComboBoxOverlayPopupTests
         {
             throw new Xunit.Sdk.XunitException($"ComboBox scrolled ScrollViewer test failed: {capturedException}");
         }
+    }
+
+    [Fact]
+    public void ComboBoxPopupAnimationGeometryAnchorsToOpeningEdge()
+    {
+        (RelativePoint downOrigin, double downOffset) = AvioPopupAnimation.ComputeOpenGeometry(openedUpward: false);
+        Assert.Equal(new RelativePoint(0.5, 0.0, RelativeUnit.Relative), downOrigin);
+        Assert.Equal(-AvioPopupAnimation.OpenOffsetY, downOffset);
+
+        (RelativePoint upOrigin, double upOffset) = AvioPopupAnimation.ComputeOpenGeometry(openedUpward: true);
+        Assert.Equal(new RelativePoint(0.5, 1.0, RelativeUnit.Relative), upOrigin);
+        Assert.Equal(AvioPopupAnimation.OpenOffsetY, upOffset);
+
+        Assert.Equal(0.0, AvioPopupAnimation.EvaluateCubicEaseOut(0.0), precision: 6);
+        Assert.Equal(0.875, AvioPopupAnimation.EvaluateCubicEaseOut(0.5), precision: 6);
+        Assert.Equal(1.0, AvioPopupAnimation.EvaluateCubicEaseOut(1.0), precision: 6);
+    }
+
+    [Fact]
+    public void ComboBoxThemeAttachesPopupOpenAnimationWithoutFullOpacitySaveLayer()
+    {
+        DirectoryInfo? current = new(AppContext.BaseDirectory);
+        string? repoRoot = null;
+        while (current is not null)
+        {
+            if (File.Exists(Path.Combine(current.FullName, "AvioX.sln")))
+            {
+                repoRoot = current.FullName;
+                break;
+            }
+
+            current = current.Parent;
+        }
+
+        Assert.NotNull(repoRoot);
+        string comboBoxAxaml = File.ReadAllText(Path.Combine(repoRoot!, "src", "AvioX.App", "DesignSystem", "Controls", "ComboBox.axaml"));
+
+        Assert.Contains("controls:AvioPopupAnimation.AnimateOpen=\"True\"", comboBoxAxaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("RequiresFullOpacityHandling", comboBoxAxaml, StringComparison.Ordinal);
     }
 
     private static void RunInIsolatedProcess(string methodName)

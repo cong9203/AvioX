@@ -54,6 +54,7 @@
                              Foreground="{DynamicResource TextSecondaryBrush}" />
 
           <Popup Name="PART_Popup"
+                 controls:AvioPopupAnimation.AnimateOpen="True"
                  ShouldUseOverlayLayer="True"
                  WindowManagerAddShadowHint="False"
                  IsOpen="{TemplateBinding IsDropDownOpen, Mode=TwoWay}"

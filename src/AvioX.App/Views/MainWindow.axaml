@@ -80,12 +80,24 @@
                  FontSize="{StaticResource FontSizeMd}"
                  HorizontalAlignment="Center"
                  Foreground="{DynamicResource TextMutedBrush}" />
-      <Button Classes="primary-action"
+      <Button x:Name="IdleOpenVideoButton"
+              Classes="primary-action"
               Focusable="False"
               HorizontalAlignment="Center"
               Margin="0,8,0,0"
-              Click="OnIdleOpenVideoClick"
-              Content="Open Video (Ctrl+O)" />
+              Click="OnIdleOpenVideoClick">
+        <StackPanel Orientation="Horizontal"
+                    Spacing="8"
+                    VerticalAlignment="Center">
+          <dsControls:AvioIcon x:Name="IdleOpenVideoIcon"
+                               Kind="FolderOpen"
+                               Width="16"
+                               Height="16"
+                               VerticalAlignment="Center" />
+          <TextBlock Text="Open Video (Ctrl+O)"
+                     VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
     </StackPanel>
 
     <!-- Inline Missing libmpv-2.dll Guidance Card -->

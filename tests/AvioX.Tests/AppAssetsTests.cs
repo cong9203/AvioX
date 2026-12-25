@@ -159,11 +159,32 @@ public sealed class AppAssetsTests
 
         string propsPath = Path.Combine(repoRoot, "Directory.Build.props");
         string propsText = File.ReadAllText(propsPath);
-        Assert.Contains("<Version>0.4.0</Version>", propsText, StringComparison.Ordinal);
+        Assert.Contains("<Version>0.4.1</Version>", propsText, StringComparison.Ordinal);
 
         string appCsproj = File.ReadAllText(Path.Combine(repoRoot, "src", "AvioX.App", "AvioX.App.csproj"));
         Assert.Contains("<AssemblyName>AvioX</AssemblyName>", appCsproj, StringComparison.Ordinal);
         Assert.Contains("<RootNamespace>AvioX.App</RootNamespace>", appCsproj, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void IdleOpenVideoButtonIncludesFolderOpenIconInheritingButtonForeground()
+    {
+        string assetsDir = ResolveAssetsDirectory();
+        string repoRoot = Path.GetFullPath(Path.Combine(assetsDir, "..", "..", ".."));
+        string mainWindowAxaml = File.ReadAllText(Path.Combine(repoRoot, "src", "AvioX.App", "Views", "MainWindow.axaml"));
+
+        int buttonStart = mainWindowAxaml.IndexOf("x:Name=\"IdleOpenVideoButton\"", StringComparison.Ordinal);
+        Assert.True(buttonStart >= 0, "Could not locate IdleOpenVideoButton in MainWindow.axaml.");
+
+        int buttonEnd = mainWindowAxaml.IndexOf("</Button>", buttonStart, StringComparison.Ordinal);
+        Assert.True(buttonEnd > buttonStart, "Could not locate IdleOpenVideoButton closing tag.");
+
+        string buttonMarkup = mainWindowAxaml[buttonStart..buttonEnd];
+        Assert.Contains("Classes=\"primary-action\"", buttonMarkup, StringComparison.Ordinal);
+        Assert.Contains("<dsControls:AvioIcon", buttonMarkup, StringComparison.Ordinal);
+        Assert.Contains("Kind=\"FolderOpen\"", buttonMarkup, StringComparison.Ordinal);
+        Assert.DoesNotContain("Foreground=", buttonMarkup, StringComparison.Ordinal);
+        Assert.Contains("Open Video (Ctrl+O)", buttonMarkup, StringComparison.Ordinal);
     }
 
     [Fact]
