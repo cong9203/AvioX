@@ -1,9 +1,9 @@
 ﻿<#
 .SYNOPSIS
-    Builds, tests, publishes (win-x64 ReadyToRun), and packs the AvioX Velopack release.
+    Builds, tests, publishes (win-x64 Native AOT), and packs the AvioX Velopack release.
 .DESCRIPTION
-    Runs quality gates, publishes AvioX.App for win-x64 self-contained with ReadyToRun
-    (-p:PublishReadyToRun=true -p:PublishSingleFile=false -p:PublishTrimmed=false),
+    Runs quality gates, publishes AvioX.App for win-x64 self-contained with .NET 11 Native AOT
+    (-p:PublishAot=true, default baseline IlcInstructionSet),
     strips .pdb files, stages dual icons (app.ico, app-file.ico), THIRD-PARTY-NOTICES.txt,
     LICENSE, and libmpv-2.dll, packs via Velopack CLI (vpk), and writes SHA256SUMS.txt.
 #>
@@ -90,7 +90,7 @@ try {
     }
 
     Write-Host "============================================================" -ForegroundColor Cyan
-    Write-Host "  AvioX Windows x64 Velopack Publisher (R2R) — v$Version" -ForegroundColor Cyan
+    Write-Host "  AvioX Windows x64 Velopack Publisher (Native AOT) — v$Version" -ForegroundColor Cyan
     Write-Host "============================================================" -ForegroundColor Cyan
     Write-Host "Repository root : $repoRoot"
     Write-Host "Publish folder  : $publishDir"
@@ -107,7 +107,7 @@ try {
         Write-Host "==> Skipping format/build/test quality gates (-SkipTests)" -ForegroundColor Yellow
     }
 
-    # 2. Clean publish directory and publish win-x64 self-contained with ReadyToRun
+    # 2. Clean publish directory and publish win-x64 self-contained with Native AOT
     if (Test-Path -LiteralPath $publishDir) {
         Remove-Item -LiteralPath $publishDir -Recurse -Force
     }
@@ -120,12 +120,10 @@ try {
         '-r', 'win-x64',
         '--self-contained', 'true',
         "-p:Version=$Version",
-        '-p:PublishReadyToRun=true',
-        '-p:PublishSingleFile=false',
-        '-p:PublishTrimmed=false',
+        '-p:PublishAot=true',
         '-o', $publishDir
     )
-    Invoke-ExternalCommand -FilePath 'dotnet' -Arguments $publishArgs -StepName 'Publish AvioX.App (win-x64, R2R)'
+    Invoke-ExternalCommand -FilePath 'dotnet' -Arguments $publishArgs -StepName 'Publish AvioX.App (win-x64, Native AOT)'
 
     # 3. Strip .pdb symbol files from distributable folder and verify AvioX.exe output
     $pdbFiles = @(Get-ChildItem -LiteralPath $publishDir -Filter '*.pdb' -File -Recurse -ErrorAction SilentlyContinue)

@@ -13,20 +13,6 @@ public sealed class JsonSettingsStore : ISettingsStore, IDisposable
         AllowTrailingCommas = true
     };
 
-    private static readonly JsonSerializerOptions SerializerOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNameCaseInsensitive = true,
-        ReadCommentHandling = JsonCommentHandling.Skip,
-        AllowTrailingCommas = true,
-        Converters =
-        {
-            new LenientGlassTransparencyModeConverter(),
-            new LenientResumePlaybackModeConverter(),
-            new JsonStringEnumConverter()
-        }
-    };
-
     private readonly string _settingsFilePath;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private AppSettings _current = AppSettings.Default;
@@ -142,7 +128,7 @@ public sealed class JsonSettingsStore : ISettingsStore, IDisposable
                     await JsonSerializer.SerializeAsync(
                         stream,
                         normalized,
-                        SerializerOptions,
+                        AvioXCoreJsonContext.Default.AppSettings,
                         cancellationToken).ConfigureAwait(false);
                     await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
                 }
@@ -209,7 +195,7 @@ public sealed class JsonSettingsStore : ISettingsStore, IDisposable
             return AppSettings.Default;
         }
 
-        AppSettings parsed = root.Deserialize<AppSettings>(SerializerOptions) ?? AppSettings.Default;
+        AppSettings parsed = root.Deserialize(AvioXCoreJsonContext.Default.AppSettings) ?? AppSettings.Default;
 
         bool hasGlassTransparency = false;
         bool hasLegacyBlurDisabled = false;
@@ -288,7 +274,7 @@ public sealed class JsonSettingsStore : ISettingsStore, IDisposable
         return parsed.Normalize();
     }
 
-    private sealed class LenientGlassTransparencyModeConverter : JsonConverter<GlassTransparencyMode>
+    internal sealed class LenientGlassTransparencyModeConverter : JsonConverter<GlassTransparencyMode>
     {
         public override GlassTransparencyMode Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {
@@ -331,7 +317,7 @@ public sealed class JsonSettingsStore : ISettingsStore, IDisposable
         }
     }
 
-    private sealed class LenientResumePlaybackModeConverter : JsonConverter<ResumePlaybackMode>
+    internal sealed class LenientResumePlaybackModeConverter : JsonConverter<ResumePlaybackMode>
     {
         public override ResumePlaybackMode Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {

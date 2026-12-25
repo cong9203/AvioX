@@ -2,5 +2,6 @@
   <PropertyGroup>
     <RootNamespace>AvioX.Core</RootNamespace>
     <AssemblyName>AvioX.Core</AssemblyName>
+    <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
 </Project>

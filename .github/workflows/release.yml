@@ -89,7 +89,7 @@ jobs:
           Copy-Item -LiteralPath $dll.FullName -Destination 'native/win-x64/libmpv-2.dll' -Force
           Write-Host "Staged libmpv-2.dll from $($dll.FullName) (SHA-256 verified)."
 
-      - name: Publish win-x64 (self-contained, ReadyToRun)
+      - name: Publish win-x64 (self-contained, Native AOT)
         shell: pwsh
         run: |
           $version = '${{ steps.version.outputs.version }}'
@@ -101,9 +101,7 @@ jobs:
             -r win-x64 `
             --self-contained true `
             -p:Version=$version `
-            -p:PublishReadyToRun=true `
-            -p:PublishSingleFile=false `
-            -p:PublishTrimmed=false `
+            -p:PublishAot=true `
             -o $publishDir
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

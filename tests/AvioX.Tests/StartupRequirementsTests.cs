@@ -52,6 +52,27 @@ public sealed class StartupRequirementsTests
         }
     }
 
+    [Theory]
+    [InlineData(6, (1 << 27) | (1 << 28), 1 << 5, false)]
+    [InlineData(7, 1 << 28, 1 << 5, false)]
+    [InlineData(7, 1 << 27, 1 << 5, false)]
+    [InlineData(7, (1 << 27) | (1 << 28), 0, false)]
+    [InlineData(7, (1 << 27) | (1 << 28), 1 << 5, true)]
+    public void EvaluateCpuIdAvx2RequiresLeaf7OsXSaveAvxAndAvx2Bits(
+        int maxLeaf,
+        int leaf1Ecx,
+        int leaf7Ebx,
+        bool expected)
+    {
+        Assert.Equal(expected, StartupRequirements.EvaluateCpuIdAvx2(maxLeaf, leaf1Ecx, leaf7Ebx));
+    }
+
+    [Fact]
+    public void IsCpuIdAvx2SupportedMatchesHostAvx2UnderJit()
+    {
+        Assert.Equal(Avx2.IsSupported, StartupRequirements.IsCpuIdAvx2Supported());
+    }
+
     [Fact]
     public void ReleaseWorkflowPinsLibMpvX8664V3AssetAndSha256()
     {
@@ -65,6 +86,8 @@ public sealed class StartupRequirementsTests
         Assert.Matches(
             new Regex(@"LIBMPV_SHA256:\s*'[0-9a-f]{64}'"),
             yaml);
+        Assert.Contains("-p:PublishAot=true", yaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("IlcInstructionSet", yaml, StringComparison.Ordinal);
     }
 
     private static string FindRepoRoot()

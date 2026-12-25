@@ -1,11 +1,11 @@
-# Releasing AvioX (Windows x64 — Velopack & ReadyToRun)
+# Releasing AvioX (Windows x64 — Velopack & Native AOT)
 
-This guide documents how to clean, verify, publish (`win-x64` self-contained **ReadyToRun**), and package **AvioX** with **Velopack** (`vpk`), both locally and via GitHub Actions.
+This guide documents how to clean, verify, publish (`win-x64` self-contained **.NET 11 Native AOT**), and package **AvioX** with **Velopack** (`vpk`), both locally and via GitHub Actions.
 
 ---
 
 ## 1. Version Source of Truth
-- The single source of truth for the release version is `<Version>` in [Directory.Build.props](../Directory.Build.props) (currently `0.4.0`).
+- The single source of truth for the release version is `<Version>` in [Directory.Build.props](../Directory.Build.props) (currently `0.4.2`).
 - Tag pushes matching `v*.*.*` trigger [.github/workflows/release.yml](../.github/workflows/release.yml), which verifies the tag matches `<Version>`.
 - Before cutting a new release, update `<Version>` in `Directory.Build.props` and finalize the matching entry in [CHANGELOG.md](CHANGELOG.md).
 
@@ -36,16 +36,16 @@ This guide documents how to clean, verify, publish (`win-x64` self-contained **R
 # Clean build/packaging folders (preserves .git/ and src/AvioX.App/Assets/)
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/clean.ps1 -NoPause
 
-# Full local release build (format + Release build + tests + R2R publish + vpk pack + SHA256SUMS.txt)
+# Full local release build (format + Release build + tests + Native AOT publish + vpk pack + SHA256SUMS.txt)
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/publish-release.ps1 -NoPause
 
-# Dry-run R2R publish without libmpv-2.dll or vpk
+# Dry-run Native AOT publish without libmpv-2.dll or vpk
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/publish-release.ps1 -SkipTests -SkipPack -AllowMissingLibMpv -NoPause
 ```
 
 `scripts/publish-release.ps1` publishes with:
 - `-r win-x64 --self-contained true`
-- `-p:PublishReadyToRun=true -p:PublishSingleFile=false -p:PublishTrimmed=false`
+- `-p:PublishAot=true` (default baseline `IlcInstructionSet` so the startup AVX2 `MessageBoxW` guard runs on non-AVX2 CPUs)
 - Strips all `*.pdb` files from `publish/win-x64/`
 - Stages `app.ico`, `app-file.ico`, `THIRD-PARTY-NOTICES.txt`, `LICENSE`, and `libmpv-2.dll`
 - Runs `vpk pack --packId AvioX --packTitle AvioX --packVersion <version> --mainExe AvioX.exe ...`
@@ -54,9 +54,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/publish-release.ps1 
 ---
 
 ## 5. Automated GitHub Actions Tag Release
-Push a matching version tag (e.g., `v0.4.0`) to trigger `.github/workflows/release.yml`:
+Push a matching version tag (e.g., `v0.4.2`) to trigger `.github/workflows/release.yml`:
 1. Validates tag matches `Directory.Build.props` `<Version>`.
 2. Runs `dotnet format --verify-no-changes`, `dotnet build -c Release`, and `dotnet test -c Release`.
 3. Downloads pinned `shinchiro/mpv-winbuild-cmake` `mpv-dev-x86_64-v3-*.7z` (AVX2 minimum), verifies its SHA-256 digest, and extracts `libmpv-2.dll`.
-4. Publishes `win-x64` self-contained ReadyToRun and strips `.pdb` files.
+4. Publishes `win-x64` self-contained Native AOT and strips `.pdb` files.
 5. Installs `vpk` (`1.2.161`), fetches previous Velopack release for deltas (best-effort; skipped gracefully on first release), packs release assets, writes `SHA256SUMS.txt`, and publishes to GitHub Releases.

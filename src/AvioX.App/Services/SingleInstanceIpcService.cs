@@ -1,18 +1,14 @@
 using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading;
 
 namespace AvioX.App.Services;
 
-public sealed class SingleInstanceIpcService : IAsyncDisposable, IDisposable
+public sealed partial class SingleInstanceIpcService : IAsyncDisposable, IDisposable
 {
     public const string DefaultPipeName = "AvioX.SingleInstance.v1";
-
-    private static readonly JsonSerializerOptions SerializerOptions = new()
-    {
-        PropertyNameCaseInsensitive = true
-    };
 
     private readonly string _pipeName;
     private readonly CancellationTokenSource _cts = new();
@@ -92,7 +88,7 @@ public sealed class SingleInstanceIpcService : IAsyncDisposable, IDisposable
             await client.ConnectAsync(timeoutCts.Token).ConfigureAwait(false);
 
             SingleInstancePayload payload = new(paths is string[] array ? array : [.. paths]);
-            string json = JsonSerializer.Serialize(payload, SerializerOptions);
+            string json = JsonSerializer.Serialize(payload, SingleInstanceJsonContext.Default.SingleInstancePayload);
             byte[] bytes = Encoding.UTF8.GetBytes(json + "\n");
 
             await client.WriteAsync(bytes, timeoutCts.Token).ConfigureAwait(false);
@@ -173,7 +169,9 @@ public sealed class SingleInstanceIpcService : IAsyncDisposable, IDisposable
 
                 if (!string.IsNullOrWhiteSpace(line))
                 {
-                    SingleInstancePayload? payload = JsonSerializer.Deserialize<SingleInstancePayload>(line, SerializerOptions);
+                    SingleInstancePayload? payload = JsonSerializer.Deserialize(
+                        line,
+                        SingleInstanceJsonContext.Default.SingleInstancePayload);
                     string[] paths = payload?.Paths ?? [];
                     ArgumentsReceived?.Invoke(this, paths);
                 }
@@ -201,4 +199,8 @@ public sealed class SingleInstanceIpcService : IAsyncDisposable, IDisposable
     }
 
     private sealed record SingleInstancePayload(string[] Paths);
+
+    [JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]
+    [JsonSerializable(typeof(SingleInstancePayload))]
+    private sealed partial class SingleInstanceJsonContext : JsonSerializerContext;
 }

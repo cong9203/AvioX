@@ -13,14 +13,19 @@ internal static partial class Program
     internal const long SkiaMaxGpuResourceSizeBytes = 256L * 1024 * 1024;
 
     private const uint MbOkIconError = 0x00000010;
+    private const uint PfAvx2InstructionsAvailable = 40;
 
     [LibraryImport("user32.dll", EntryPoint = "MessageBoxW", StringMarshalling = StringMarshalling.Utf16)]
     private static partial int MessageBoxW(nint hWnd, string lpText, string lpCaption, uint uType);
 
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool IsProcessorFeaturePresent(uint processorFeature);
+
     [STAThread]
     public static int Main(string[] args)
     {
-        CpuRequirementCheckResult cpuCheck = StartupRequirements.CheckHostCpu();
+        CpuRequirementCheckResult cpuCheck = CheckHostCpuForStartup();
         if (!cpuCheck.IsSupported)
         {
             ShowStartupError(
@@ -137,6 +142,19 @@ internal static partial class Program
         }
 
         return paths;
+    }
+
+    private static CpuRequirementCheckResult CheckHostCpuForStartup()
+    {
+        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
+        {
+            // On Windows 10 2004+ / Windows 11, trust IsProcessorFeaturePresent(PF_AVX2_INSTRUCTIONS_AVAILABLE)
+            // directly: it checks both CPUID and OS XCR0 YMM state, and works under Native AOT where
+            // Avx2.IsSupported constant-folds to false at default baseline IlcInstructionSet.
+            return StartupRequirements.CheckCpuSupport(IsProcessorFeaturePresent(PfAvx2InstructionsAvailable));
+        }
+
+        return StartupRequirements.CheckHostCpu();
     }
 
     private static void ShowStartupError(string title, string message)

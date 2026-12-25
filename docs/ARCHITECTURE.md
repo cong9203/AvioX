@@ -1,4 +1,4 @@
-# AvioX Architecture (`v0.4.0`)
+# AvioX Architecture (`v0.4.2`)
 
 This document describes the architecture of **AvioX**, a minimalist Windows x64 video player built on **.NET 11 (C# 15)**, **Avalonia 12.2.2 (Zero-Theme Base)**, **libmpv**, and **Velopack**.
 
@@ -45,7 +45,7 @@ flowchart TD
 ## 3. Application Lifecycle (Startup, Single-Instance IPC & Atomic Close)
 
 ### Startup Sequence (`src/AvioX.App/Program.cs`)
-1. **AVX2 CPU Guard First:** `StartupRequirements.CheckHostCpu()` verifies `Avx2.IsSupported` before initializing Velopack, Avalonia, or `libmpv-2.dll` (`x86_64-v3`). On unsupported CPUs, AvioX displays a native Win32 `MessageBoxW` error and exits cleanly with a non-zero exit code (`1`) instead of crashing with `STATUS_ILLEGAL_INSTRUCTION`.
+1. **AVX2 CPU Guard First:** On Windows 10 2004+ / Windows 11, `Program.cs` queries `IsProcessorFeaturePresent(PF_AVX2_INSTRUCTIONS_AVAILABLE)` (checking both CPUID and OS `XCR0` YMM state, avoiding Native AOT constant-folding of `Avx2.IsSupported` at baseline `IlcInstructionSet`), falling back to `StartupRequirements.CheckHostCpu()` (`Avx2.IsSupported || X86Base.CpuId`) on older builds. On unsupported CPUs, AvioX displays a native Win32 `MessageBoxW` error and exits cleanly with a non-zero exit code (`1`) instead of crashing with `STATUS_ILLEGAL_INSTRUCTION`.
 2. **Velopack Lifecycle Hooks:** `VelopackApp.Build()` runs before IPC, Avalonia, or `libmpv` initialization. On Windows, it wires `try/catch`-guarded `OnAfterUpdateFastCallback` (`FileAssociationService.RefreshIfRegisteredSafe`) and `OnBeforeUninstallFastCallback` (`FileAssociationService.UnregisterSafe`).
 3. **Single-Instance Named Pipe IPC (`SingleInstanceIpcService`):** Unless `--new-instance` is passed, AvioX performs a fast `< 0.1ms` per-user named `Mutex` check (`TryAcquirePrimaryInstanceLock`) before attempting pipe forwarding, avoiding a 250ms connect timeout on every cold start. Secondary instances forward CLI file paths (UTF-8 JSON over a `PipeOptions.CurrentUserOnly` Named Pipe) to the primary instance and exit with `0`.
 4. **Settings & Rendering Backend Resolution:** `JsonSettingsStore.LoadSync()` reads `%APPDATA%\AvioX\settings.json` synchronously (migrating legacy `"Wgl"` / `0` and `"Angle"` / `1` persisted values to `D3D11` so upgraded users are never trapped on `ANGLE`) and resolves `RenderingBackend` via `RenderingBackendResolver.Resolve(...)` (`D3D11` default, overridable via `--backend=d3d11|angle|wgl`).
@@ -128,7 +128,7 @@ flowchart TD
   1. Validates tag version matches `<Version>` in `Directory.Build.props`.
   2. Runs format, Release build, and full xUnit v3 test suite.
   3. Downloads the pinned `shinchiro/mpv-winbuild-cmake` `x86_64-v3` (AVX2) archive, verifies its exact **SHA-256** checksum, and extracts `libmpv-2.dll`.
-  4. Publishes `win-x64` self-contained with **ReadyToRun** (`-p:PublishReadyToRun=true -p:PublishSingleFile=false -p:PublishTrimmed=false`), strips `*.pdb` files, and stages `app.ico`, `app-file.ico`, `THIRD-PARTY-NOTICES.txt`, `LICENSE`, and `libmpv-2.dll`.
+  4. Publishes `win-x64` self-contained with **.NET 11 Native AOT** (`-p:PublishAot=true`, default baseline `IlcInstructionSet`), strips `*.pdb` files, and stages `app.ico`, `app-file.ico`, `THIRD-PARTY-NOTICES.txt`, `LICENSE`, and `libmpv-2.dll`.
   5. Installs `vpk` (`1.2.161`), fetches prior release assets for delta generation (best-effort), runs `vpk pack`, and generates `dist/SHA256SUMS.txt` (excluding itself).
   6. Extracts the matching `## [<version>]` section from `docs/CHANGELOG.md` into `dist/release-notes.md` and publishes Velopack assets (`*Setup.exe`, `*.nupkg`, `releases.win.json`, `RELEASES`, `SHA256SUMS.txt`) to GitHub Releases.
-- **Local Release Script (`scripts/publish-release.ps1`):** Mirrors the same ReadyToRun publish, `.pdb` strip, staging, `vpk pack`, and `SHA256SUMS.txt` pipeline locally.
+- **Local Release Script (`scripts/publish-release.ps1`):** Mirrors the same Native AOT publish, `.pdb` strip, staging, `vpk pack`, and `SHA256SUMS.txt` pipeline locally.

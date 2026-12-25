@@ -11,14 +11,6 @@ public sealed class JsonPlaybackResumeStore : IResumeStore, IDisposable
     public const double CompletionFractionThreshold = 0.95;
     public const double CompletionRemainingSecondsThreshold = 10.0;
 
-    private static readonly JsonSerializerOptions SerializerOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNameCaseInsensitive = true,
-        ReadCommentHandling = JsonCommentHandling.Skip,
-        AllowTrailingCommas = true
-    };
-
     private readonly string _resumeFilePath;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private Dictionary<string, ResumeRecord>? _cache;
@@ -221,9 +213,9 @@ public sealed class JsonPlaybackResumeStore : IResumeStore, IDisposable
                     if (stream.Length > 0)
                     {
                         Dictionary<string, ResumeRecord>? parsed =
-                            await JsonSerializer.DeserializeAsync<Dictionary<string, ResumeRecord>>(
+                            await JsonSerializer.DeserializeAsync(
                                 stream,
-                                SerializerOptions,
+                                AvioXCoreJsonContext.Default.DictionaryStringResumeRecord,
                                 cancellationToken).ConfigureAwait(false);
 
                         if (parsed is not null)
@@ -281,7 +273,7 @@ public sealed class JsonPlaybackResumeStore : IResumeStore, IDisposable
                 await JsonSerializer.SerializeAsync(
                     stream,
                     entries,
-                    SerializerOptions,
+                    AvioXCoreJsonContext.Default.DictionaryStringResumeRecord,
                     cancellationToken).ConfigureAwait(false);
                 await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
             }
@@ -352,7 +344,7 @@ public sealed class JsonPlaybackResumeStore : IResumeStore, IDisposable
             : null;
     }
 
-    private sealed record ResumeRecord(
+    internal sealed record ResumeRecord(
         double PositionSeconds,
         double DurationSeconds,
         DateTimeOffset LastPlayedUtc,

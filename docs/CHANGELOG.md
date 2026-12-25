@@ -5,6 +5,13 @@ All notable changes to **AvioX** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.2] - 2026-12-25
+
+### Changed
+- Switched Windows x64 release packaging from ReadyToRun to .NET 11 Native AOT (`PublishAot=true`), reducing install footprint from ~250 MB (235 files) to ~164 MB (6 files) and shortening cold startup time.
+- Migrated settings, resume history, and single-instance IPC JSON serialization to source-generated `System.Text.Json` contexts (`JsonSerializerContext`) with zero trim/AOT warnings.
+- Updated startup AVX2 detection to query `IsProcessorFeaturePresent(PF_AVX2_INSTRUCTIONS_AVAILABLE)` on Windows 10 2004+ / Windows 11 (with an `X86Base.CpuId` fallback) while keeping `IlcInstructionSet` at default baseline so unsupported CPUs still display the startup warning dialog cleanly.
+
 ## [0.4.1] - 2026-12-25
 
 ### Added
